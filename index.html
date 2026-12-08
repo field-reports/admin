@@ -2580,7 +2580,20 @@ function buildReportSheet(r, items, srcOf = u => su(u)) {
     items.map((i, idx) => `<div class="p"><div style="text-align:center;width:100%"><h3 style="color:#0f4c81;margin:0 0 10px">${esc(i.cat || 'תיעוד מצולם')} (${idx + 1}/${items.length})</h3><img src="${esc(srcOf(i.url))}"></div></div>`).join('');
 }
 let _pdfBusy = false;
-const pdfName = r => `דוח-${String(r.project || 'ביצוע').replace(/[\\/:*?"<>|]/g, '_')}-${String(r.report_id).replace(/[\\/:*?"<>|]/g, '_')}.pdf`;
+/* שם קובץ ה-PDF = תקציר קצר כמו בוואטסאפ (פרויקט - עיר - כתובת - ארונית/קלוז׳ר/מיקום - הפעלה - תאריך), כדי שאפשר יהיה לחפש לפיו בתיקייה */
+function pdfShort(r) {
+  const out = linesOf(r).map(l => [String(l[0] == null ? '' : l[0]).trim(), String(joinV(l[1]) == null ? '' : joinV(l[1])).trim()]);
+  const g = re => (out.find(l => re.test(l[0])) || [])[1];
+  const hn = g(/^מספר בית$/), loc = out.find(l => /^מספר (גוב|עמוד|פילר|פעמון|קלוז׳ר \(הוט\))$/.test(l[0])), cab = g(/^מספר ארונית$/);
+  const cls = out.filter(l => /^קלוז׳ר \d+$/.test(l[0])).map(l => ((l[1] || '').match(/מספר קלוז׳ר: ([^·]+)/) || [])[1]).filter(Boolean).map(x => x.trim());
+  const act = out.some(l => /הפעלה/.test(l[0]) && /^כולל/.test(l[1]) && !/^צילום|תמונ/.test(l[0])) || /הפעלה בלבד|הפעלות/.test(String(g(/^סוג עבודה$/) || r.work_type || ''));
+  const locT = loc ? (/\(הוט\)/.test(loc[0]) ? 'קלוז׳ר ' : loc[0].replace('מספר ', '') + ' ') + loc[1] : '';
+  const parts = [r.project || g(/^שם פרויקט(\/מפה)?$/), r.city || g(/^עיר$/), [g(/^כתובת$/) || r.address, hn].filter(Boolean).join(' '),
+    cab ? 'ארונית ' + cab : '', locT, cls.length ? 'קלוז׳ר ' + cls.join(',') : '', act ? 'הפעלה' : '', dmy(r.date).replace(/\//g, '.')]
+    .map(x => String(x || '').trim()).filter(Boolean);
+  return parts.join(' - ').replace(/"/g, '״').replace(/[^\u0590-\u05FFA-Za-z0-9 \-_.,()'׳״]/g, '').replace(/\s+/g, ' ').trim().slice(0, 110);
+}
+const pdfName = r => { let n = ''; try { n = pdfShort(r); } catch (e) {} return `${n || 'דוח ' + String(r.project || 'ביצוע').replace(/[\\/:*?"<>|]/g, '_')} - ${String(r.report_id).replace(/[\\/:*?"<>|]/g, '_')}.pdf`; };
 async function buildPdfBlob(r) {
   const id = r.report_id;
   let overlay = null;
@@ -2608,11 +2621,6 @@ async function buildPdfBlob(r) {
       '</style>' + buildReportSheet(r, items, u => urlMap[u] || u) + '</div>';
     document.body.appendChild(overlay);
     const host = overlay.querySelector('#pdfhost');
-    // הודעת הדיווח (הטקסט שהיה יורד כקובץ נפרד) – בראש העמוד הראשון, באותו קובץ PDF
-    try {
-      const bn = host.querySelector('.first .pdf-banner');
-      if (bn) bn.insertAdjacentHTML('afterend', `<div style="border:1px solid #cbd5e1;border-inline-start:4px solid #0f4c81;border-radius:8px;background:#f8fafc;padding:10px 14px;margin:0 0 14px;text-align:right"><div style="font-weight:700;color:#0f4c81;font-size:13px;margin-bottom:4px">הודעת הדיווח</div><div style="white-space:pre-wrap;font-size:12.5px;line-height:1.6">${esc(waMsg(r))}</div></div>`);
-    } catch (e) {}
     await Promise.all([...host.querySelectorAll('img')].map(im => (im.complete ? null : new Promise(res => { im.onload = im.onerror = res; }))));
     const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
     const W = 190, H = 277;
@@ -2629,7 +2637,7 @@ async function buildPdfBlob(r) {
         pdf.addImage(part.toDataURL('image/jpeg', 0.9), 'JPEG', 10, 10, W, h * ratio);
       }
     }
-    try { pdf.setProperties({ title: r.project || 'דוח ביצוע עבודה', subject: waMsg(r), keywords: [r.report_id, r.project, r.company, r.contractor_name, r.city].filter(Boolean).join(', ') }); } catch (e) {}   // הטקסט גם במאפייני הקובץ – לחיפוש
+    try { pdf.setProperties({ title: r.project || 'דוח ביצוע עבודה', subject: pdfShort(r), keywords: [r.report_id, r.project, r.company, r.contractor_name, r.city].filter(Boolean).join(', ') }); } catch (e) {}   // הטקסט גם במאפייני הקובץ – לחיפוש
     return pdf.output('blob');
   } finally { if (overlay) overlay.remove(); }
 }
@@ -2665,10 +2673,10 @@ async function savePdfFor(id, o = {}) {
     if (handle) { const w = await handle.createWritable(); await w.write(blob); await w.close(); }
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
     ok = true;
-    // ההודעה נמצאת עכשיו בתוך ה-PDF (בראש העמוד הראשון) – בלי קובץ טקסט נפרד. מועתקת גם ללוח אם הדפדפן מאפשר
+    // בלי קובץ טקסט נפרד: התקציר נמצא בשם הקובץ (לחיפוש). ההודעה המלאה מועתקת ללוח אם הדפדפן מאפשר
     let copied = false;
     try { copied = await copyWaMsg(r); } catch (e) {}
-    showToast('ה-PDF נשמר עם הודעת הדיווח' + (copied ? ' · ההודעה גם הועתקה ללוח' : ''));
+    showToast('ה-PDF נשמר' + (copied ? ' · ההודעה הועתקה ללוח' : ''));
     await markSaved(r);
   } catch (e) {
     showToast('יצירת ה-PDF נכשלה: ' + ((e && e.message) || e));
