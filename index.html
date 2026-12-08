@@ -3820,10 +3820,74 @@ function billCoRows(co, rows, con) {
 }
 const billHead = co => { const C = BILL_CO[co]; return [...C.det, ...C.items.map(([h]) => h), ...(C.extra ? [C.extra + ' (₪)'] : []), 'סה״כ']; };
 const billQCols = co => { const C = BILL_CO[co], a = C.det.length; return [...C.items.map((_, i) => a + i), ...(C.extra ? [a + C.items.length] : [])]; };
+// סיכום לפי קבלן בחברה: קלוז׳ר, ארונית, הפעלה, פתיחה סגירה, פאנל, פק״עות (מספר דיווחים) – מאותו חישוב כמו טבלת החיוב
+const BSUM_H = ['קלוז׳ר', 'ארונית', 'הפעלה', 'פתיחה סגירה', 'פאנל', 'פק״עות'];
+function billSumVec(r) {
+  const q = billCoQ(r), n = k => +q[k] || 0;
+  return [n('small') + n('med') + n('big') + n('feedCl'), n('cabIn') + n('cabBld') + n('cabVilla') + n('ppc') + n('c4') + n('c8'), n('rel'), n('open'), PNL7.reduce((a, p) => a + n('p' + p), 0), 1];
+}
+function billCoSummary(co, rows) {
+  const list = billCoRows(co, rows), byCon = new Map(), byDay = new Map(), cons = new Set();
+  list.forEach(({ r }) => {
+    const c = r.contractor_name || 'ללא קבלן', v = billSumVec(r), t = byCon.get(c) || [0, 0, 0, 0, 0, 0];
+    v.forEach((x, i) => t[i] += x); byCon.set(c, t); cons.add(c);
+    const dk = String(r.date || '').slice(0, 10), m = byDay.get(dk) || new Map(); m.set(c, (m.get(c) || 0) + 1); byDay.set(dk, m);
+  });
+  const names = [...byCon.keys()].sort((a, b) => byCon.get(b)[5] - byCon.get(a)[5] || a.localeCompare(b, 'he'));
+  return { names, byCon, days: [...byDay.keys()].sort(), byDay };
+}
+// מוסיף טבלה מעוצבת לגיליון קיים, החל משורה R0 (אינדקס 0). מחזיר את השורה שאחרי הטבלה
+function xlBlock(ws, R0, title, head, rows, totalRow) {
+  const all = [[title, ...Array(head.length - 1).fill('')], head, ...rows, ...(totalRow ? [totalRow] : [])];
+  all.forEach((row, k) => row.forEach((v, C) => {
+    const R = R0 + k, addr = XLSX.utils.encode_cell({ r: R, c: C }), o = v && typeof v === 'object' ? v : { v };
+    const cell = ws[addr] = { t: typeof o.v === 'number' ? 'n' : 's', v: o.v == null ? '' : o.v };
+    if (o.f) cell.f = o.f;
+    const isT = totalRow && k === all.length - 1;
+    cell.s = k === 0 ? { font: { name: 'Arial', sz: 12, bold: true, color: { rgb: '0A365C' } }, alignment: { horizontal: 'right', readingOrder: 2 } }
+      : k === 1 ? { font: { name: 'Arial', sz: 10.5, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '0F4C81' } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: BORD }
+      : { font: { name: 'Arial', sz: 10, bold: isT || C === head.length - 1 }, fill: { fgColor: { rgb: isT ? 'E2E8F0' : (k % 2 ? 'FFFFFF' : 'F1F5F9') } }, alignment: { horizontal: C === 0 ? 'right' : 'center', vertical: 'center' }, border: BORD };
+  }));
+  const ref = XLSX.utils.decode_range(ws['!ref']);
+  ref.e.r = Math.max(ref.e.r, R0 + all.length - 1); ref.e.c = Math.max(ref.e.c, head.length - 1);
+  ws['!ref'] = XLSX.utils.encode_range(ref);
+  (ws['!merges'] = ws['!merges'] || []).push({ s: { r: R0, c: 0 }, e: { r: R0, c: head.length - 1 } });
+  return R0 + all.length;
+}
 function billCoSheet(co, rows, ML, stamp) {
-  const data = billCoRows(co, rows).map(x => x.cells), col = XLSX.utils.encode_col, L = 4 + data.length, head = billHead(co), qc = billQCols(co);
-  const tot = head.map((h, c) => c === 0 ? 'סה״כ' : c === 1 ? data.length + ' דיווחים' : qc.includes(c) ? { v: data.reduce((a, r) => a + (+r[c] || 0), 0), f: data.length ? `SUM(${col(c)}5:${col(c)}${L})` : undefined } : '');
-  return mSheet(`טבלת חיוב ${co} – ${ML}`, `${data.length} דיווחים מאושרים · עמודת סה״כ למילוי המחירים שלך · ${stamp}`, head, data, head.map((h, c) => qc.includes(c) ? 11 : h === 'הערות' || h === 'ארונית/קלוז׳ר' ? 30 : h === 'כתובת' ? 22 : 14), { numCols: qc, total: tot });
+  const data = billCoRows(co, rows).map(x => x.cells), col = XLSX.utils.encode_col, L = 4 + data.length, head = billHead(co), qc = billQCols(co), C = BILL_CO[co];
+  const a = C.det.length, z = a + C.items.length - 1, ex = C.extra ? a + C.items.length : -1, tc = head.length - 1;
+  // סה״כ לכל דיווח = כמות × מחיר ליחידה (שורה 3) לכל סעיף + תיקונים/תוספות
+  data.forEach((row, k) => { const R = 5 + k; row[tc] = { v: 0, f: `SUMPRODUCT(${col(a)}${R}:${col(z)}${R},${col(a)}$3:${col(z)}$3)` + (ex >= 0 ? `+N(${col(ex)}${R})` : '') }; });
+  const tot = head.map((h, c) => c === 0 ? 'סה״כ' : c === 1 ? data.length + ' דיווחים' : qc.includes(c) || c === tc ? { v: c === tc ? 0 : data.reduce((s, r) => s + (+r[c] || 0), 0), f: data.length ? `SUM(${col(c)}5:${col(c)}${L})` : undefined } : '');
+  const ws = mSheet(`טבלת חיוב ${co} – ${ML}`, `${data.length} דיווחים מאושרים · ממלאים מחיר ליחידה פעם אחת בשורה הצהובה – הסה״כ מחושב לבד · ${stamp}`, head, data, head.map((h, c) => qc.includes(c) || c === tc ? 11 : h === 'הערות' || h === 'ארונית/קלוז׳ר' ? 30 : h === 'כתובת' ? 22 : 14), { numCols: [...qc, tc], total: tot });
+  // שורת "מחיר ליחידה" (שורה 3 באקסל) – תאים צהובים למילוי מעל כל סעיף
+  ws['!rows'][2] = { hpt: 26 };
+  const lab = XLSX.utils.encode_cell({ r: 2, c: a - 1 });
+  ws[lab] = { t: 's', v: 'מחיר ליחידה (₪) ←', s: { font: { name: 'Arial', sz: 11, bold: true, color: { rgb: '92400E' } }, alignment: { horizontal: 'left', vertical: 'center' } } };
+  for (let c = a; c <= z; c++) ws[XLSX.utils.encode_cell({ r: 2, c })] = { t: 's', v: '', s: { font: { name: 'Arial', sz: 11, bold: true }, fill: { fgColor: { rgb: 'FEF3C7' } }, alignment: { horizontal: 'center', vertical: 'center' }, border: { top: XB('D97706'), bottom: XB('D97706'), left: XB('D97706'), right: XB('D97706') } } };
+  if (data.length) {
+    const lastR = 4 + data.length;   // אינדקס שורת הסה״כ
+    const tAddr = XLSX.utils.encode_cell({ r: lastR, c: tc }); if (ws[tAddr]) ws[tAddr].z = '#,##0.##';
+    // סיכום לפי קבלן + פק״עות לפי יום
+    const S = billCoSummary(co, rows), sumT = [0, 0, 0, 0, 0, 0];
+    const conRows = S.names.map(n => { const t = S.byCon.get(n); t.forEach((x, i) => sumT[i] += x); return [n, ...t.map(x => x || '')]; });
+    let R = xlBlock(ws, lastR + 3, `סיכום לפי קבלן – ${co} – ${ML}`, ['קבלן', ...BSUM_H], conRows, ['סה״כ', ...sumT]);
+    const dRows = S.days.map(d => { const m = S.byDay.get(d); return [dmy(d), ...S.names.map(n => m.get(n) || ''), [...m.values()].reduce((x, y) => x + y, 0)]; });
+    xlBlock(ws, R + 2, `פק״עות לפי יום – ${co}`, ['תאריך', ...S.names, 'סה״כ פק״עות'], dRows, ['סה״כ', ...S.names.map(n => S.byCon.get(n)[5]), data.length]);
+  }
+  return ws;
+}
+function billSumHtml(co, rows) {
+  const S = billCoSummary(co, rows);
+  if (!S.names.length) return '';
+  const sumT = [0, 0, 0, 0, 0, 0];
+  const body = S.names.map(n => { const t = S.byCon.get(n); t.forEach((x, i) => sumT[i] += x); return `<tr><td>${esc(n)}</td>${t.map((x, i) => `<td style="text-align:center">${i === 5 ? `<b>${x}</b>` : (x || '')}</td>`).join('')}</tr>`; }).join('');
+  const dBody = S.days.map(d => { const m = S.byDay.get(d); return `<tr><td class="dt">${esc(dmy(d))}</td>${S.names.map(n => `<td style="text-align:center">${m.get(n) || ''}</td>`).join('')}<td style="text-align:center"><b>${[...m.values()].reduce((x, y) => x + y, 0)}</b></td></tr>`; }).join('');
+  return `<div style="display:grid;gap:14px;margin-top:14px">
+    <div><b>👷 סיכום לפי קבלן – ${esc(co)}</b><div style="overflow-x:auto"><table class="work-table"><thead><tr><th>קבלן</th>${BSUM_H.map(h => `<th style="text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${body}<tr style="background:var(--bg)"><td><b>סה״כ</b></td>${sumT.map(x => `<td style="text-align:center"><b>${x || 0}</b></td>`).join('')}</tr></tbody></table></div></div>
+    <div><b>📅 פק״עות לפי יום – ${esc(co)}</b><div style="overflow-x:auto"><table class="work-table"><thead><tr><th>תאריך</th>${S.names.map(n => `<th style="text-align:center">${esc(n)}</th>`).join('')}<th style="text-align:center">סה״כ פק״עות</th></tr></thead><tbody>${dBody}</tbody></table></div></div>
+  </div>`;
 }
 var bSel = { co: 'HOT', con: '' };
 function billCoHtml(rows) {
@@ -3843,6 +3907,7 @@ function billCoHtml(rows) {
     ${list.length ? `<div class="wt-wrap"><table class="wt"><thead><tr>${head.map((h, c) => `<th class="${qc.includes(c) ? 'q' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${list.map(x => `<tr>${x.cells.map((v, c) => td(x, v, c)).join('')}</tr>`).join('')}</tbody>
       <tfoot><tr>${head.map((h, c) => c === 0 ? '<td>סה״כ</td>' : c === 1 ? `<td>${list.length} דיווחים</td>` : sums[c] != null ? `<td class="q">${sums[c] || ''}</td>` : '<td></td>').join('')}</tr></tfoot></table></div>` : `<div class="msg">אין דיווחים מאושרים של ${esc(co)} בחודש הזה${bSel.con ? ' לקבלן הזה' : ''}.</div>`}
+    ${bSel.con ? '' : billSumHtml(co, rows)}
   </div>`;
 }
 const h2c = h => h === 'תאריך' ? 'dt' : h === 'הערות' ? 'nt' : '';
