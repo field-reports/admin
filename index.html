@@ -3827,14 +3827,15 @@ function billSumVec(r) {
   return [n('small') + n('med') + n('big') + n('feedCl'), n('cabIn') + n('cabBld') + n('cabVilla') + n('ppc') + n('c4') + n('c8'), n('rel'), n('open'), PNL7.reduce((a, p) => a + n('p' + p), 0), 1];
 }
 function billCoSummary(co, rows) {
-  const list = billCoRows(co, rows), byCon = new Map(), byDay = new Map(), cons = new Set();
+  const list = billCoRows(co, rows), byCon = new Map(), byDay = new Map(), cons = new Set(), conDay = new Map();
   list.forEach(({ r }) => {
     const c = r.contractor_name || 'ללא קבלן', v = billSumVec(r), t = byCon.get(c) || [0, 0, 0, 0, 0, 0];
     v.forEach((x, i) => t[i] += x); byCon.set(c, t); cons.add(c);
     const dk = String(r.date || '').slice(0, 10), m = byDay.get(dk) || new Map(); m.set(c, (m.get(c) || 0) + 1); byDay.set(dk, m);
+    const cd = conDay.get(c) || new Map(), dv = cd.get(dk) || [0, 0, 0, 0, 0, 0]; v.forEach((x, i) => dv[i] += x); cd.set(dk, dv); conDay.set(c, cd);
   });
   const names = [...byCon.keys()].sort((a, b) => byCon.get(b)[5] - byCon.get(a)[5] || a.localeCompare(b, 'he'));
-  return { names, byCon, days: [...byDay.keys()].sort(), byDay };
+  return { names, byCon, days: [...byDay.keys()].sort(), byDay, conDay };
 }
 // מוסיף טבלה מעוצבת לגיליון קיים, החל משורה R0 (אינדקס 0). מחזיר את השורה שאחרי הטבלה
 function xlBlock(ws, R0, title, head, rows, totalRow) {
@@ -3873,20 +3874,28 @@ function billCoSheet(co, rows, ML, stamp) {
     const S = billCoSummary(co, rows), sumT = [0, 0, 0, 0, 0, 0];
     const conRows = S.names.map(n => { const t = S.byCon.get(n); t.forEach((x, i) => sumT[i] += x); return [n, ...t.map(x => x || '')]; });
     let R = xlBlock(ws, lastR + 3, `סיכום לפי קבלן – ${co} – ${ML}`, ['קבלן', ...BSUM_H], conRows, ['סה״כ', ...sumT]);
-    const dRows = S.days.map(d => { const m = S.byDay.get(d); return [dmy(d), ...S.names.map(n => m.get(n) || ''), [...m.values()].reduce((x, y) => x + y, 0)]; });
-    xlBlock(ws, R + 2, `פק״עות לפי יום – ${co}`, ['תאריך', ...S.names, 'סה״כ פק״עות'], dRows, ['סה״כ', ...S.names.map(n => S.byCon.get(n)[5]), data.length]);
+    // דיווח יומי לכל קבלן בנפרד: שורה לכל יום עבודה, וסה״כ פק״עות לאותו יום
+    S.names.forEach(n => {
+      const cd = S.conDay.get(n), dd = [...cd.keys()].sort();
+      R = xlBlock(ws, R + 2, `דיווח יומי – ${n} – ${co}`, ['תאריך', ...BSUM_H], dd.map(d => [dmy(d), ...cd.get(d).map((x, i) => i === 5 ? x : (x || ''))]), ['סה״כ', ...S.byCon.get(n)]);
+    });
   }
   return ws;
 }
-function billSumHtml(co, rows) {
+function billSumHtml(co, rows, only) {
   const S = billCoSummary(co, rows);
   if (!S.names.length) return '';
   const sumT = [0, 0, 0, 0, 0, 0];
   const body = S.names.map(n => { const t = S.byCon.get(n); t.forEach((x, i) => sumT[i] += x); return `<tr><td>${esc(n)}</td>${t.map((x, i) => `<td style="text-align:center">${i === 5 ? `<b>${x}</b>` : (x || '')}</td>`).join('')}</tr>`; }).join('');
-  const dBody = S.days.map(d => { const m = S.byDay.get(d); return `<tr><td class="dt">${esc(dmy(d))}</td>${S.names.map(n => `<td style="text-align:center">${m.get(n) || ''}</td>`).join('')}<td style="text-align:center"><b>${[...m.values()].reduce((x, y) => x + y, 0)}</b></td></tr>`; }).join('');
+  const th = `<thead><tr><th>תאריך</th>${BSUM_H.map(h => `<th style="text-align:center">${h}</th>`).join('')}</tr></thead>`;
+  const td6 = (t, bold) => t.map((x, i) => `<td style="text-align:center">${bold || i === 5 ? `<b>${x || 0}</b>` : (x || '')}</td>`).join('');
+  const daily = (only ? S.names.filter(n => n === only) : S.names).map(n => {
+    const cd = S.conDay.get(n), dd = [...cd.keys()].sort();
+    return `<div><b>📅 דיווח יומי – ${esc(n)}</b><div style="overflow-x:auto"><table class="work-table">${th}<tbody>${dd.map(d => `<tr><td class="dt">${esc(dmy(d))}</td>${td6(cd.get(d))}</tr>`).join('')}<tr style="background:var(--bg)"><td><b>סה״כ ${esc(n)}</b></td>${td6(S.byCon.get(n), true)}</tr></tbody></table></div></div>`;
+  }).join('');
   return `<div style="display:grid;gap:14px;margin-top:14px">
-    <div><b>👷 סיכום לפי קבלן – ${esc(co)}</b><div style="overflow-x:auto"><table class="work-table"><thead><tr><th>קבלן</th>${BSUM_H.map(h => `<th style="text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${body}<tr style="background:var(--bg)"><td><b>סה״כ</b></td>${sumT.map(x => `<td style="text-align:center"><b>${x || 0}</b></td>`).join('')}</tr></tbody></table></div></div>
-    <div><b>📅 פק״עות לפי יום – ${esc(co)}</b><div style="overflow-x:auto"><table class="work-table"><thead><tr><th>תאריך</th>${S.names.map(n => `<th style="text-align:center">${esc(n)}</th>`).join('')}<th style="text-align:center">סה״כ פק״עות</th></tr></thead><tbody>${dBody}</tbody></table></div></div>
+    ${only ? '' : `<div><b>👷 סיכום לפי קבלן – ${esc(co)}</b><div style="overflow-x:auto"><table class="work-table"><thead><tr><th>קבלן</th>${BSUM_H.map(h => `<th style="text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${body}<tr style="background:var(--bg)"><td><b>סה״כ</b></td>${sumT.map(x => `<td style="text-align:center"><b>${x || 0}</b></td>`).join('')}</tr></tbody></table></div></div>`}
+    ${daily}
   </div>`;
 }
 var bSel = { co: 'HOT', con: '' };
@@ -3907,7 +3916,7 @@ function billCoHtml(rows) {
     ${list.length ? `<div class="wt-wrap"><table class="wt"><thead><tr>${head.map((h, c) => `<th class="${qc.includes(c) ? 'q' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${list.map(x => `<tr>${x.cells.map((v, c) => td(x, v, c)).join('')}</tr>`).join('')}</tbody>
       <tfoot><tr>${head.map((h, c) => c === 0 ? '<td>סה״כ</td>' : c === 1 ? `<td>${list.length} דיווחים</td>` : sums[c] != null ? `<td class="q">${sums[c] || ''}</td>` : '<td></td>').join('')}</tr></tfoot></table></div>` : `<div class="msg">אין דיווחים מאושרים של ${esc(co)} בחודש הזה${bSel.con ? ' לקבלן הזה' : ''}.</div>`}
-    ${bSel.con ? '' : billSumHtml(co, rows)}
+    ${billSumHtml(co, rows, bSel.con)}
   </div>`;
 }
 const h2c = h => h === 'תאריך' ? 'dt' : h === 'הערות' ? 'nt' : '';
