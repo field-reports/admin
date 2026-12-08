@@ -2677,7 +2677,8 @@ async function buildPdfBlob(r) {
         pdf.addImage(part.toDataURL('image/jpeg', 0.9), 'JPEG', 10, 10, W, h * ratio);
       }
     }
-    try { pdf.setProperties({ title: r.project || 'דוח ביצוע עבודה', subject: pdfShort(r), keywords: [r.report_id, r.project, r.company, r.contractor_name, r.city].filter(Boolean).join(', ') }); } catch (e) {}   // הטקסט גם במאפייני הקובץ – לחיפוש
+    // מאפייני הקובץ – רק באותיות לועזיות: טקסט בעברית במאפיינים עלול לשבור את קובץ ה-PDF. התקציר לחיפוש נמצא בשם הקובץ
+    try { pdf.setProperties({ title: 'Report ' + String(r.report_id || '').replace(/[^\x20-\x7E]/g, '') }); } catch (e) {}
     return pdf.output('blob');
   } finally { if (overlay) overlay.remove(); }
 }
@@ -2719,7 +2720,11 @@ async function savePdfFor(id, o = {}) {
     showToast('ה-PDF נשמר' + (copied ? ' · ההודעה הועתקה ללוח' : ''));
     await markSaved(r);
   } catch (e) {
+    // אם כבר נוצר קובץ ריק בחלון "שמירה בשם" – מוחקים אותו, כדי שלא יישאר קובץ פגום
+    if (handle && handle.remove) { try { await handle.remove(); } catch (e2) {} }
+    console.error('PDF', e);
     showToast('יצירת ה-PDF נכשלה: ' + ((e && e.message) || e));
+    try { await dlg({ title: 'יצירת ה-PDF נכשלה', text: 'הדיווח לא סומן כנשמר. פרטי השגיאה (לשלוח לבדיקה): ' + ((e && (e.name + ': ' + e.message)) || e), ok: 'הבנתי', noCancel: true }); } catch (e3) {}
   } finally { _pdfBusy = false; }
   if (ok) refresh();
   if (btn) { btn.disabled = false; btn.textContent = ok ? '✅ נשמר – שמירה בשם שוב' : label; }
