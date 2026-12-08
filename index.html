@@ -2609,6 +2609,49 @@ function shareWa(id, ev) {
     u ? u.text : '', g ? 'נ.צ: ' + ncText(g) + '\nhttps://www.google.com/maps?q=' + g.latitude + ',' + g.longitude : '', 'מזהה: ' + r.report_id].filter(Boolean).join('\n');
   window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
 }
+/* מחיקה מרוכזת של הדיווחים הנבחרים (מנהל ראשי בלבד): לחיצה ראשונה – "מחק? בטוח", לחיצה שנייה על אותו כפתור – מוחקת.
+   המיקומים נשמרים קודם בטבלת המיקומים, וסל המחזור פועל כמו במחיקה בודדת */
+function bulkDeleteBtn(btn) {
+  const label = btn.innerHTML;
+  let armed = false, t = null;
+  const disarm = () => { armed = false; btn.innerHTML = label; btn.classList.remove('armed'); };
+  btn.onclick = async () => {
+    const list = reports.filter(r => sel.has(r.report_id));
+    if (!list.length) return;
+    if (!armed) {
+      const unsaved = list.filter(r => !isSaved(r)).length;
+      armed = true; btn.classList.add('armed');
+      btn.innerHTML = unsaved ? `⚠️ ${unsaved} טרם נשמרו בשרת! למחוק ${list.length}?` : `⚠️ למחוק ${list.length}? בטוח`;
+      t = setTimeout(disarm, 5000);
+      return;
+    }
+    clearTimeout(t);
+    btn.disabled = true; btn.textContent = 'מוחק…';
+    await startLocSync();
+    const sr = await syncLocations(list);
+    if (sr && sr.ok === false && !confirm('לא ניתן היה לשמור את המיקומים של הדיווחים בטבלת המיקומים.\nאם תמחק, המיקומים ייעלמו. למחוק בכל זאת?')) { btn.disabled = false; disarm(); return; }
+    const ids = list.map(r => r.report_id), goneIds = [];
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50);
+      showToast(`מוחק ${Math.min(i + 50, ids.length)} מתוך ${ids.length}…`);
+      try {
+        const d = await api(`${SB}/rest/v1/reports?report_id=in.(${chunk.map(x => '"' + String(x).replace(/"/g, '') + '"').join(',')})`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+        if (d.ok) (await d.json()).forEach(g => goneIds.push(g.report_id));
+      } catch (e) {}
+    }
+    if (!goneIds.length) { btn.disabled = false; disarm(); showToast('המחיקה נכשלה – ייתכן שחסרה הרשאת מחיקה'); return; }
+    const inBin = await binAvailable();   // אם סל המחזור פעיל – התמונות נשארות עד מחיקה סופית
+    if (!inBin) for (const id of goneIds) {
+      try { const nm = await listPhotos(id); if (nm.length) await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: nm.map(n => `${id}/${n}`) }) }); } catch (e) {}
+    }
+    const goneSet = new Set(goneIds);
+    reports = reports.filter(x => !goneSet.has(x.report_id));
+    goneIds.forEach(id => sel.delete(id));
+    renderShell();
+    const fail = ids.length - goneIds.length;
+    showToast(`${inBin ? 'הועברו לסל המחזור' : 'נמחקו'} ${goneIds.length} דיווחים${fail ? ' · ' + fail + ' לא נמחקו' : ''}${locTableOk ? ' · המיקומים נשמרו' : ''}`);
+  };
+}
 function updateSelBar() {
   let bar = document.getElementById('selbar');
   if (!sel.size || view !== 'list') { if (bar) bar.remove(); return; }
@@ -2617,9 +2660,11 @@ function updateSelBar() {
     ${canApprove() ? '<button type="button" class="btn ok" id="sbA">✓ אשר נבחרים</button>' : ''}
     <button type="button" class="btn" id="sbX">📊 ייצוא נבחרים לאקסל</button>
     <button type="button" class="btn" id="sbP" title="שמירת PDF לכל דיווח נבחר, בתיקייה או כ-ZIP">${ic("file")} שמירת PDF לנבחרים</button>
+    ${userRole === 'admin' ? '<button type="button" class="btn bad" id="sbD" title="מחיקת כל הדיווחים הנבחרים (המיקומים נשמרים)">🗑️ מחק נבחרים</button>' : ''}
     <button type="button" class="btn" id="sbAll">בחר את כל המסוננים</button>
     <button type="button" class="btn" id="sbC">✕ נקה בחירה</button>`;
   $('#sbC').onclick = () => { sel.clear(); refresh(); };
+  if ($('#sbD')) bulkDeleteBtn($('#sbD'));
   $('#sbP').onclick = () => bulkPdf([...sel]);
   $('#sbAll').onclick = () => { filtered().forEach(r => sel.add(r.report_id)); refresh(); };
   $('#sbX').onclick = async () => {
