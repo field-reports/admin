@@ -855,7 +855,7 @@ details.fold.sub > summary { padding: 11px 14px; font-size: 14.5px; }
 /* ===== שורת דיווח קומפקטית עם לחצנים בצד ===== */
 .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; padding: 12px 16px; align-items: center; }
 .row-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.row-info { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; align-items: start; }
+.row-info { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .8fr) minmax(0, 1fr); gap: 8px 16px; align-items: start; }
 .row small { font-size: 10.5px; margin-bottom: 1px; }
 .row .val { font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
 .row .id-row { grid-column: auto; margin-top: 2px; padding-top: 7px; font-size: 12px; gap: 8px; }
@@ -912,7 +912,7 @@ header h1 { font-weight: 700; }
 .row-side { box-sizing: border-box; }
 .badge svg, .btn svg { margin-inline-end: 2px; }
 .list-head { display: grid; grid-template-columns: 22px minmax(0, 1fr) 250px; gap: 14px; padding: 8px 16px; position: sticky; top: 58px; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: 6px; }
-.lh-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; }
+.lh-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .8fr) minmax(0, 1fr); gap: 8px 16px; }
 .list-head button { font: inherit; font-size: 12.5px; font-weight: 600; color: var(--mut); background: none; border: 0; padding: 4px 0; cursor: pointer; text-align: start; }
 .list-head button:hover { color: var(--tx); }
 .lh-side { font-size: 12.5px; font-weight: 600; color: var(--mut); padding: 4px 0 4px 14px; box-sizing: border-box; }
@@ -1121,6 +1121,10 @@ input[type=date]::-webkit-datetime-edit { direction: ltr; unicode-bidi: isolate;
 @media (max-height: 640px) { .side .tabs .btn, .side-ex .btn { padding: 4px 10px; font-size: 12.5px; } }
 
 /* מספר קלוז׳ר / ארונית / הפעלה בשורת הדיווח */
+.unit-cells { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: flex-start; }
+.unit-cells .u-cell .val { direction: ltr; unicode-bidi: isolate; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lh-unit { font-size: 12.5px; font-weight: 600; color: var(--mut); padding: 4px 0; text-align: start; }
+.row .unit-cells small { display: block !important; font-size: 11px; margin-bottom: 1px; }
 .unit-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; padding: 2px 10px; border-radius: 999px; background: rgba(15,76,129,.09); color: var(--pri); white-space: nowrap; }
 .unit-chip b { font-weight: 800; direction: ltr; unicode-bidi: isolate; }
 .unit-chip.cab { background: rgba(124,58,237,.10); color: #6d28d9; }
@@ -1574,6 +1578,22 @@ function unitChips(r) {
     if (id.cab.length && !actOnly) out.push(`<span class="unit-chip cab">${id.cab.length > 1 ? 'ארוניות' : 'ארונית'} <b>${esc(id.cab.join(', '))}</b></span>`);
     if (act) out.push(`<span class="unit-chip act">הפעלה${actOnly && id.cab.length ? ` <b>${esc(id.cab.join(', '))}</b>` : ''}</span>`);
     return out.join('');
+  } catch (e) { return ''; }
+}
+/* עמודת "מספר" ברשימה: כותרת קטנה (ארונית / קלוז׳ר / הפעלה) ומתחתיה המספר בלבד */
+function unitCells(r) {
+  try {
+    const id = phIds(r), L = linesOf(r), out = [];
+    const wt = String(r.work_type || '') + ' ' + L.filter(l => /^סוג עבודה$/.test(String(l[0] || '').trim())).map(l => joinV(l[1])).join(' ');
+    const actOnly = /הפעלה בלבד|הפעלות/.test(wt), act = actOnly || L.some(l => joinV(l[1]) === 'כולל הפעלה');
+    const cell = (lbl, num) => `<div class="u-cell"><small>${lbl}</small><div class="val">${num ? esc(num) : '—'}</div></div>`;
+    if (id.cl.length) out.push(cell(id.cl.length > 1 ? 'קלוז׳רים' : 'קלוז׳ר', id.cl.join(', ')));
+    if (actOnly) out.push(cell('הפעלה', id.cab.join(', ')));
+    else {
+      if (id.cab.length) out.push(cell((id.cab.length > 1 ? 'ארוניות' : 'ארונית') + (act ? ' + הפעלה' : ''), id.cab.join(', ')));
+      else if (act) out.push(cell('הפעלה', ''));
+    }
+    return out.join('') || '<div class="u-cell"><small>&nbsp;</small><div class="val" style="color:var(--mut)">—</div></div>';
   } catch (e) { return ''; }
 }
 function photoName(r, p) {
@@ -2782,11 +2802,11 @@ function renderList(rows) {
       <button type="button" data-sort="date">תאריך ביצוע${arrow('date')}</button>
       <button type="button" data-sort="contractor">קבלן מבצע${arrow('contractor')}</button>
       <button type="button" data-sort="project">פרויקט / אתר${arrow('project')}</button>
+      <span class="lh-unit">מספר</span>
       <button type="button" data-sort="company">חברה ופרטים${arrow('company')}</button></div><span class="lh-side">פעולות</span></div>`;
   const anyFilter = query || fCompany || fProject || fContractor || fCity || fFrom || fTo;
   $('#list').innerHTML = rows.length ? head + rows.map(r => {
     const phCount = photosOf(r).length;
-    const linesCount = linesOf(r).length;
     const locStr = [r.city, r.address].filter(Boolean).join(', ');
     const id = esc(r.report_id);
     return `<div class="row${sel.has(r.report_id) ? ' sel-on' : ''}" data-id="${id}" data-st="${esc(r.approval_status || 'pending')}">
@@ -2796,10 +2816,10 @@ function renderList(rows) {
           <div><small>תאריך ביצוע</small><div class="val">${dtl(r.date || '—')}</div></div>
           <div><small>קבלן מבצע</small><div class="val">${esc(r.contractor_name || '—')}</div></div>
           <div><small>פרויקט / אתר</small><div class="val">${esc(r.project || '—')}</div></div>
+          <div class="unit-cells">${unitCells(r)}</div>
           <div class="meta-end">
             ${r.company ? `<span class="badge co">${ic('building')} ${esc(r.company)}</span>` : ''}
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              ${linesCount ? `<span class="badge lines-cnt">${ic('wrench')} ${linesCount} סעיפים</span>` : ''}
               ${phCount ? `<span class="badge ph-cnt">${ic('camera')} ${phCount}</span>` : ''}
               ${gpsOf(r) && !gpsUnver(r) ? `<span class="badge gps">${ic('pin')} GPS</span>` : ''}
               ${qaBadges(r)}
@@ -2808,7 +2828,6 @@ function renderList(rows) {
         </div>
         <div class="id-row">
           <span style="direction:ltr;font-family:monospace;font-weight:600">#${id}</span>
-          ${unitChips(r)}
           ${locStr ? `<span>• ${ic('pin')} ${esc(locStr)}</span>` : ''}
           ${gpsOf(r) ? `<span class="nc-chip" title="נקודת ציון">🧭 נ.צ ${esc(ncText(gpsOf(r)))}</span>` : ''}
         </div>
@@ -3714,6 +3733,71 @@ async function exportMonthlyXlsx() {
   try { XLSX.writeFile(buildMonthlyWorkbook(mSel.month, mSel.scope), `${monthLabelOf(mSel.month)} – סיכום חודשי${mSel.scope === 'approved' ? ' (מאושרים)' : ''}.xlsx`); showToast('הסיכום החודשי הורד'); }
   catch (e) { console.error(e); showToast('יצירת הקובץ נכשלה: ' + ((e && e.message) || e)); }
 }
+/* ===== סיכום יומי / שבועי לפי חברה וקבלן =====
+   אותו חישוב כמו טבלת העבודות (wtRow), כך שהמספרים תמיד מתאימים לחיוב. מסך בלבד */
+var psSel = { mode: 'day', date: '', scope: 'all' };
+const psKey = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+function psRange() {
+  if (!psSel.date) psSel.date = psKey(new Date());
+  if (psSel.mode === 'day') return [psSel.date, psSel.date];
+  const d = new Date(psSel.date + 'T12:00:00'); d.setDate(d.getDate() - d.getDay());   // שבוע: ראשון עד שבת
+  const a = psKey(d); d.setDate(d.getDate() + 6); return [a, psKey(d)];
+}
+function psShift(n) { const d = new Date(psSel.date + 'T12:00:00'); d.setDate(d.getDate() + n * (psSel.mode === 'week' ? 7 : 1)); psSel.date = psKey(d); }
+function psHtml() {
+  try {
+    const [a, b] = psRange();
+    const dk = r => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(r.date || '')) || /^(\d{4}-\d{2}-\d{2})/.exec(String(r.created_at || '')); return m ? m[1] : ''; };
+    const rows = reports.filter(r => { const k = dk(r); return k && k >= a && k <= b && (psSel.scope !== 'approved' || r.approval_status === 'approved'); });
+    const COLS = ['קלוז׳ר', 'ארונית', 'הפעלה', 'פתיחה סגירה', 'פאנל', 'פק״עות'];
+    const by = new Map();
+    rows.forEach(r => {
+      let w; try { w = wtRow(r); } catch (e) { w = []; }
+      const n = i => +w[i] || 0;
+      const v = [n(8) + n(9) + n(10), n(13) + n(14), n(15), n(11), n(16) + n(17) + n(18) + n(19) + (/פנל \d+ סיב/.test(String(w[20] || '')) ? 1 : 0), 1];
+      const co = r.company || 'ללא חברה', c = r.contractor_name || 'ללא קבלן';
+      if (!by.has(co)) by.set(co, new Map());
+      const m = by.get(co), t = m.get(c) || [0, 0, 0, 0, 0, 0];
+      v.forEach((x, i) => t[i] += x); m.set(c, t);
+    });
+    const ORD = ['HOT', 'IBC', 'RIMON', 'UNIGAEA'], cos = [...by.keys()].sort((x, y) => ((ORD.indexOf(x) + 1) || 99) - ((ORD.indexOf(y) + 1) || 99) || x.localeCompare(y, 'he'));
+    const grand = [0, 0, 0, 0, 0, 0];
+    const cell = (x, bold) => `<td style="text-align:center">${bold ? `<b>${x || 0}</b>` : (x || '')}</td>`;
+    const blocks = cos.map(co => {
+      const m = by.get(co), names = [...m.keys()].sort((x, y) => m.get(y)[5] - m.get(x)[5] || x.localeCompare(y, 'he')), tot = [0, 0, 0, 0, 0, 0];
+      const body = names.map(nm => { const t = m.get(nm); t.forEach((x, i) => tot[i] += x); return `<tr><td>${esc(nm)}</td>${t.map((x, i) => cell(x, i === 5)).join('')}</tr>`; }).join('');
+      tot.forEach((x, i) => grand[i] += x);
+      return `<div style="margin-top:12px"><div style="font-weight:800;margin-bottom:6px">${ic('building')} ${esc(co)}</div><div style="overflow-x:auto"><table class="work-table"><thead><tr><th>קבלן</th>${COLS.map(h => `<th style="text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${body}<tr style="background:var(--bg)"><td><b>סה״כ ${esc(co)}</b></td>${tot.map(x => cell(x, true)).join('')}</tr></tbody></table></div></div>`;
+    }).join('');
+    const lbl = psSel.mode === 'day' ? dmy(a) : `${dmy(a)} – ${dmy(b)}`;
+    const kp = (t, v) => `<div style="flex:1 1 110px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center"><div style="color:var(--mut);font-size:12px">${t}</div><div style="font-size:20px;font-weight:800">${v}</div></div>`;
+    return `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <b style="margin-inline-end:auto">📅 סיכום ${psSel.mode === 'day' ? 'יומי' : 'שבועי'} לפי חברה וקבלן</b>
+        <select id="ps-mode"><option value="day"${psSel.mode === 'day' ? ' selected' : ''}>יומי</option><option value="week"${psSel.mode === 'week' ? ' selected' : ''}>שבועי (ראשון–שבת)</option></select>
+        <button type="button" class="btn sm" id="ps-prev" title="הקודם">→</button>
+        <input type="date" id="ps-date" value="${esc(psSel.date)}">
+        <button type="button" class="btn sm" id="ps-next" title="הבא">←</button>
+        <button type="button" class="btn sm" id="ps-today">היום</button>
+        <select id="ps-sc"><option value="all"${psSel.scope === 'all' ? ' selected' : ''}>כל הדיווחים</option><option value="approved"${psSel.scope === 'approved' ? ' selected' : ''}>רק מאושרים</option></select>
+      </div>
+      <div style="color:var(--mut);font-size:12.5px;margin-top:6px" dir="rtl">${esc(lbl)}</div>
+      ${rows.length ? `${blocks}
+      <div style="margin-top:14px;padding-top:12px;border-top:2px solid var(--line)"><div style="font-weight:800;margin-bottom:8px">סיכום סופי – ${esc(lbl)}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${kp('סה״כ פק״עות', grand[5])}${COLS.slice(0, 5).map((h, i) => kp(h, grand[i])).join('')}</div></div>`
+      : `<div class="msg" style="margin-top:10px">אין דיווחים ${psSel.mode === 'day' ? 'ביום הזה' : 'בשבוע הזה'}.</div>`}
+    </div>`;
+  } catch (e) { console.error(e); return ''; }
+}
+function psBind() {
+  if (!$('#ps-mode')) return;
+  $('#ps-mode').onchange = e => { psSel.mode = e.target.value; renderMonthly(); };
+  $('#ps-sc').onchange = e => { psSel.scope = e.target.value; renderMonthly(); };
+  $('#ps-date').onchange = e => { if (e.target.value) { psSel.date = e.target.value; renderMonthly(); } };
+  $('#ps-prev').onclick = () => { psShift(-1); renderMonthly(); };
+  $('#ps-next').onclick = () => { psShift(1); renderMonthly(); };
+  $('#ps-today').onclick = () => { psSel.date = psKey(new Date()); renderMonthly(); };
+}
 function renderMonthly() {
   const months = mMonths();
   if (!months.length) { $('#list').innerHTML = '<div class="err">אין עדיין דיווחים עם תאריך.</div>'; return; }
@@ -3730,7 +3814,7 @@ function renderMonthly() {
   const shortBody = WT_Q.map((ci, i) => { const tot = [...qPer[i].values()].reduce((a, b) => a + b, 0); return tot ? `<tr><td>${esc(WT_HEAD[ci])}</td>${A.names.map(n => `<td>${qPer[i].get(n) || ''}</td>`).join('')}<td><b>${tot}</b></td></tr>` : ''; }).join('');
   const shownItems = A.items.filter(([k]) => !mHid.includes(k)), hidN = A.items.length - shownItems.length;
   const itemBody = shownItems.map(([k, t]) => `<tr><td><button type="button" class="m-hide" data-k="${esc(k)}" title="הסתר סעיף זה מהמסך (לא משפיע על האקסל)" style="border:0;background:none;color:var(--mut);cursor:pointer;padding:0 0 0 6px;font-size:13px">✕</button>${esc(k)}</td><td>${t.kind === 'sum' ? 'כמות' : 'מופעים'}</td>${A.names.map(n => `<td>${t.per.get(n) || ''}</td>`).join('')}<td><b>${[...t.per.values()].reduce((a, b) => a + b, 0)}</b></td></tr>`).join('');
-  $('#list').innerHTML = `
+  $('#list').innerHTML = psHtml() + `
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
       <select id="m-mo">${months.map(k => `<option value="${k}"${k === mSel.month ? ' selected' : ''}>${esc(monthLabelOf(k))}</option>`).join('')}</select>
       <select id="m-sc"><option value="all"${mSel.scope === 'all' ? ' selected' : ''}>כל הדיווחים</option><option value="approved"${mSel.scope === 'approved' ? ' selected' : ''}>רק דיווחים שאושרו</option></select>
@@ -3751,6 +3835,7 @@ function renderMonthly() {
   if ($('#m-full')) $('#m-full').onclick = () => { try { localStorage.setItem('m_items_full', mFull ? '0' : '1'); } catch (e) {} renderMonthly(); };
   if ($('#m-showall')) $('#m-showall').onclick = () => { try { localStorage.removeItem('m_hidden_items'); } catch (e) {} renderMonthly(); };
   if ($('#m-dir')) $('#m-dir').onclick = () => exportExcelMonthly(true);
+  psBind();
 }
 
 /* ייצוא לפי הסינון הנוכחי – הורדה רגילה */
@@ -3844,6 +3929,24 @@ function fmt(k, v) {
 }
 
 /* Structured Executive Report Modal */
+/* מנהלים: תיקון שם הפרויקט בלבד (שאר השדות נעולים). נרשם ביומן הפעולות */
+async function editProject(id) {
+  const r = reports.find(x => x.report_id === id); if (!r || !canApprove()) return;
+  const v = await dlg({ title: 'עריכת שם פרויקט', text: 'משנה רק את שם הפרויקט של הדיווח. שאר הפרטים לא משתנים.', input: true, value: r.project || '', placeholder: 'שם פרויקט / מפה', required: true, requiredMsg: 'שם הפרויקט לא יכול להיות ריק', ok: 'שמור' });
+  if (v === null) return;
+  const name = String(v).trim();
+  if (!name || name === (r.project || '')) return;
+  let ok = false;
+  try {
+    const d = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ project: name }) });
+    ok = d.ok && (await d.json()).length > 0;
+  } catch (e) {}
+  if (!ok) { await dlg({ title: 'השמירה נכשלה', text: 'לא ניתן היה לעדכן את שם הפרויקט. ודא שיש לך הרשאת מנהל ונסה שוב.', ok: 'הבנתי', noCancel: true }); return; }
+  r.project = name;
+  showToast('שם הפרויקט עודכן');
+  refresh();
+  if ($('#modal') && $('#modal').classList.contains('open')) openDetail(id);
+}
 async function openDetail(id) {
   const r = reports.find(x => x.report_id === id);
   if (!r) return;
@@ -3875,7 +3978,7 @@ async function openDetail(id) {
     </div>`;
   const metaCardsHtml = allMetaKeys.map(k => `
     <div class="meta-box">
-      <div class="lbl">${esc(LABELS[k] || k)}</div>
+      <div class="lbl">${esc(LABELS[k] || k)}${k === 'project' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editProject('${esc(r.report_id)}')" title="תיקון שם הפרויקט בלבד">✏️ ערוך</button>` : ''}</div>
       <div class="val">${fmt(k, r[k])}</div>
     </div>
   `).join('') + ((rawOf(r) || {}).appv ? `
