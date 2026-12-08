@@ -2813,6 +2813,49 @@ function bulkDeleteBtn(btn) {
     showToast(`${inBin ? 'הועברו לסל המחזור' : 'נמחקו'} ${goneIds.length} דיווחים${fail ? ' · ' + fail + ' לא נמחקו' : ''}${locTableOk ? ' · המיקומים נשמרו' : ''}`);
   };
 }
+// מחיקת תמונות של דיווחים נבחרים – לפינוי מקום. רק בדיווחים שסומנו "נשמר בשרת" החברה.
+// נתוני הדיווח נשארים (טבלה, אקסל, חיוב, מיקומים); בשדה התמונות נשאר סימון מתי ומי מחק (בלי url – לא מוצג כתמונה).
+const photosPurged = r => { const p = parseJ(r.photos); return Array.isArray(p) ? p.find(x => x && x.purged_at && !x.url) || null : null; };
+function bulkPhotoDeleteBtn(btn) {
+  const label = btn.innerHTML;
+  let armed = false, t = null;
+  const disarm = () => { armed = false; btn.innerHTML = label; btn.classList.remove('armed'); };
+  btn.onclick = async () => {
+    const list = reports.filter(r => sel.has(r.report_id));
+    if (!list.length) return;
+    const ok = list.filter(r => isSaved(r)), skip = list.length - ok.length;
+    if (!ok.length) { showToast('אפשר למחוק תמונות רק בדיווחים שסומנו "נשמר בשרת" – אף אחד מהנבחרים לא סומן'); return; }
+    if (!armed) {
+      armed = true; btn.classList.add('armed');
+      btn.innerHTML = `⚠️ למחוק תמונות של ${ok.length} דיווחים? בטוח` + (skip ? ` (${skip} טרם נשמרו – ידלגו)` : '');
+      t = setTimeout(disarm, 6000);
+      return;
+    }
+    clearTimeout(t);
+    btn.disabled = true; btn.textContent = 'מוחק תמונות…';
+    let done = 0, fail = 0, nPh = 0;
+    for (let i = 0; i < ok.length; i++) {
+      const r = ok[i], id = r.report_id;
+      showToast(`מוחק תמונות ${i + 1} מתוך ${ok.length}…`);
+      try {
+        const paths = new Set((await listPhotos(id)).map(n => `${id}/${n}`));
+        photosOf(r).forEach(p => { const m = String(p.url).split('/' + BUCKET + '/')[1]; if (m) paths.add(decodeURIComponent(m.split('?')[0])); });
+        if (paths.size) {
+          const d = await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: [...paths] }) });
+          if (!d.ok) { fail++; continue; }
+        }
+        const mark = [{ purged_at: new Date().toISOString(), purged_by: session.email || null, n: Math.max(paths.size, photosOf(r).length) }];
+        const body = { photos: typeof r.photos === 'string' ? JSON.stringify(mark) : mark };
+        const u = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
+        const upd = u.ok ? await u.json().catch(() => []) : [];
+        if (!upd.length) { fail++; continue; }
+        r.photos = body.photos; done++; nPh += paths.size;
+      } catch (e) { fail++; }
+    }
+    sel.clear(); refresh();
+    showToast(`נמחקו התמונות של ${done} דיווחים (${nPh} תמונות) · נתוני הדיווחים נשארו` + (skip ? ` · ${skip} דולגו (טרם נשמרו בשרת)` : '') + (fail ? ` · ${fail} נכשלו` : ''));
+  };
+}
 function updateSelBar() {
   let bar = document.getElementById('selbar');
   if (!sel.size || view !== 'list') { if (bar) bar.remove(); return; }
@@ -2821,11 +2864,13 @@ function updateSelBar() {
     ${canApprove() ? '<button type="button" class="btn ok" id="sbA">✓ אשר נבחרים</button>' : ''}
     <button type="button" class="btn" id="sbX">📊 ייצוא נבחרים לאקסל</button>
     <button type="button" class="btn" id="sbP" title="שמירת PDF לכל דיווח נבחר, בתיקייה או כ-ZIP">${ic("file")} שמירת PDF לנבחרים</button>
+    ${userRole === 'admin' ? '<button type="button" class="btn bad" id="sbPh" title="מחיקת התמונות בלבד של הדיווחים הנבחרים שנשמרו בשרת החברה – נתוני הדיווח נשארים">🖼️ מחק תמונות לנבחרים</button>' : ''}
     ${userRole === 'admin' ? '<button type="button" class="btn bad" id="sbD" title="מחיקת כל הדיווחים הנבחרים (המיקומים נשמרים)">🗑️ מחק נבחרים</button>' : ''}
     <button type="button" class="btn" id="sbAll">בחר את כל המסוננים</button>
     <button type="button" class="btn" id="sbC">✕ נקה בחירה</button>`;
   $('#sbC').onclick = () => { sel.clear(); refresh(); };
   if ($('#sbD')) bulkDeleteBtn($('#sbD'));
+  if ($('#sbPh')) bulkPhotoDeleteBtn($('#sbPh'));
   $('#sbP').onclick = () => bulkPdf([...sel]);
   $('#sbAll').onclick = () => { filtered().forEach(r => sel.add(r.report_id)); refresh(); };
   $('#sbX').onclick = async () => {
@@ -4152,7 +4197,7 @@ async function openDetail(id) {
         </div>
       `).join('')}
     </div>
-  `).join('') : '<div class="empty" style="padding:20px">לא צורפו תמונות לדיווח זה</div>';
+  `).join('') : (photosPurged(r) ? `<div class="empty" style="padding:20px">🖼️ התמונות של דיווח זה נמחקו לפינוי מקום ב-${fdtH(photosPurged(r).purged_at)}${photosPurged(r).purged_by ? ' · ' + esc(photosPurged(r).purged_by) : ''} (הדיווח נשמר בשרת החברה)</div>` : '<div class="empty" style="padding:20px">לא צורפו תמונות לדיווח זה</div>');
   _keepSheet();
 
   const buildSheet = (srcOf = u => su(u)) => `
