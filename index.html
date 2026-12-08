@@ -1204,6 +1204,14 @@ input[type=date]::-webkit-datetime-edit { direction: ltr; unicode-bidi: isolate;
 <div class="toast" id="toast"></div>
 <div id="sheet"></div>
 
+<script>
+/* הגנה: אם הקובץ הזה הועלה בטעות למאגר הלא נכון – פס אדום בראש הדף */
+(function () { try { if (/^\/app(\/|$)/.test(location.pathname)) document.addEventListener('DOMContentLoaded', function () {
+  var d = document.createElement('div');
+  d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#c00;color:#fff;font:700 18px sans-serif;padding:14px;text-align:center;direction:rtl';
+  d.textContent = 'שים לב: זה הקובץ של אתר הניהול, והוא הועלה בטעות למאגר app. יש להעלות אותו ל-field-reports/admin.';
+  document.body.appendChild(d); }); } catch (e) {} })();
+</script>
 <script src="shared/rules.js?v=2026.12.08-1"></script>
 <script>
 // תאריך ISO (2026-11-29) מוצג כ-29/11/2026 כדי שלא יתהפך בכיוון RTL
@@ -1613,6 +1621,9 @@ function photoName(r, p) {
   if (u) parts.push(u.text);
   return parts.join(' · ');
 }
+// שורות הדיווח לתצוגה (חלון הדיווח, PDF, שיתוף): בלי שורות ספירת תמונות ("1 תמונות") –
+// התמונות מוצגות למטה ב"תיעוד מצולם מהשטח". הנתונים עצמם לא משתנים (טבלה, אקסל, חיוב).
+function shownLines(r) { return linesOf(r).filter(([, v]) => !/^\d+\+?\s*תמונות$/.test(String(Array.isArray(v) ? v.join(' ') : (v == null ? '' : v)).trim())); }
 function linesOf(r) { const dt = parseJ(r.details); return dt && Array.isArray(dt.lines) ? dt.lines.filter(Array.isArray) : []; }
 function photosOf(r) { const p = parseJ(r.photos); return Array.isArray(p) ? p.filter(x => x && x.url) : []; }
 /* ===== בקרת איכות דיווח: כפול אפשרי, מיקום לא מאומת, תמונות שלא צולמו בתאריך הביצוע ===== */
@@ -2587,7 +2598,7 @@ var pdfTdStyle = 'direction:ltr;text-align:right;unicode-bidi:plaintext';
 var pdfTd = (k, v) => (k === 'date' || k === 'created_at' || k === 'updated_at') && v ? `<td style="${pdfTdStyle}">${k === 'date' ? esc(dmy(v)) : esc(fdt(new Date(v)))}</td>` : `<td>${fmt(k, v)}</td>`;
 var pdfTdV = v => /^\s*\d{4}-\d{2}-\d{2}\s*$/.test(String(Array.isArray(v) ? v.join(', ') : v)) ? `<td style="${pdfTdStyle}">${esc(valFmt(v))}</td>` : `<td>${esc(valFmt(v))}</td>`;
 function buildReportSheet(r, items, srcOf = u => su(u)) {
-  const keys = metaKeysOf(r), lines = linesOf(r), gps = gpsOf(r);
+  const keys = metaKeysOf(r), lines = shownLines(r), gps = gpsOf(r);
   return `
       <div class="p first">
         <div class="pdf-banner">
@@ -4001,7 +4012,7 @@ async function openDetail(id) {
   const extraKeys = Object.keys(r).filter(k => !['id', 'photos', 'details', 'report_id', 'exported_at', 'exported_by', 'approval_status', 'approval_note', 'approved_by', 'approved_at', ...priorityKeys].includes(k) && r[k] != null && r[k] !== '' && !((k === 'lat' || k === 'lon') && gpsOf(r)));
   const allMetaKeys = [...priorityKeys.filter(k => k in r), ...extraKeys];
 
-  const lines = linesOf(r);
+  const lines = shownLines(r);
   const gps = gpsOf(r);
   const mapUrl = gps ? `https://www.google.com/maps?q=${gps.latitude},${gps.longitude}` : '';
 
