@@ -3870,32 +3870,31 @@ function billCoSheet(co, rows, ML, stamp) {
   if (data.length) {
     const lastR = 4 + data.length;   // אינדקס שורת הסה״כ
     const tAddr = XLSX.utils.encode_cell({ r: lastR, c: tc }); if (ws[tAddr]) ws[tAddr].z = '#,##0.##';
-    // סיכום לפי קבלן + פק״עות לפי יום
-    const S = billCoSummary(co, rows), sumT = [0, 0, 0, 0, 0, 0];
-    const conRows = S.names.map(n => { const t = S.byCon.get(n); t.forEach((x, i) => sumT[i] += x); return [n, ...t.map(x => x || '')]; });
-    let R = xlBlock(ws, lastR + 3, `סיכום לפי קבלן – ${co} – ${ML}`, ['קבלן', ...BSUM_H], conRows, ['סה״כ', ...sumT]);
-    // דיווח יומי לכל קבלן בנפרד: שורה לכל יום עבודה, וסה״כ פק״עות לאותו יום
-    S.names.forEach(n => {
-      const cd = S.conDay.get(n), dd = [...cd.keys()].sort();
-      R = xlBlock(ws, R + 2, `דיווח יומי – ${n} – ${co}`, ['תאריך', ...BSUM_H], dd.map(d => [dmy(d), ...cd.get(d).map((x, i) => i === 5 ? x : (x || ''))]), ['סה״כ', ...S.byCon.get(n)]);
-    });
   }
   return ws;
 }
+// גיליון כמויות לכל חברה: שורה לכל יום + קבלן, עם מסננים (בוחרים תאריך / קבלן), ושורת סה״כ שמתעדכנת לפי הסינון
+function billQtySheet(co, rows, ML, stamp) {
+  const S = billCoSummary(co, rows), data = [];
+  S.days.forEach(d => S.names.forEach(n => { const v = (S.conDay.get(n) || new Map()).get(d); if (v) data.push([dmy(d), n, ...v.map((x, i) => i === 5 ? x : (x || ''))]); }));
+  const col = XLSX.utils.encode_col, L = 4 + data.length, head = ['תאריך', 'קבלן', ...BSUM_H], qc = [2, 3, 4, 5, 6, 7];
+  // SUBTOTAL(109) – סוכם רק את השורות שמוצגות אחרי הסינון
+  const tot = head.map((h, c) => c === 0 ? 'סה״כ (לפי הסינון)' : qc.includes(c) ? { v: data.reduce((a, r) => a + (+r[c] || 0), 0), f: data.length ? `SUBTOTAL(109,${col(c)}5:${col(c)}${L})` : undefined } : '');
+  return mSheet(`כמויות ${co} – ${ML}`, `שורה לכל יום עבודה של כל קבלן · בוחרים תאריך או קבלן בחץ של הכותרת – שורת הסה״כ מתעדכנת לפי הבחירה · רק דיווחים מאושרים · ${stamp}`, head, data, [13, 22, 10, 10, 10, 12, 10, 11], { numCols: qc, total: tot });
+}
+var bDay = '';
 function billSumHtml(co, rows, only) {
   const S = billCoSummary(co, rows);
   if (!S.names.length) return '';
-  const sumT = [0, 0, 0, 0, 0, 0];
-  const body = S.names.map(n => { const t = S.byCon.get(n); t.forEach((x, i) => sumT[i] += x); return `<tr><td>${esc(n)}</td>${t.map((x, i) => `<td style="text-align:center">${i === 5 ? `<b>${x}</b>` : (x || '')}</td>`).join('')}</tr>`; }).join('');
-  const th = `<thead><tr><th>תאריך</th>${BSUM_H.map(h => `<th style="text-align:center">${h}</th>`).join('')}</tr></thead>`;
-  const td6 = (t, bold) => t.map((x, i) => `<td style="text-align:center">${bold || i === 5 ? `<b>${x || 0}</b>` : (x || '')}</td>`).join('');
-  const daily = (only ? S.names.filter(n => n === only) : S.names).map(n => {
-    const cd = S.conDay.get(n), dd = [...cd.keys()].sort();
-    return `<div><b>📅 דיווח יומי – ${esc(n)}</b><div style="overflow-x:auto"><table class="work-table">${th}<tbody>${dd.map(d => `<tr><td class="dt">${esc(dmy(d))}</td>${td6(cd.get(d))}</tr>`).join('')}<tr style="background:var(--bg)"><td><b>סה״כ ${esc(n)}</b></td>${td6(S.byCon.get(n), true)}</tr></tbody></table></div></div>`;
-  }).join('');
-  return `<div style="display:grid;gap:14px;margin-top:14px">
-    ${only ? '' : `<div><b>👷 סיכום לפי קבלן – ${esc(co)}</b><div style="overflow-x:auto"><table class="work-table"><thead><tr><th>קבלן</th>${BSUM_H.map(h => `<th style="text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${body}<tr style="background:var(--bg)"><td><b>סה״כ</b></td>${sumT.map(x => `<td style="text-align:center"><b>${x || 0}</b></td>`).join('')}</tr></tbody></table></div></div>`}
-    ${daily}
+  if (bDay !== 'all' && !S.days.includes(bDay)) bDay = S.days[S.days.length - 1] || 'all';
+  const names = only ? S.names.filter(n => n === only) : S.names;
+  const vecOf = n => bDay === 'all' ? S.byCon.get(n) : (S.conDay.get(n) || new Map()).get(bDay);
+  const shown = names.filter(n => vecOf(n)), sumT = [0, 0, 0, 0, 0, 0];
+  const body = shown.map(n => { const t = vecOf(n); t.forEach((x, i) => sumT[i] += x); return `<tr><td>${esc(n)}</td>${t.map((x, i) => `<td style="text-align:center">${i === 5 ? `<b>${x}</b>` : (x || '')}</td>`).join('')}</tr>`; }).join('');
+  return `<div style="margin-top:14px">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><b>📅 כמויות לפי קבלן – ${esc(co)}</b>
+      <select id="b-day"><option value="all"${bDay === 'all' ? ' selected' : ''}>כל החודש</option>${[...S.days].reverse().map(d => `<option value="${esc(d)}"${d === bDay ? ' selected' : ''}>${esc(dmy(d))}</option>`).join('')}</select></div>
+    ${shown.length ? `<div style="overflow-x:auto"><table class="work-table"><thead><tr><th>קבלן</th>${BSUM_H.map(h => `<th style="text-align:center">${h}</th>`).join('')}</tr></thead><tbody>${body}<tr style="background:var(--bg)"><td><b>סה״כ ${bDay === 'all' ? 'בחודש' : 'ביום'}</b></td>${sumT.map(x => `<td style="text-align:center"><b>${x || 0}</b></td>`).join('')}</tr></tbody></table></div>` : '<div class="msg">אין עבודות ביום הזה.</div>'}
   </div>`;
 }
 var bSel = { co: 'HOT', con: '' };
@@ -3923,6 +3922,7 @@ const h2c = h => h === 'תאריך' ? 'dt' : h === 'הערות' ? 'nt' : '';
 function billCoBind() {
   document.querySelectorAll('[data-bco]').forEach(b => b.onclick = () => { bSel.co = b.dataset.bco; bSel.con = ''; renderMonthly(); });
   if ($('#b-con')) $('#b-con').onchange = e => { bSel.con = e.target.value; renderMonthly(); };
+  if ($('#b-day')) $('#b-day').onchange = e => { bDay = e.target.value; renderMonthly(); };
   document.querySelectorAll('[data-bx]').forEach(inp => inp.onchange = async () => {
     if (userRole !== 'admin') return;
     const rid = inp.dataset.bx, raw = String(inp.value).trim(), v = raw === '' ? null : +raw;
@@ -3966,6 +3966,8 @@ function buildMonthlyWorkbook(month, scope) {
   try { XLSX.utils.book_append_sheet(wb, wtSheet(A.rows, ML, scopeTxt, stamp), 'טבלת עבודות'); } catch (e) { console.error(e); }
   // 0ב. טבלת חיוב לכל חברה – גיליון נפרד, רק דיווחים מאושרים
   BILL_LIST.forEach(co => { try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'חיוב ' + co); } catch (e) { console.error(e); } });
+  // 0ג. כמויות לכל חברה – שורה לכל יום + קבלן, עם מסננים
+  BILL_LIST.forEach(co => { try { XLSX.utils.book_append_sheet(wb, billQtySheet(co, A.rows, ML, stamp), 'כמויות ' + co); } catch (e) { console.error(e); } });
   // 1. סיכום חודשי
   const s1 = A.names.map((n, i) => { const o = A.cons.get(n), R = 5 + i; return [n, o.n, o.a, o.p, o.x, { v: o.n ? o.a / o.n : 0, f: `IF(B${R}=0,0,C${R}/B${R})` }, o.days.size, o.cities.size, o.projects.size]; });
   const L1 = 4 + s1.length;
@@ -3991,7 +3993,7 @@ function buildMonthlyWorkbook(month, scope) {
     ['תאריך', 'יום', ...A.names, 'סה״כ'], s3, [14, 10, ...A.names.map(() => 14), 12], { numCols: A.names.map((_, i) => 2 + i).concat([2 + nc3]), total: t3,
       cellFill: (i, c, v, row) => { if (c < 2) return (row[1] === 'שישי' || row[1] === 'שבת') ? ['E2E8F0', '475569'] : null; return typeof v === 'number' && v > 0 && c < 2 + nc3 ? ['BBF7D0', '065F46'] : ((row[1] === 'שישי' || row[1] === 'שבת') ? ['F1F5F9'] : null); } }), 'פעילות יומית');
   // 4. גיליון לכל קבלן
-  const used = new Set([...BILL_LIST.map(c => 'חיוב ' + c), 'טבלת עבודות', 'סיכום חודשי', 'כמויות לפי קבלן', 'פעילות יומית', 'פירוט דיווחים']);
+  const used = new Set([...BILL_LIST.map(c => 'חיוב ' + c), ...BILL_LIST.map(c => 'כמויות ' + c), 'טבלת עבודות', 'סיכום חודשי', 'כמויות לפי קבלן', 'פעילות יומית', 'פירוט דיווחים']);
   A.names.forEach(n => {
     const o = A.cons.get(n); let nm = String(n).replace(/[\\\/\?\*\[\]:]/g, '').trim().slice(0, 27) || 'קבלן'; let u = nm, k = 2; while (used.has(u)) u = nm + ' ' + (k++); used.add(u);
     const rows = [...o.rows].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.report_id).localeCompare(String(b.report_id)));
