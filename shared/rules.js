@@ -90,6 +90,18 @@ function billQty(d) {
   q.cabIn = cabWork && cl === 'פנימי' ? 1 : 0; q.cabOut = cabWork && cl === 'חיצוני' ? 1 : 0;
   q.act = ['act', 'aCab', 'aSpl', 'aPig'].filter(k => d[k] === 'כולל הפעלה').length; if (wk === WK_ACT && !q.act) q.act = 1;
   q.pnl = S('pnlSize');
+  // תוספות לטבלאות החיוב לפי חברה (מפרט 7.12)
+  q.wk = wk; q.sub = sub; q.ks = ks;
+  const ext = S('ext') || S('fext');
+  q.cabVilla = q.cabOut && ['עמוד', 'פילר', 'פעמון'].includes(ext) ? 1 : 0;   // ארונית חיצונית לחיבור וילה על עמוד/פילר/פעמון
+  q.cabBld = q.cabOut && !q.cabVilla ? 1 : 0;                                   // ארונית חיצונית בבניין: חזית / עורף / אחר
+  q.ppc = (wk === 'הקמות' || wk === 'לקוח עסקי') && ks === 'ארונית' && cl === 'פנימי' && S('it') === 'PPC' ? 1 : 0;   // הום פס בניין PPC
+  q.feedCl = wk === 'ציר הזנה' && ct !== 'פתיחה סגירה' ? 1 : 0;                // קלוז׳ר בציר הזנה
+  q.fault = wk === 'תחזוקה' && sub === 'תקלות' ? 1 : 0;                         // הקפצה לתקלה
+  q.rel = q.act ? 1 : 0;                                                         // שחרור – כל דיווח הפעלה = 1
+  q.cabFus = ks === 'ארונית' || wk === WK_ACT ? (Number(S('fus')) || 0) : 0;    // היתוכים בארונית (UNIGAEA: עד 4 / עד 8)
+  q.tk = S('tk');
+  q.cab = S('cab');
   q.notesParts = [S('notes'), S('ctFor') ? 'פתיחה סגירה עבור: ' + S('ctFor') : '', S('it') === 'PPC' && S('units') ? 'יח״ד: ' + S('units') : ''];
   return q;
 }

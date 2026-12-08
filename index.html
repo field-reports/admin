@@ -1212,7 +1212,7 @@ input[type=date]::-webkit-datetime-edit { direction: ltr; unicode-bidi: isolate;
   d.textContent = 'שים לב: זה הקובץ של אתר הניהול, והוא הועלה בטעות למאגר app. יש להעלות אותו ל-field-reports/admin.';
   document.body.appendChild(d); }); } catch (e) {} })();
 </script>
-<script src="shared/rules.js?v=2026.12.08-1"></script>
+<script src="shared/rules.js?v=2026.12.08-2"></script>
 <script>
 // תאריך ISO (2026-11-29) מוצג כ-29/11/2026 כדי שלא יתהפך בכיוון RTL
 function valFmt(v){ if(Array.isArray(v)) v=v.join(', '); v=String(v==null?'':v); return v.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,'$3/$2/$1'); }
@@ -3754,6 +3754,106 @@ function wtSheet(rows, ML, scopeTxt, stamp) {
   const tot = WT_HEAD.map((h, c) => c === 0 ? 'סה״כ' : c === 1 ? { v: data.length + ' דיווחים', f: undefined } : WT_Q.includes(c) ? { v: data.reduce((a, r) => a + (+r[c] || 0), 0), f: data.length ? `SUM(${col(c)}5:${col(c)}${L})` : undefined } : '');
   return mSheet(`טבלת עבודות – ${ML}`, `${data.length} דיווחים · ${scopeTxt} · ${stamp}`, WT_HEAD, data, [12, 18, 11, 20, 22, 14, 24, 24, 10, 10, 10, 11, 11, 11, 11, 9, 9, 9, 10, 10, 44], { numCols: WT_Q, total: tot });
 }
+
+/* ===================== טבלאות חיוב לפי חברה (מפרט "טבלאות התחשבנות לפי חברה", 7.12) =====================
+   טבלה לכל חברה עם הסעיפים שלה. רק דיווחים מאושרים. שורה לכל דיווח, עמודה לכל סעיף, תא ריק = 0.
+   הספירה מגיעה מ-billQty בקוד המשותף (shared/rules.js) – אותו חישוב באתר ובאקסל.
+   אין מחירים במערכת: עמודת סה״כ ריקה, ממלאים אותה באקסל. תיקונים/תוספות – סכום ב-₪, רק מנהל ממלא באתר (עמודה bill_extra). */
+const PNL7 = ['12', '24', '48', '72', '96', '144', '288'];
+const BCAB3 = [['ארונית חיצונית בבניין', 'cabBld'], ['ארונית פנימית בבניין', 'cabIn'], ['ארונית חיצונית לחיבור וילה על עמוד/פילר', 'cabVilla']];
+const BILL_CO = {
+  HOT: { det: ['קבלן', 'תאריך', 'פרויקט', 'עיר', 'כתובת', 'ארונית/קלוז׳ר', 'מספר נכס/תא', 'הערות'],
+    items: [['פתיחה סגירה', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ...BCAB3, ['שחרור ארונית', 'rel'], ['הום פס בניין PPC', 'ppc'], ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים בציר הזנה', 'fusion']], extra: '' },
+  IBC: { det: ['קבלן', 'תאריך', 'מתחם', 'טיקט', 'עיר', 'כתובת', 'ארונית/קלוז׳ר', 'מספר נכס/תא'],
+    items: [['פתיחה סגירה', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ...BCAB3, ['שחרורים', 'rel'], ['הום פס בניין PPC', 'ppc'], ['רק PPC אופטיקה', ''], ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים בציר הזנה', 'fusion'], ...PNL7.map(n => ['פאנל ' + n, 'p' + n]), ['הקפצה לתקלה', 'fault']], extra: 'תיקונים' },
+  RIMON: { det: ['קבלן', 'תאריך', 'מתחם', 'כתובת', 'ארונית/קלוז׳ר', 'מספר נכס/תא', 'הערות'],
+    items: [['פתיחה סגירה', 'open'], ['קלוז׳ר קטן (עד 6 דרופים)', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ...BCAB3, ['שחרור ארונית', 'rel'], ...PNL7.map(n => ['פאנל ' + n, 'p' + n]), ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים', 'fusion']], extra: 'תיקונים/תוספות' },
+  UNIGAEA: { det: ['קבלן', 'תאריך', 'פרויקט', 'עיר', 'כתובת', 'ארונית/קלוז׳ר', 'מספר גוב/מספר סקיצה', 'הערות'],
+    items: [['פתיחה סגירה, לא כולל היתוכים', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים', 'fusion'], ...['144', '72', '48', '24', '12'].map(n => ['פאנל ' + n, 'p' + n]), ['ארונית עד 4 סיבים', 'c4'], ['ארונית עד 8 סיבים', 'c8']], extra: 'תוספות' }
+};
+const BILL_LIST = Object.keys(BILL_CO);
+const coKeyOf = r => { const c = String(r.company || '').trim(), u = c.toUpperCase(); return BILL_CO[u] ? u : ({ 'הוט': 'HOT', 'רימון': 'RIMON', 'יוניגאה': 'UNIGAEA', 'יוניגיאה': 'UNIGAEA' })[c] || ''; };
+// הכמויות של דיווח אחד (מנתוני הדיווח; בדיווח ישן בלי נתונים – מטבלת העבודות, עם הערה)
+function billCoQ(r) {
+  const d = rawOf(r);
+  if (d && typeof billQty === 'function') {
+    try {
+      const q = billQty(d), o = { ...q, old: false, d };
+      // קלוז׳ר בציר הזנה נספר בעמודה שלו, לא שוב בעמודות הגודל
+      if (q.feedCl) { o.small = 0; o.med = 0; o.big = 0; }
+      // ארון PPC נספר כ"הום פס בניין PPC", לא שוב כארונית פנימית
+      if (q.ppc) o.cabIn = 0;
+      PNL7.forEach(n => { o['p' + n] = q.pnl === n ? 1 : 0; });
+      const uCab = q.ks === 'ארונית' && coKeyOf(r) === 'UNIGAEA';
+      o.c4 = uCab && q.cabFus <= 4 ? 1 : 0; o.c8 = uCab && q.cabFus > 4 ? 1 : 0;
+      o.note = [q.notesParts[0], q.notesParts[1], q.notesParts[2], uCab && q.cabFus > 8 ? `ארונית עם ${q.cabFus} היתוכים (מעל 8)` : ''].filter(Boolean).join(' · ');
+      o.where = [q.type, q.cab ? 'ארונית ' + q.cab : '', ...q.locs].filter(Boolean).join(' · ');
+      o.gov = String(d.loc || '') === 'גוב' ? String(d.locNum || '') : '';
+      return o;
+    } catch (e) { console.warn('billCoQ', e); }
+  }
+  const w = wtRowText(r), n = i => +w[i] || 0, o = { old: true, small: n(8), med: n(9), big: n(10), open: n(11), fusion: n(12), cabIn: n(13), cabBld: n(14), cabVilla: 0, rel: n(15) ? 1 : 0, ppc: 0, feedCl: 0, fault: /תקלות/.test(w[3]) ? 1 : 0, c4: 0, c8: 0, tk: '', gov: '' };
+  PNL7.forEach(p => { o['p' + p] = 0; }); WT_PNL.forEach((p, k) => { o['p' + p] = n(16 + k); });
+  o.where = [w[3], w[7]].filter(Boolean).join(' · ');
+  o.note = ['דיווח ישן – לבדוק ידנית', w[WT_NOTE]].filter(Boolean).join(' · ');
+  return o;
+}
+const billExtra = r => { const v = r.bill_extra; return v == null || v === '' || isNaN(+v) ? '' : +v; };
+// שורה לכל דיווח: [פרטים..., סעיפים..., תיקונים/תוספות?, סה״כ (ריק)]
+function billCoRows(co, rows, con) {
+  const C = BILL_CO[co];
+  return wtApproved(rows).filter(r => coKeyOf(r) === co && (!con || (r.contractor_name || 'ללא קבלן') === con))
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.contractor_name || '').localeCompare(String(b.contractor_name || ''), 'he'))
+    .map(r => {
+      const q = billCoQ(r);
+      const det = { 'קבלן': r.contractor_name || '', 'תאריך': dmy(r.date), 'פרויקט': r.project || '', 'מתחם': r.project || '', 'עיר': r.city || '', 'כתובת': r.address || '', 'ארונית/קלוז׳ר': q.where || '', 'מספר נכס/תא': '', 'טיקט': q.tk || '', 'מספר גוב/מספר סקיצה': q.gov || '', 'הערות': q.note || '' };
+      return { r, cells: [...C.det.map(h => det[h]), ...C.items.map(([, k]) => (k && +q[k]) || ''), ...(C.extra ? [billExtra(r)] : []), ''] };
+    });
+}
+const billHead = co => { const C = BILL_CO[co]; return [...C.det, ...C.items.map(([h]) => h), ...(C.extra ? [C.extra + ' (₪)'] : []), 'סה״כ']; };
+const billQCols = co => { const C = BILL_CO[co], a = C.det.length; return [...C.items.map((_, i) => a + i), ...(C.extra ? [a + C.items.length] : [])]; };
+function billCoSheet(co, rows, ML, stamp) {
+  const data = billCoRows(co, rows).map(x => x.cells), col = XLSX.utils.encode_col, L = 4 + data.length, head = billHead(co), qc = billQCols(co);
+  const tot = head.map((h, c) => c === 0 ? 'סה״כ' : c === 1 ? data.length + ' דיווחים' : qc.includes(c) ? { v: data.reduce((a, r) => a + (+r[c] || 0), 0), f: data.length ? `SUM(${col(c)}5:${col(c)}${L})` : undefined } : '');
+  return mSheet(`טבלת חיוב ${co} – ${ML}`, `${data.length} דיווחים מאושרים · עמודת סה״כ למילוי המחירים שלך · ${stamp}`, head, data, head.map((h, c) => qc.includes(c) ? 11 : h === 'הערות' || h === 'ארונית/קלוז׳ר' ? 30 : h === 'כתובת' ? 22 : 14), { numCols: qc, total: tot });
+}
+var bSel = { co: 'HOT', con: '' };
+function billCoHtml(rows) {
+  const counts = Object.fromEntries(BILL_LIST.map(c => [c, billCoRows(c, rows).length]));
+  if (!BILL_LIST.includes(bSel.co)) bSel.co = 'HOT';
+  const co = bSel.co, all = billCoRows(co, rows), cons = [...new Set(all.map(x => x.r.contractor_name || 'ללא קבלן'))].sort((a, b) => a.localeCompare(b, 'he'));
+  if (bSel.con && !cons.includes(bSel.con)) bSel.con = '';
+  const list = bSel.con ? all.filter(x => (x.r.contractor_name || 'ללא קבלן') === bSel.con) : all, head = billHead(co), qc = billQCols(co), C = BILL_CO[co];
+  const exI = C.extra ? C.det.length + C.items.length : -1, edit = userRole === 'admin';
+  const sums = head.map((h, c) => qc.includes(c) ? list.reduce((a, x) => a + (+x.cells[c] || 0), 0) : null);
+  const td = (x, v, c) => c === exI ? `<td class="q">${edit ? `<input type="number" inputmode="decimal" step="any" data-bx="${esc(x.r.report_id)}" value="${esc(v)}" placeholder="₪" style="width:80px;text-align:center" title="סכום תיקונים/תוספות ב-₪ (רק מנהל)">` : esc(v)}</td>` : `<td class="${qc.includes(c) ? 'q' : h2c(head[c])}">${esc(v)}</td>`;
+  const tabs = BILL_LIST.map(c => `<button type="button" class="btn sm${c === co ? ' pri' : ''}" data-bco="${c}">${c} (${counts[c]})</button>`).join('');
+  return `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><b>💰 טבלאות חיוב לפי חברה – ${esc(monthLabelOf(mSel.month))}</b>
+      <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${tabs}<select id="b-con"><option value="">כל הקבלנים</option>${cons.map(n => `<option value="${esc(n)}"${n === bSel.con ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></span></div>
+    <small style="color:var(--mut);display:block;margin-bottom:8px">רק דיווחים שאושרו · שורה לכל דיווח · תא ריק = 0 · עמודת סה״כ ריקה – ממלאים מחירים באקסל${C.extra && edit ? ' · את ' + esc(C.extra) + ' ממלא רק מנהל, כאן' : ''}</small>
+    ${list.length ? `<div class="wt-wrap"><table class="wt"><thead><tr>${head.map((h, c) => `<th class="${qc.includes(c) ? 'q' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${list.map(x => `<tr>${x.cells.map((v, c) => td(x, v, c)).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr>${head.map((h, c) => c === 0 ? '<td>סה״כ</td>' : c === 1 ? `<td>${list.length} דיווחים</td>` : sums[c] != null ? `<td class="q">${sums[c] || ''}</td>` : '<td></td>').join('')}</tr></tfoot></table></div>` : `<div class="msg">אין דיווחים מאושרים של ${esc(co)} בחודש הזה${bSel.con ? ' לקבלן הזה' : ''}.</div>`}
+  </div>`;
+}
+const h2c = h => h === 'תאריך' ? 'dt' : h === 'הערות' ? 'nt' : '';
+function billCoBind() {
+  document.querySelectorAll('[data-bco]').forEach(b => b.onclick = () => { bSel.co = b.dataset.bco; bSel.con = ''; renderMonthly(); });
+  if ($('#b-con')) $('#b-con').onchange = e => { bSel.con = e.target.value; renderMonthly(); };
+  document.querySelectorAll('[data-bx]').forEach(inp => inp.onchange = async () => {
+    if (userRole !== 'admin') return;
+    const rid = inp.dataset.bx, raw = String(inp.value).trim(), v = raw === '' ? null : +raw;
+    if (v != null && isNaN(v)) { showToast('יש להזין סכום במספרים'); return; }
+    inp.disabled = true;
+    let ok = false;
+    try { const u = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(rid)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ bill_extra: v }) }); ok = u.ok && (await u.json().catch(() => [])).length > 0; } catch (e) {}
+    inp.disabled = false;
+    if (!ok) { showToast('השמירה נכשלה – צריך להריץ פעם אחת ב-Supabase את הקובץ supabase_bill_extra.sql'); return; }
+    const r = reports.find(x => x.report_id === rid); if (r) r.bill_extra = v;
+    showToast('נשמר'); renderMonthly();
+  });
+}
 async function exportWorkTableXlsx() {
   if (!(await needLibs())) return;
   const A = mAgg(mSel.month, 'approved');
@@ -3782,6 +3882,8 @@ function buildMonthlyWorkbook(month, scope) {
   const days = new Set(A.rows.map(mDay).filter(Boolean)).size;
   // 0. טבלת עבודות – שורה לכל דיווח
   try { XLSX.utils.book_append_sheet(wb, wtSheet(A.rows, ML, scopeTxt, stamp), 'טבלת עבודות'); } catch (e) { console.error(e); }
+  // 0ב. טבלת חיוב לכל חברה – גיליון נפרד, רק דיווחים מאושרים
+  BILL_LIST.forEach(co => { try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'חיוב ' + co); } catch (e) { console.error(e); } });
   // 1. סיכום חודשי
   const s1 = A.names.map((n, i) => { const o = A.cons.get(n), R = 5 + i; return [n, o.n, o.a, o.p, o.x, { v: o.n ? o.a / o.n : 0, f: `IF(B${R}=0,0,C${R}/B${R})` }, o.days.size, o.cities.size, o.projects.size]; });
   const L1 = 4 + s1.length;
@@ -3807,7 +3909,7 @@ function buildMonthlyWorkbook(month, scope) {
     ['תאריך', 'יום', ...A.names, 'סה״כ'], s3, [14, 10, ...A.names.map(() => 14), 12], { numCols: A.names.map((_, i) => 2 + i).concat([2 + nc3]), total: t3,
       cellFill: (i, c, v, row) => { if (c < 2) return (row[1] === 'שישי' || row[1] === 'שבת') ? ['E2E8F0', '475569'] : null; return typeof v === 'number' && v > 0 && c < 2 + nc3 ? ['BBF7D0', '065F46'] : ((row[1] === 'שישי' || row[1] === 'שבת') ? ['F1F5F9'] : null); } }), 'פעילות יומית');
   // 4. גיליון לכל קבלן
-  const used = new Set(['טבלת עבודות', 'סיכום חודשי', 'כמויות לפי קבלן', 'פעילות יומית', 'פירוט דיווחים']);
+  const used = new Set([...BILL_LIST.map(c => 'חיוב ' + c), 'טבלת עבודות', 'סיכום חודשי', 'כמויות לפי קבלן', 'פעילות יומית', 'פירוט דיווחים']);
   A.names.forEach(n => {
     const o = A.cons.get(n); let nm = String(n).replace(/[\\\/\?\*\[\]:]/g, '').trim().slice(0, 27) || 'קבלן'; let u = nm, k = 2; while (used.has(u)) u = nm + ' ' + (k++); used.add(u);
     const rows = [...o.rows].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.report_id).localeCompare(String(b.report_id)));
@@ -3922,9 +4024,10 @@ function renderMonthly() {
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${kp('דיווחים', A.rows.length)}${kp('אושרו', nA, 'var(--ok,#16a34a)')}${kp('ממתינים', A.rows.length - nA - nX, 'var(--warn,#d97706)')}${kp('לא אושרו', nX, 'var(--bad,#dc2626)')}${kp('קבלנים', A.names.length)}</div>
     ${A.rows.length ? `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>📋 טבלת עבודות – ${esc(monthLabelOf(mSel.month))}</b><small style="color:var(--mut)">רק דיווחים שאושרו · שורה לכל דיווח · גלילה לצדדים</small></div>${wtHtml(A.rows)}</div>
+    ${billCoHtml(A.rows)}
     <div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px"><b>👷 סיכום לפי קבלן – ${esc(monthLabelOf(mSel.month))}</b>${tbl(['קבלן', 'דיווחים', 'אושרו', 'ממתינים', 'לא אושרו', '% אישור', 'ימי פעילות', 'ערים'], conBody)}</div>
     ${A.items.length ? `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b>🧮 כמויות לפי סעיף וקבלן${mFull ? ' – פירוט מלא' : ''}</b><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${mFull ? (hidN ? `<button type="button" class="btn sm" id="m-showall">הצג הכל (${hidN} מוסתרים)</button>` : '<small style="color:var(--mut)">✕ ליד סעיף מסתיר אותו מהמסך בלבד</small>') : ''}<button type="button" class="btn sm" id="m-full">${mFull ? 'תצוגה מקוצרת' : 'פירוט מלא של כל הסעיפים'}</button></span></div>${mFull ? tbl(['סעיף עבודה', 'סוג', ...A.names, 'סה״כ'], itemBody) : (shortBody ? tbl(['סעיף עבודה', ...A.names, 'סה״כ'], shortBody) : '<div class="msg" style="margin-top:8px">אין כמויות לחודש הזה.</div>')}</div>` : ''}
-    <small style="color:var(--mut)">האקסל כולל: טבלת עבודות · סיכום חודשי · כמויות לפי קבלן · פעילות יומית · גיליון נפרד לכל קבלן · פירוט מלא של כל הדיווחים. הסכומים באקסל הם נוסחאות חיות.</small>` : '<div class="err">אין דיווחים בחודש ובמסנן שנבחרו.</div>'}`;
+    <small style="color:var(--mut)">האקסל כולל: טבלת עבודות · טבלת חיוב לכל חברה · סיכום חודשי · כמויות לפי קבלן · פעילות יומית · גיליון נפרד לכל קבלן · פירוט מלא של כל הדיווחים. הסכומים באקסל הם נוסחאות חיות.</small>` : '<div class="err">אין דיווחים בחודש ובמסנן שנבחרו.</div>'}`;
   $('#m-mo').onchange = e => { mSel.month = e.target.value; renderMonthly(); };
   $('#m-sc').onchange = e => { mSel.scope = e.target.value; renderMonthly(); };
   $('#m-x').onclick = exportMonthlyXlsx;
@@ -3933,6 +4036,7 @@ function renderMonthly() {
   if ($('#m-full')) $('#m-full').onclick = () => { try { localStorage.setItem('m_items_full', mFull ? '0' : '1'); } catch (e) {} renderMonthly(); };
   if ($('#m-showall')) $('#m-showall').onclick = () => { try { localStorage.removeItem('m_hidden_items'); } catch (e) {} renderMonthly(); };
   if ($('#m-dir')) $('#m-dir').onclick = () => exportExcelMonthly(true);
+  billCoBind();
   psBind();
 }
 
