@@ -489,6 +489,9 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
 }
 .modal.open { display: block; animation: fadeIn 0.18s ease-out; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+/* חזרה לרשימה: הדיווח שטופל מסומן לרגע */
+@keyframes backFlash { 0%, 60% { box-shadow: 0 0 0 3px var(--acc, #0284c7), 0 0 0 9px rgba(2,132,199,.18); } 100% { box-shadow: none; } }
+.row.back-flash { animation: backFlash 2.4s ease-out !important; }
 
 .sheet {
   background: var(--card);
@@ -2030,7 +2033,33 @@ function renderShell(extra = '') {
   refresh();
 }
 
+/* ===== שמירת מיקום ברשימה (אייפד): אחרי אישור / סגירת דיווח חוזרים לאותו מקום ===== */
+var _refLastView = null, LIST_POS = null;
+function restoreY(y) {
+  if (y == null) return;
+  const go = () => { try { window.scrollTo(0, y); } catch (e) {} };
+  go(); requestAnimationFrame(go); setTimeout(go, 60); setTimeout(go, 250);
+}
+function flashRow(id) {
+  try {
+    const el = [...document.querySelectorAll('#list .row')].find(x => x.dataset.id === id);
+    if (!el) return;
+    el.classList.remove('back-flash'); void el.offsetWidth; el.classList.add('back-flash');
+    setTimeout(() => el.classList.remove('back-flash'), 2600);
+  } catch (e) {}
+}
+function closeDetailModal() {
+  const m = $('#modal'); if (!m || !m.classList.contains('open')) return;
+  m.classList.remove('open');
+  const p = LIST_POS; LIST_POS = null;
+  if (p && view === 'list') { restoreY(p.y); setTimeout(() => flashRow(p.id), 80); }
+}
 function refresh() {
+  const _keepY = view === 'list' && _refLastView === 'list' ? window.scrollY : null;
+  _refLastView = view;
+  try { _refreshInner(); } finally { if (_keepY != null && view === 'list') restoreY(_keepY); }
+}
+function _refreshInner() {
   const rows = filtered();
   const contractors = new Set(rows.map(r => r.contractor_name).filter(Boolean)).size;
   const projectsCount = new Set(rows.map(r => r.project).filter(Boolean)).size;
@@ -3963,6 +3992,10 @@ async function editProject(id) {
 async function openDetail(id) {
   const r = reports.find(x => x.report_id === id);
   if (!r) return;
+  const _wasOpen = $('#modal').classList.contains('open');
+  const _sheetY = _wasOpen ? [$('#modal').scrollTop, $('#detail').scrollTop] : null;
+  if (!_wasOpen) LIST_POS = { y: window.scrollY, id };
+  const _keepSheet = () => { if (_sheetY) { $('#modal').scrollTop = _sheetY[0]; $('#detail').scrollTop = _sheetY[1]; } };
 
   const priorityKeys = ['date', 'company', 'contractor_name', 'project', 'city', 'address', 'created_at'];
   const extraKeys = Object.keys(r).filter(k => !['id', 'photos', 'details', 'report_id', 'exported_at', 'exported_by', 'approval_status', 'approval_note', 'approved_by', 'approved_at', ...priorityKeys].includes(k) && r[k] != null && r[k] !== '' && !((k === 'lat' || k === 'lon') && gpsOf(r)));
@@ -4064,7 +4097,8 @@ async function openDetail(id) {
   `;
 
   $('#modal').classList.add('open');
-  const closeModal = () => $('#modal').classList.remove('open');
+  _keepSheet();   // חלון שנפתח מחדש אחרי אישור / הערה – נשאר באותו מקום
+  const closeModal = closeDetailModal;
   $('#cl').onclick = closeModal;
   $('#cl-top').onclick = closeModal;
 
@@ -4108,6 +4142,7 @@ async function openDetail(id) {
       `).join('')}
     </div>
   `).join('') : '<div class="empty" style="padding:20px">לא צורפו תמונות לדיווח זה</div>';
+  _keepSheet();
 
   const buildSheet = (srcOf = u => su(u)) => `
       <div class="p first">
@@ -4172,7 +4207,7 @@ async function openDetail(id) {
   }
 }
 
-$('#modal').onclick = e => { if (e.target.id === 'modal') e.target.classList.remove('open'); };
+$('#modal').onclick = e => { if (e.target.id === 'modal') closeDetailModal(); };
 
 /* נעילה אוטומטית: אחרי 30 דקות ללא פעילות (או אתר סגור / ברקע כל הזמן הזה) – נדרשת סיסמה מחדש */
 const LOCK_MS = 30 * 60 * 1000;
