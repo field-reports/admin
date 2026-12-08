@@ -2668,13 +2668,16 @@ async function buildPdfBlob(r) {
     for (const blk of host.querySelectorAll('.p')) {
       const cv = await window.html2canvas(blk, { scale: 1.6, useCORS: true, backgroundColor: '#ffffff', logging: false });
       const ratio = W / cv.width, pageH = Math.floor(H / ratio);
-      for (let y = 0; y < cv.height; y += pageH) {
-        const h = Math.min(pageH, cv.height - y);
+      // בלי דף כמעט ריק: אם מה שגולש לדף האחרון קטן (עד רבע דף) – מקטינים מעט את כל הקטע כך שייכנס בדף אחד פחות
+      const nP = Math.ceil(cv.height / pageH), rem = cv.height - (nP - 1) * pageH;
+      const step = nP > 1 && rem <= pageH * 0.25 ? Math.ceil(cv.height / (nP - 1)) : pageH, sc = pageH / step;
+      for (let y = 0; y < cv.height; y += step) {
+        const h = Math.min(step, cv.height - y);
         const part = document.createElement('canvas'); part.width = cv.width; part.height = h;
         const ctx = part.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, part.width, part.height);
         ctx.drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
         if (!first) pdf.addPage(); first = false;
-        pdf.addImage(part.toDataURL('image/jpeg', 0.9), 'JPEG', 10, 10, W, h * ratio);
+        pdf.addImage(part.toDataURL('image/jpeg', 0.9), 'JPEG', 10 + (W - W * sc) / 2, 10, W * sc, h * ratio * sc);
       }
     }
     // מאפייני הקובץ – רק באותיות לועזיות: טקסט בעברית במאפיינים עלול לשבור את קובץ ה-PDF. התקציר לחיפוש נמצא בשם הקובץ
