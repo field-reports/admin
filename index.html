@@ -3587,7 +3587,7 @@ function buildWorkbook(rows, title, subtitle) {
     else {
       const t = col.type, band = (R - R0) % 2 === 0;
       let fill = band ? 'FFFFFF' : 'F1F5F9', fc = '0F172A', bold = false, hz = 'right', ul = false;
-      if (t === 'num') { hz = 'center'; bold = true; if (typeof cell.v === 'number') cell.z = '#,##0.##'; }
+      if (t === 'num') { hz = 'center'; bold = true; if (typeof cell.v === 'number') cell.z = numFmt(cell); }
       else if (t === 'center') hz = 'center';
       else if (t === 'ltr' || t === 'coord') { hz = 'left'; if (typeof cell.v === 'number') cell.z = '0.000000'; }
       else if (t === 'status') {
@@ -3660,6 +3660,8 @@ function mAgg(month, scope) {
   const itemList = [...items].sort((a, b) => (a[1].kind === b[1].kind ? 0 : a[1].kind === 'sum' ? -1 : 1) || a[0].localeCompare(b[0], 'he'));
   return { rows, cons, names, items: itemList };
 }
+// תבנית מספר באקסל בלי נקודה אחרי מספר שלם ("1." → "1"): שלם = #,##0 · נוסחה / שבר = רגיל (General)
+const numFmt = cell => !cell.f && Number.isInteger(cell.v) ? '#,##0' : 'General';
 function mSheet(title, sub, head, data, widths, o) {
   o = o || {};
   const N = head.length, numCols = o.numCols || [], pctCols = o.pctCols || [], aoa = [[title, ...Array(N - 1).fill('')], [sub || '', ...Array(N - 1).fill('')], Array(N).fill(''), head];
@@ -3684,7 +3686,7 @@ function mSheet(title, sub, head, data, widths, o) {
     else if (R === tR) { cell.s = { font: { name: 'Arial', sz: 10.5, bold: true, color: { rgb: '0A365C' } }, fill: { fgColor: { rgb: 'E2E8F0' } }, alignment: { horizontal: C === 0 ? 'right' : 'center', vertical: 'center' }, border: { ...BORD, top: { style: 'medium', color: { rgb: '0A365C' } } } }; if (pctCols.includes(C)) cell.z = '0%'; }
     else {
       let fill = (R % 2) ? 'F1F5F9' : 'FFFFFF', fc = '0F172A', bold = numCols.includes(C), hz = numCols.includes(C) ? 'center' : 'right', ul = false;
-      if (pctCols.includes(C)) cell.z = '0%'; else if (numCols.includes(C) && typeof cell.v === 'number') cell.z = '#,##0.##';
+      if (pctCols.includes(C)) cell.z = '0%'; else if (numCols.includes(C) && typeof cell.v === 'number') cell.z = numFmt(cell);
       if (mt && mt.l) { fc = '0284C7'; ul = true; hz = 'center'; }
       const cf = o.cellFill && o.cellFill(R - 4, C, cell.v, data[R - 4]); if (cf) { fill = cf[0]; if (cf[1]) fc = cf[1]; bold = true; hz = 'center'; }
       cell.s = { font: { name: 'Arial', sz: 10, bold, underline: ul, color: { rgb: fc } }, fill: { fgColor: { rgb: fill } }, alignment: { horizontal: hz, vertical: 'center', wrapText: true }, border: BORD };
@@ -3906,10 +3908,8 @@ function billCoSheet(co, rows, ML, stamp) {
   for (let c = a; c <= z; c++) ws[XLSX.utils.encode_cell({ r: 2, c })] = { t: 's', v: '', s: { font: { name: 'Arial', sz: 11, bold: true }, fill: { fgColor: { rgb: 'FEF3C7' } }, alignment: { horizontal: 'center', vertical: 'center' }, border: { top: XB('D97706'), bottom: XB('D97706'), left: XB('D97706'), right: XB('D97706') } } };
   if (data.length) {
     const lastR = 4 + data.length;   // אינדקס שורת הסה״כ
-    const tAddr = XLSX.utils.encode_cell({ r: lastR, c: tc }); if (ws[tAddr]) ws[tAddr].z = '#,##0.##';
+    const tAddr = XLSX.utils.encode_cell({ r: lastR, c: tc }); if (ws[tAddr]) ws[tAddr].z = 'General';
   }
-  // HOT: בלי נקודה אחרי מספר שלם ("1." → "1") – תבנית מספר רגילה
-  if (co === 'HOT') Object.keys(ws).forEach(k => { if (k[0] !== '!' && ws[k] && ws[k].z === '#,##0.##') ws[k].z = 'General'; });
   return ws;
 }
 // גיליון כמויות לכל חברה: שורה לכל יום + קבלן, עם מסננים (בוחרים תאריך / קבלן), ושורת סה״כ שמתעדכנת לפי הסינון
