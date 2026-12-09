@@ -16,6 +16,7 @@ const CO_BASE = {
   faultTypes: ['תקלת עוצמות', 'Optical issue'],          // סוג תקלה
   faultActs: ['תיקון בארונית', 'החלפת מפצל', 'החלפת Pigtail', 'פתיחת קלוז׳רים'],   // פעולות בתקלה
   cabNumRequired: false,                                 // מספר ארונית חובה
+  cabLocNum: true,                                       // מספר עמוד / פילר / פעמון כשהארונית חיצונית (ב-HOT בלי – רק מספר ארונית)
   cabNumDash: false,                                     // מקף במספר ארונית (לא בתחזוקה)
   cabNumP: false,                                        // האות P במספר ארונית
   numDash: false,                                        // מקף בשדות מספר רגילים
@@ -31,11 +32,13 @@ const CO_BASE = {
 };
 const CO_RULES = {
   IBC: { ...CO_BASE,
+    cabNumRequired: true,                                // 9.12: מספר ארונית חובה
     clPillar: true },
   HOT: { ...CO_BASE,
     hideWorks: ['תחזוקה'],                               // תחזוקת HOT – במחלקה נפרדת
     mtSubs: ['תקלות', 'הרחבות'],                         // ב-HOT אין העתקות
     cabNumRequired: true, cabNumDash: true, cabNumP: true, numDash: true,
+    cabLocNum: false,                                    // 9.12: בפרטי ארונית – בלי מספר עמוד/פילר/פעמון
     clPillar: true, bellWorks: ['הקמות', WK_ACT], coClNumLabel: true,
     cableDash: true, cableAlphaWorks: ['ציר הזנה'], pillarAlpha: true },
   UNIGAEA: { ...CO_BASE,
