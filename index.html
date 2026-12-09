@@ -602,6 +602,10 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
 .wt td { padding: 8px 10px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); white-space: nowrap; text-align: right; }
 .wt td.q { text-align: center; font-weight: 800; color: var(--pri); min-width: 64px; }
 .wt td.nt { white-space: normal; min-width: 220px; max-width: 360px; color: var(--tx-sec); }
+.wt td.be { cursor: text; outline: none; }
+.wt td.be:hover { box-shadow: inset 0 0 0 1px var(--pri); }
+.wt td.be:focus { box-shadow: inset 0 0 0 2px var(--pri); background: var(--card) !important; white-space: normal; min-width: 160px; }
+.wt td.be-on { background: #fef3c7 !important; color: #78350f; }
 .wt td.dt { direction: ltr; text-align: center; font-variant-numeric: tabular-nums; }
 .wt tbody tr:nth-child(even) td { background: var(--card-alt); }
 .wt tbody tr:hover td { background: var(--pri-light); }
@@ -3770,7 +3774,8 @@ function wtSheet(rows, ML, scopeTxt, stamp) {
 const PNL7 = ['12', '24', '48', '72', '96', '144', '288'];
 const BCAB3 = [['ארונית חיצונית בבניין', 'cabBld'], ['ארונית פנימית בבניין', 'cabIn'], ['ארונית חיצונית לחיבור וילה על עמוד/פילר', 'cabVilla']];
 const BILL_CO = {
-  HOT: { det: ['קבלן', 'תאריך', 'פרויקט', 'עיר', 'כתובת', 'ארונית/קלוז׳ר', 'מספר נכס/תא', 'הערות'],
+  // HOT (9.12): סוג עבודה (בלי מספר) · מיקום (גוב/עמוד/פילר/פעמון/אחר...) · מספר (ארונית/קלוז׳ר + פילר/עמוד) · הערות = רק "פתיחה סגירה עבור"
+  HOT: { det: ['קבלן', 'תאריך', 'פרויקט', 'עיר', 'כתובת', 'סוג עבודה', 'מיקום', 'מספר', 'הערות'], edit: ['פרויקט', 'עיר', 'כתובת', 'סוג עבודה', 'מיקום', 'מספר', 'הערות'],
     items: [['פתיחה סגירה', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ...BCAB3, ['שחרור ארונית', 'rel'], ['הום פס בניין PPC', 'ppc'], ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים בציר הזנה', 'fusion']], extra: 'תיקונים/תוספות' },
   IBC: { det: ['קבלן', 'תאריך', 'מתחם', 'טיקט', 'עיר', 'כתובת', 'ארונית/קלוז׳ר', 'מספר נכס/תא'],
     items: [['פתיחה סגירה', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ...BCAB3, ['שחרורים', 'rel'], ['הום פס בניין PPC', 'ppc'], ['רק PPC אופטיקה', ''], ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים בציר הזנה', 'fusion'], ...PNL7.map(n => ['פאנל ' + n, 'p' + n]), ['הקפצה לתקלה', 'fault']], extra: 'תיקונים' },
@@ -3797,6 +3802,7 @@ function billCoQ(r) {
       o.note = [q.notesParts[0], q.notesParts[1], q.notesParts[2], uCab && q.cabFus > 8 ? `ארונית עם ${q.cabFus} היתוכים (מעל 8)` : ''].filter(Boolean).join(' · ');
       o.where = [q.type, q.cab ? 'ארונית ' + q.cab : '', ...q.locs].filter(Boolean).join(' · ');
       o.gov = String(d.loc || '') === 'גוב' ? String(d.locNum || '') : '';
+      Object.assign(o, hotCols(d, q));
       return o;
     } catch (e) { console.warn('billCoQ', e); }
   }
@@ -3804,8 +3810,35 @@ function billCoQ(r) {
   PNL7.forEach(p => { o['p' + p] = 0; }); WT_PNL.forEach((p, k) => { o['p' + p] = n(16 + k); });
   o.where = [w[3], w[7]].filter(Boolean).join(' · ');
   o.note = ['דיווח ישן – לבדוק ידנית', w[WT_NOTE]].filter(Boolean).join(' · ');
+  o.hType = w[3] || ''; o.hLoc = w[7] || ''; o.hNum = ''; o.hNote = (/פתיחה סגירה עבור:[^·]*/.exec(w[WT_NOTE] || '') || [''])[0].trim();
   return o;
 }
+// עמודות טבלת החיוב של HOT: סוג עבודה, מיקום, מספר, הערה (רק פתיחה סגירה עבור)
+function hotCols(d, q) {
+  const S = k => d[k] == null ? '' : String(d[k]).trim(), names = [], main = [], nums = [];
+  const type = q.wk === 'ציר הזנה' ? 'ציר הזנה – קלוז׳ר' : q.type;
+  const loc = S('loc');
+  if (loc) {
+    names.push(loc === 'אחר' ? 'אחר' + (S('locO') ? ': ' + S('locO') : '') : loc);
+    // HOT הקמות קלוז׳ר: החלונית אחרי המיקום היא מספר הקלוז׳ר של הוט
+    if (q.wk === 'הקמות' && q.ks === 'קלוז׳ר') main.push(S('locNum')); else if (loc !== 'אחר') nums.push(S('locNum'));
+  }
+  main.push(S('cab') || S('fCab'));
+  const cl = S('cl') || S('fcl');
+  if (cl === 'פנימי') names.push(S('it') || 'פנימי');
+  else if (cl === 'חיצוני') {
+    const ext = S('ext') || S('fext'), oth = S('extO') || S('fextO');
+    if (ext) names.push(ext === 'אחר' ? 'אחר' + (oth ? ': ' + oth : '') : ext);
+    nums.push(ext === 'עמוד' ? S('extNum') || S('fPole') : ext === 'פילר' ? S('extPil') : ext === 'פעמון' ? S('extBell') : '');
+  }
+  [...(Array.isArray(d.cls) ? d.cls : []), ...(Array.isArray(d.cls2) ? d.cls2 : [])].forEach(c => {
+    c = c || {}; const i = String(c.i == null ? '' : c.i).trim(), n = String(c.n == null ? '' : c.n).trim();
+    if (i) names.push(i); if (n) nums.push(n);
+  });
+  return { hType: type, hLoc: [...new Set(names.filter(Boolean))].join(' · '), hNum: [...main, ...nums].filter(Boolean).join(' + '), hNote: S('ctFor') ? 'פתיחה סגירה עבור: ' + S('ctFor') : '' };
+}
+// עריכה ידנית בטקסט חופשי (רק מנהל, עמודה bill_edit): { "כותרת עמודה": "טקסט" }
+const billEdits = r => { const e = r.bill_edit; return e && typeof e === 'object' && !Array.isArray(e) ? e : {}; };
 const billExtra = r => { const v = r.bill_extra; return v == null || v === '' || isNaN(+v) ? '' : +v; };
 // שורה לכל דיווח: [פרטים..., סעיפים..., תיקונים/תוספות?, סה״כ (ריק)]
 function billCoRows(co, rows, con, all) {
@@ -3815,7 +3848,10 @@ function billCoRows(co, rows, con, all) {
     .map(r => {
       const q = billCoQ(r);
       const det = { 'קבלן': r.contractor_name || '', 'תאריך': dmy(r.date), 'פרויקט': r.project || '', 'מתחם': r.project || '', 'עיר': r.city || '', 'כתובת': r.address || '', 'ארונית/קלוז׳ר': q.where || '', 'מספר נכס/תא': '', 'טיקט': q.tk || '', 'מספר גוב/מספר סקיצה': q.gov || '', 'הערות': q.note || '' };
-      return { r, cells: [...C.det.map(h => det[h]), ...C.items.map(([, k]) => (k && +q[k]) || ''), ...(C.extra ? [billExtra(r)] : []), ''] };
+      if (co === 'HOT') Object.assign(det, { 'סוג עבודה': q.hType || '', 'מיקום': q.hLoc || '', 'מספר': q.hNum || '', 'הערות': q.hNote || '' });
+      const ed = C.edit ? billEdits(r) : {}, edited = {};
+      (C.edit || []).forEach(h => { if (typeof ed[h] === 'string') { det[h] = ed[h]; edited[h] = 1; } });
+      return { r, edited, cells: [...C.det.map(h => det[h]), ...C.items.map(([, k]) => (k && +q[k]) || ''), ...(C.extra ? [billExtra(r)] : []), ''] };
     });
 }
 const billHead = co => { const C = BILL_CO[co]; return [...C.det, ...C.items.map(([h]) => h), ...(C.extra ? [C.extra + ' (₪)'] : []), 'סה״כ']; };
@@ -3862,7 +3898,7 @@ function billCoSheet(co, rows, ML, stamp) {
   // סה״כ לכל דיווח = כמות × מחיר ליחידה (שורה 3) לכל סעיף + תיקונים/תוספות
   data.forEach((row, k) => { const R = 5 + k; row[tc] = { v: 0, f: `SUMPRODUCT(${col(a)}${R}:${col(z)}${R},${col(a)}$3:${col(z)}$3)` + (ex >= 0 ? `+N(${col(ex)}${R})` : '') }; });
   const tot = head.map((h, c) => c === 0 ? 'סה״כ' : c === 1 ? data.length + ' דיווחים' : qc.includes(c) || c === tc ? { v: c === tc ? 0 : data.reduce((s, r) => s + (+r[c] || 0), 0), f: data.length ? `SUM(${col(c)}5:${col(c)}${L})` : undefined } : '');
-  const ws = mSheet(`טבלת חיוב ${co} – ${ML}`, `${data.length} דיווחים מאושרים · ממלאים מחיר ליחידה פעם אחת בשורה הצהובה – הסה״כ מחושב לבד · ${stamp}`, head, data, head.map((h, c) => qc.includes(c) || c === tc ? 11 : h === 'הערות' || h === 'ארונית/קלוז׳ר' ? 30 : h === 'כתובת' ? 22 : 14), { numCols: [...qc, tc], total: tot });
+  const ws = mSheet(`טבלת חיוב ${co} – ${ML}`, `${data.length} דיווחים מאושרים · ממלאים מחיר ליחידה פעם אחת בשורה הצהובה – הסה״כ מחושב לבד · ${stamp}`, head, data, head.map((h, c) => qc.includes(c) || c === tc ? 11 : h === 'הערות' || h === 'ארונית/קלוז׳ר' ? 30 : h === 'כתובת' ? 22 : h === 'סוג עבודה' ? 20 : h === 'מספר' ? 18 : 14), { numCols: [...qc, tc], total: tot });
   // שורת "מחיר ליחידה" (שורה 3 באקסל) – תאים צהובים למילוי מעל כל סעיף
   ws['!rows'][2] = { hpt: 26 };
   const lab = XLSX.utils.encode_cell({ r: 2, c: a - 1 });
@@ -3872,6 +3908,8 @@ function billCoSheet(co, rows, ML, stamp) {
     const lastR = 4 + data.length;   // אינדקס שורת הסה״כ
     const tAddr = XLSX.utils.encode_cell({ r: lastR, c: tc }); if (ws[tAddr]) ws[tAddr].z = '#,##0.##';
   }
+  // HOT: בלי נקודה אחרי מספר שלם ("1." → "1") – תבנית מספר רגילה
+  if (co === 'HOT') Object.keys(ws).forEach(k => { if (k[0] !== '!' && ws[k] && ws[k].z === '#,##0.##') ws[k].z = 'General'; });
   return ws;
 }
 // גיליון כמויות לכל חברה: שורה לכל יום + קבלן, עם מסננים (בוחרים תאריך / קבלן), ושורת סה״כ שמתעדכנת לפי הסינון
@@ -3907,12 +3945,13 @@ function billCoHtml(rows) {
   const list = bSel.con ? all.filter(x => (x.r.contractor_name || 'ללא קבלן') === bSel.con) : all, head = billHead(co), qc = billQCols(co), C = BILL_CO[co];
   const exI = C.extra ? C.det.length + C.items.length : -1, edit = userRole === 'admin';
   const sums = head.map((h, c) => qc.includes(c) ? list.reduce((a, x) => a + (+x.cells[c] || 0), 0) : null);
-  const td = (x, v, c) => c === exI ? `<td class="q">${edit ? `<input type="number" inputmode="decimal" step="any" data-bx="${esc(x.r.report_id)}" value="${esc(v)}" placeholder="₪" style="width:80px;text-align:center" title="סכום תיקונים/תוספות ב-₪ (רק מנהל)">` : esc(v)}</td>` : `<td class="${qc.includes(c) ? 'q' : h2c(head[c])}">${esc(v)}</td>`;
+  const edC = Object.fromEntries((edit && C.edit ? C.edit : []).map(h => [C.det.indexOf(h), h]));
+  const td = (x, v, c) => edC[c] != null ? `<td class="${h2c(head[c])} be${x.edited[edC[c]] ? ' be-on' : ''}" contenteditable="true" spellcheck="false" data-be="${esc(x.r.report_id)}" data-bh="${esc(edC[c])}" title="${x.edited[edC[c]] ? 'נערך ידנית · מחיקת כל הטקסט מחזירה את הערך מהדיווח' : 'לחיצה לעריכה חופשית (רק מנהל)'}">${esc(v)}</td>` : c === exI ? `<td class="q">${edit ? `<input type="number" inputmode="decimal" step="any" data-bx="${esc(x.r.report_id)}" value="${esc(v)}" placeholder="₪" style="width:80px;text-align:center" title="סכום תיקונים/תוספות ב-₪ (רק מנהל)">` : esc(v)}</td>` : `<td class="${qc.includes(c) ? 'q' : h2c(head[c])}">${esc(v)}</td>`;
   const tabs = BILL_LIST.map(c => `<button type="button" class="btn sm${c === co ? ' pri' : ''}" data-bco="${c}">${c} (${counts[c]})</button>`).join('');
   return `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><b>💰 טבלאות חיוב לפי חברה – ${esc(monthLabelOf(mSel.month))}</b>
       <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${tabs}<select id="b-con"><option value="">כל הקבלנים</option>${cons.map(n => `<option value="${esc(n)}"${n === bSel.con ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></span></div>
-    <small style="color:var(--mut);display:block;margin-bottom:8px">רק דיווחים שאושרו · שורה לכל דיווח · תא ריק = 0 · עמודת סה״כ ריקה – ממלאים מחירים באקסל${C.extra && edit ? ' · את ' + esc(C.extra) + ' ממלא רק מנהל, כאן' : ''}</small>
+    <small style="color:var(--mut);display:block;margin-bottom:8px">רק דיווחים שאושרו · שורה לכל דיווח · תא ריק = 0 · עמודת סה״כ ריקה – ממלאים מחירים באקסל${C.extra && edit ? ' · את ' + esc(C.extra) + ' ממלא רק מנהל, כאן' : ''}${C.edit && edit ? ' · ✏️ אפשר ללחוץ על תא טקסט ולערוך חופשי (נשמר גם לאקסל; תא צהוב = נערך ידנית, מחיקת הטקסט מחזירה את המקור)' : ''}</small>
     ${list.length ? `<div class="wt-wrap"><table class="wt"><thead><tr>${head.map((h, c) => `<th class="${qc.includes(c) ? 'q' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${list.map(x => `<tr>${x.cells.map((v, c) => td(x, v, c)).join('')}</tr>`).join('')}</tbody>
       <tfoot><tr>${head.map((h, c) => c === 0 ? '<td>סה״כ</td>' : c === 1 ? `<td>${list.length} דיווחים</td>` : sums[c] != null ? `<td class="q">${sums[c] || ''}</td>` : '<td></td>').join('')}</tr></tfoot></table></div>` : `<div class="msg">אין דיווחים מאושרים של ${esc(co)} בחודש הזה${bSel.con ? ' לקבלן הזה' : ''}.</div>`}
@@ -3935,6 +3974,27 @@ function billCoBind() {
     if (!ok) { showToast('השמירה נכשלה – צריך להריץ פעם אחת ב-Supabase את הקובץ supabase_bill_extra.sql'); return; }
     const r = reports.find(x => x.report_id === rid); if (r) r.bill_extra = v;
     showToast('נשמר'); renderMonthly();
+  });
+  // עריכה חופשית בתאי טקסט (HOT) – נשמר ב-reports.bill_edit
+  document.querySelectorAll('[data-be]').forEach(td => {
+    const orig = td.textContent;
+    td.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); td.blur(); } else if (e.key === 'Escape') { td.textContent = orig; td.blur(); } };
+    td.onpaste = e => { e.preventDefault(); const t = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/\s*\n\s*/g, ' '); document.execCommand('insertText', false, t); };
+    td.onblur = async () => {
+      if (userRole !== 'admin') return;
+      const txt = td.textContent.replace(/\s+/g, ' ').trim();
+      if (txt === orig.replace(/\s+/g, ' ').trim()) return;
+      const rid = td.dataset.be, h = td.dataset.bh, r = reports.find(x => x.report_id === rid);
+      const ed = { ...billEdits(r || {}) };
+      if (txt) ed[h] = txt; else delete ed[h];   // ריק = חזרה לערך מהדיווח
+      const v = Object.keys(ed).length ? ed : null;
+      td.contentEditable = 'false';
+      let ok = false;
+      try { const u = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(rid)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ bill_edit: v }) }); ok = u.ok && (await u.json().catch(() => [])).length > 0; } catch (e) {}
+      if (!ok) { td.textContent = orig; td.contentEditable = 'true'; showToast('השמירה נכשלה – צריך להריץ פעם אחת ב-Supabase את הקובץ supabase_bill_edit.sql'); return; }
+      if (r) r.bill_edit = v;
+      showToast(txt ? 'נשמר' : 'הוחזר הערך מהדיווח'); renderMonthly();
+    };
   });
 }
 async function exportWorkTableXlsx() {
