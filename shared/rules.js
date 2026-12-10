@@ -19,6 +19,7 @@ const CO_BASE = {
   cabLocNum: true,                                       // מספר עמוד / פילר / פעמון כשהארונית חיצונית (ב-HOT בלי – רק מספר ארונית)
   cabNumDash: false,                                     // מקף במספר ארונית (לא בתחזוקה)
   cabNumP: false,                                        // האות P במספר ארונית
+  cabOpenWorks: [],                                      // סוגי עבודה שבהם בפרטי ארונית בוחרים "התקנת ארונית" / "פתיחת ארונית"
   numDash: false,                                        // מקף בשדות מספר רגילים
   clPillar: false,                                       // פילר כמיקום קלוז׳ר (בהקמות)
   bellWorks: [],                                         // סוגי עבודה שבהם יש "פעמון" כמיקום
@@ -40,6 +41,7 @@ const CO_RULES = {
     cabNumRequired: true, cabNumDash: true, cabNumP: true, numDash: true,
     cabLocNum: false,                                    // 9.12: בפרטי ארונית – בלי מספר עמוד/פילר/פעמון
     clPillar: true, bellWorks: ['הקמות', WK_ACT], coClNumLabel: true,
+    cabOpenWorks: ['הקמות'],                             // 10.12: הקמות ארונית – התקנה או פתיחה
     cableDash: true, cableAlphaWorks: ['ציר הזנה'], pillarAlpha: true },
   UNIGAEA: { ...CO_BASE,
     works: ['לקוח עסקי', 'התקנת פנל', 'תחזוקה', 'ציר הזנה'],
@@ -59,7 +61,8 @@ const CO_LIST = Object.keys(CO_RULES);
 function billQty(d) {
   const S = k => d[k] == null ? '' : String(d[k]).trim();
   const wk = S('wk') === 'הפעלות' ? WK_ACT : S('wk'), sub = S('sub'), ks = S('ks');
-  const type = wk === 'תחזוקה' && sub ? 'תחזוקה – ' + sub : (wk === 'הקמות' || wk === 'לקוח עסקי') && ks ? wk + ' – ' + ks : wk;
+  const cabOpen = ks === 'ארונית' && S('cabMode') === 'פתיחת ארונית';   // HOT הקמות: פתיחת ארונית (לא התקנה)
+  const type = wk === 'תחזוקה' && sub ? 'תחזוקה – ' + sub : (wk === 'הקמות' || wk === 'לקוח עסקי') && ks ? wk + ' – ' + (cabOpen ? 'פתיחת ארונית' : ks) : wk;
   const locs = [];
   const loc = S('loc');
   if (loc === 'אחר') locs.push('אחר: ' + S('locO'));
@@ -105,6 +108,8 @@ function billQty(d) {
   q.cabFus = ks === 'ארונית' || wk === WK_ACT ? (Number(S('fus')) || 0) : 0;    // היתוכים בארונית (UNIGAEA: עד 4 / עד 8)
   q.tk = S('tk');
   q.cab = S('cab');
+  q.cabOpen = cabOpen ? 1 : 0;                                                   // פתיחת ארונית (אין לה עדיין סעיף חיוב)
+  q.cabWhy = S('cabWhy');                                                        // סיבה לפתיחת ארונית
   q.notesParts = [S('notes'), S('ctFor') ? 'פתיחה סגירה עבור: ' + S('ctFor') : '', S('it') === 'PPC' && S('units') ? 'יח״ד: ' + S('units') : ''];
   return q;
 }

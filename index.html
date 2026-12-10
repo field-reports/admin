@@ -1220,7 +1220,7 @@ input[type=date]::-webkit-datetime-edit { direction: ltr; unicode-bidi: isolate;
   d.textContent = 'שים לב: זה הקובץ של אתר הניהול, והוא הועלה בטעות למאגר app. יש להעלות אותו ל-field-reports/admin.';
   document.body.appendChild(d); }); } catch (e) {} })();
 </script>
-<script src="shared/rules.js?v=2026.12.09-1"></script>
+<script src="shared/rules.js?v=2026.12.10-1"></script>
 <script>
 // תאריך ISO (2026-11-29) מוצג כ-29/11/2026 כדי שלא יתהפך בכיוון RTL
 function valFmt(v){ if(Array.isArray(v)) v=v.join(', '); v=String(v==null?'':v); return v.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,'$3/$2/$1'); }
@@ -1903,7 +1903,7 @@ function dlg(o) {
     ov.innerHTML = `<div class="dlg" role="dialog" aria-modal="true">
       <h3>${esc(o.title || '')}</h3>
       ${o.text ? `<p>${esc(o.text)}</p>` : ''}
-      ${o.reasons ? `<div class="dlg-chips">${o.reasons.map(t => `<button type="button" class="chip">${esc(t)}</button>`).join('')}</div>` : ''}
+      ${o.reasons || o.picks ? `<div class="dlg-chips">${(o.reasons || o.picks).map(t => `<button type="button" class="chip">${esc(t)}</button>`).join('')}</div>` : ''}
       ${o.input ? `<textarea class="dlg-in" rows="3" placeholder="${esc(o.placeholder || '')}">${esc(o.value || '')}</textarea><div class="dlg-err"></div>` : ''}
       <div class="dlg-act"><button type="button" class="btn ${o.danger ? 'bad' : 'pri'}" data-ok>${esc(o.ok || 'אישור')}</button>${o.noCancel ? '' : '<button type="button" class="btn" data-no>ביטול</button>'}</div>
     </div>`;
@@ -1921,7 +1921,7 @@ function dlg(o) {
     ov.querySelector('[data-ok]').onclick = submit;
     const no = ov.querySelector('[data-no]'); if (no) no.onclick = () => done(o.input ? null : false);
     ov.onclick = e => { if (e.target === ov) done(o.input ? null : false); };
-    ov.querySelectorAll('.chip').forEach(c => c.onclick = () => { if (!ta) return; ta.value = (ta.value.trim() ? ta.value.trim() + ', ' : '') + c.textContent; err.textContent = ''; ta.focus(); });
+    ov.querySelectorAll('.chip').forEach(c => c.onclick = () => { if (!ta) return; ta.value = o.picks ? c.textContent : (ta.value.trim() ? ta.value.trim() + ', ' : '') + c.textContent; err.textContent = ''; ta.focus(); });
     setTimeout(() => (ta || ov.querySelector('[data-ok]')).focus(), 30);
   });
 }
@@ -3726,7 +3726,8 @@ function wtRowText(r) {
   const L = linesOf(r).map(l => [String(l[0] == null ? '' : l[0]).trim(), String(joinV(l[1]) == null ? '' : joinV(l[1])).trim()]);
   const get = re => { const h = L.find(l => re.test(l[0])); return h ? h[1] : ''; };
   const wk0 = get(/^סוג עבודה$/), wk = wk0 === 'הפעלות' ? 'הפעלה בלבד' : wk0, sub = get(/^סוג תחזוקה$/), ks = get(/^מה הוקם\??$/);
-  const type = wk === 'תחזוקה' && sub ? 'תחזוקה – ' + sub : (wk === 'הקמות' || wk === 'לקוח עסקי') && ks ? wk + ' – ' + ks : wk;
+  const cabOpen = ks === 'ארונית' && get(/^סוג עבודה בארונית$/) === 'פתיחת ארונית';   // 10.12 HOT: פתיחת ארונית
+  const type = wk === 'תחזוקה' && sub ? 'תחזוקה – ' + sub : (wk === 'הקמות' || wk === 'לקוח עסקי') && ks ? wk + ' – ' + (cabOpen ? 'פתיחת ארונית' : ks) : wk;
   // מיקום
   const locs = [];
   const loc = get(/^גוב(,| או)/);
@@ -4302,6 +4303,32 @@ async function editProject(id) {
   refresh();
   if ($('#modal') && $('#modal').classList.contains('open')) openDetail(id);
 }
+/* 10.12 מנהלים: תיקון שם החברה / הלקוח של דיווח. מעדכן גם את שורת "חברה" בפרטי הדיווח (PDF, תצוגה). נרשם ביומן הפעולות */
+async function editCompany(id) {
+  const r = reports.find(x => x.report_id === id); if (!r || !canApprove()) return;
+  const v = await dlg({ title: 'עריכת חברה / לקוח', text: 'משנה רק את שם החברה / הלקוח של הדיווח. אפשר לבחור מהרשימה או לכתוב שם אחר. שאר הפרטים לא משתנים.', input: true, picks: (typeof CO_LIST !== 'undefined' ? CO_LIST : ['HOT', 'IBC', 'UNIGAEA', 'RIMON']), value: r.company || '', placeholder: 'שם חברה / לקוח', required: true, requiredMsg: 'שם החברה לא יכול להיות ריק', ok: 'שמור' });
+  if (v === null) return;
+  const name = String(v).trim();
+  if (!name || name === (r.company || '')) return;
+  const body = { company: name };
+  const dt = parseJ(r.details);
+  if (dt && typeof dt === 'object') {
+    const nd = JSON.parse(JSON.stringify(dt));
+    if (Array.isArray(nd.lines)) nd.lines.forEach(l => { if (Array.isArray(l) && String(l[0] == null ? '' : l[0]).trim() === 'חברה') l[1] = name; });
+    if (nd.raw && typeof nd.raw === 'object') nd.raw.co = name;
+    body.details = typeof r.details === 'string' ? JSON.stringify(nd) : nd;
+  }
+  let ok = false;
+  try {
+    const d = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
+    ok = d.ok && (await d.json()).length > 0;
+  } catch (e) {}
+  if (!ok) { await dlg({ title: 'השמירה נכשלה', text: 'לא ניתן היה לעדכן את שם החברה. ודא שיש לך הרשאת מנהל ונסה שוב.', ok: 'הבנתי', noCancel: true }); return; }
+  Object.assign(r, body);
+  showToast('שם החברה / הלקוח עודכן');
+  refresh();
+  if ($('#modal') && $('#modal').classList.contains('open')) openDetail(id);
+}
 async function openDetail(id) {
   const r = reports.find(x => x.report_id === id);
   if (!r) return;
@@ -4337,7 +4364,7 @@ async function openDetail(id) {
     </div>`;
   const metaCardsHtml = allMetaKeys.map(k => `
     <div class="meta-box">
-      <div class="lbl">${esc(LABELS[k] || k)}${k === 'project' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editProject('${esc(r.report_id)}')" title="תיקון שם הפרויקט בלבד">✏️ ערוך</button>` : ''}</div>
+      <div class="lbl">${esc(LABELS[k] || k)}${k === 'project' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editProject('${esc(r.report_id)}')" title="תיקון שם הפרויקט בלבד">✏️ ערוך</button>` : ''}${k === 'company' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editCompany('${esc(r.report_id)}')" title="תיקון שם החברה / הלקוח בלבד">✏️ ערוך</button>` : ''}</div>
       <div class="val">${fmt(k, r[k])}</div>
     </div>
   `).join('') + ((rawOf(r) || {}).appv ? `
