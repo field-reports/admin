@@ -14,7 +14,7 @@ const CO_BASE = {
   mtSubs: ['תקלות', 'הרחבות', 'העתקות'],                 // סוגי תחזוקה
   ticket: true,                                          // מספר טיקט בתקלות
   faultTypes: ['תקלת עוצמות', 'Optical issue'],          // סוג תקלה
-  faultActs: ['תיקון בארונית', 'החלפת מפצל', 'החלפת Pigtail', 'פתיחת קלוז׳רים'],   // פעולות בתקלה
+  faultActs: ['תיקון בארונית', 'החלפת מפצל', 'החלפת Pigtail', 'פתיחת קלוז׳ר'],   // פעולות בתקלה
   cabNumRequired: false,                                 // מספר ארונית חובה
   cabLocNum: true,                                       // מספר עמוד / פילר / פעמון כשהארונית חיצונית (ב-HOT בלי – רק מספר ארונית)
   cabNumDash: false,                                     // מקף במספר ארונית (לא בתחזוקה)
@@ -28,7 +28,7 @@ const CO_BASE = {
   pillarAlpha: false,                                    // אנגלית במספר פילר של ארונית
   clWindowWorks: [],                                     // סוגי עבודה עם שאלת "התקנת חלון" בקלוז׳ר
   clExtraPhotos: {},                                     // תמונות קלוז׳ר נוספות לפי סוג עבודה
-  openClExtraPhotos: []                                  // תמונות נוספות בפתיחת קלוז׳רים (תקלות)
+  openClExtraPhotos: []                                  // תמונות נוספות בפתיחת קלוז׳ר (תקלות)
 };
 const CO_RULES = {
   IBC: { ...CO_BASE,
@@ -46,7 +46,7 @@ const CO_RULES = {
     buildKinds: ['קלוז׳ר', 'ארונית'],
     mtSubs: ['תקלות', 'העתקות'],
     ticket: false, faultTypes: ['תקלת עוצמות'],
-    faultActs: ['תיקון בארונית', 'החלפת מפצל', 'פתיחת קלוז׳רים'],
+    faultActs: ['תיקון בארונית', 'החלפת מפצל', 'פתיחת קלוז׳ר'],
     clWindowWorks: ['לקוח עסקי', 'ציר הזנה'],
     clExtraPhotos: { 'ציר הזנה': ['צילום מדבקת מספר UNIGAEA'] },
     openClExtraPhotos: ['צילום מדבקת מספר UNIGAEA'] },
