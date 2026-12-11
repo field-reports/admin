@@ -1636,6 +1636,7 @@ function linesOf(r) { const dt = parseJ(r.details); return dt && Array.isArray(d
 function photosOf(r) { const p = parseJ(r.photos); return Array.isArray(p) ? p.filter(x => x && x.url) : []; }
 /* ===== בקרת איכות דיווח: כפול אפשרי, מיקום לא מאומת, תמונות שלא צולמו בתאריך הביצוע ===== */
 function detOf(r) { const dt = parseJ(r.details); return dt && typeof dt === 'object' ? dt : {}; }
+const isTestRep = r => !!detOf(r).test;   // דיווח מגרסת הניסיון (test.html) – לא נכנס לחיובים, לסיכומים ולאקסל החודשי
 const gpsUnver = r => { const g = gpsOf(r); return !!(g && g.source === 'save'); };
 const oldPhotosOf = r => { const c = detOf(r).pchk; return c && Array.isArray(c.old) ? c.old : []; };
 let _dupC = { src: null, len: -1, map: null };
@@ -2932,7 +2933,7 @@ function renderList(rows) {
           <div><small>פרויקט / אתר</small><div class="val">${esc(r.project || '—')}</div></div>
           <div class="unit-cells">${unitCells(r)}</div>
           <div class="meta-end">
-            ${r.company ? `<span class="badge co">${ic('building')} ${esc(r.company)}</span>` : ''}
+            ${isTestRep(r) ? `<span class="badge" style="background:#7c3aed;color:#fff">🧪 בדיקה</span>` : ''}${r.company ? `<span class="badge co">${ic('building')} ${esc(r.company)}</span>` : ''}
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${phCount ? `<span class="badge ph-cnt">${ic('camera')} ${phCount}</span>` : ''}
               ${gpsOf(r) && !gpsUnver(r) ? `<span class="badge gps">${ic('pin')} GPS</span>` : ''}
@@ -3649,7 +3650,7 @@ function mItems(r) {
 var mDay = r => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.date || '')) || /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.created_at || '')); return m ? +m[3] : 0; };
 function mMonths() { const s = new Set(); reports.forEach(r => { const k = monthKeyOf(r); if (k) s.add(k); }); return [...s].sort().reverse(); }
 function mAgg(month, scope) {
-  const rows = reports.filter(r => monthKeyOf(r) === month && (scope !== 'approved' || r.approval_status === 'approved'));
+  const rows = reports.filter(r => !isTestRep(r) && monthKeyOf(r) === month && (scope !== 'approved' || r.approval_status === 'approved'));
   const cons = new Map(), items = new Map();
   rows.forEach(r => {
     const c = r.contractor_name || 'ללא קבלן';
@@ -4102,7 +4103,7 @@ function psHtml() {
   try {
     const [a, b] = psRange();
     const dk = r => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(r.date || '')) || /^(\d{4}-\d{2}-\d{2})/.exec(String(r.created_at || '')); return m ? m[1] : ''; };
-    const rows = reports.filter(r => { const k = dk(r); return k && k >= a && k <= b && (psSel.scope !== 'approved' || r.approval_status === 'approved'); });
+    const rows = reports.filter(r => { const k = dk(r); return !isTestRep(r) && k && k >= a && k <= b && (psSel.scope !== 'approved' || r.approval_status === 'approved'); });
     const COLS = ['קלוז׳ר', 'ארונית', 'הפעלה', 'פתיחה סגירה', 'פאנל', 'פק״עות'];
     const by = new Map();
     rows.forEach(r => {
