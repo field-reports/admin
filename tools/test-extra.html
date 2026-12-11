@@ -167,7 +167,7 @@
     if (n) document.getElementById('td-quick').onclick = openQuick;
 
     const errs = await loadErrs();
-    const box = document.createElement('div');
+    const box = document.createElement('div'); box.id = 'err-card';
     box.style.cssText = 'background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)';
     if (errs === 'missing') box.innerHTML = '<b>🐞 שגיאות מהאפליקציה</b><div style="color:var(--mut);margin-top:6px">כדי להפעיל: להריץ ב-Supabase את supabase_app_errors.sql</div>';
     else {
@@ -239,7 +239,8 @@
         <div style="color:var(--mut);font-size:13px;margin:4px 0 6px">אוטומטי כל מוצאי שבת · נשמרים 8 הגיבויים האחרונים</div>`
         + rows.map(b => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)"><bdi dir="ltr">${fdt(b.created_at)}</bdi><span style="color:var(--mut)">${b.kind === 'auto' ? 'אוטומטי' : 'ידני'} · ${b.n_reports} דיווחים</span><button class="btn sm" data-bk="${b.id}" data-when="${fdt(b.created_at)}" style="margin-inline-start:auto">⬇️ אקסל</button></div>`).join('');
     }
-    list.appendChild(box);
+    const anchor = document.getElementById('err-card');   // מיד אחרי כרטיס השגיאות, למעלה
+    if (anchor && anchor.parentNode === list) list.insertBefore(box, anchor.nextSibling); else list.prepend(box);
     box.querySelectorAll('[data-bk]').forEach(b => b.onclick = () => download(b.dataset.bk, b.dataset.when));
     const now = box.querySelector('#bk-now');
     if (now) now.onclick = async () => {
