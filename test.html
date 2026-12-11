@@ -4983,5 +4983,49 @@ window.addEventListener('load', () => {
   refresh = function () { canon(); if (!names) loadNames(); return origRefresh.apply(this, arguments); };
 })();
 </script>
+<script>
+/* ===== סבב 1 (בניסיון): גיבוי שבועי אוטומטי – כרטיס במסך "מה דורש טיפול" (אדמין בלבד) ===== */
+(() => {
+  const fdt = t => { try { const d = new Date(t), z = n => (n < 10 ? '0' : '') + n; return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); } catch (e) { return ''; } };
+  async function download(id, when) {
+    showToast('מוריד גיבוי…');
+    let row = null;
+    try { const r = await api(`${SB}/rest/v1/reports_backups?select=data,n_reports&id=eq.${id}`); if (r.ok) row = (await r.json())[0]; } catch (e) {}
+    if (!row || !row.data) { showToast('ההורדה נכשלה'); return; }
+    const rows = row.data.reports || [];
+    if (!(await needLibs())) return;
+    try { XLSX.writeFile(buildWorkbook(rows, 'גיבוי שבועי', `${rows.length} דיווחים · גיבוי מ-${when}`), `גיבוי-${when.slice(0, 10).replace(/\//g, '-')}.xlsx`); showToast('הגיבוי הורד: ' + rows.length + ' דיווחים'); }
+    catch (e) { showToast('ההורדה נכשלה: ' + ((e && e.message) || e)); }
+  }
+  const prevTodo = renderTodo;
+  renderTodo = async function () {
+    await prevTodo.apply(this, arguments);
+    if (view !== 'todo' || userRole !== 'admin') return;
+    const list = document.getElementById('list'); if (!list) return;
+    let rows = null, missing = false;
+    try { const r = await api(`${SB}/rest/v1/reports_backups?select=id,created_at,kind,n_reports,n_locations&order=id.desc&limit=8`); if (r.ok) rows = await r.json(); else missing = r.status === 404; } catch (e) {}
+    if (view !== 'todo') return;
+    const box = document.createElement('div');
+    box.style.cssText = 'background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)';
+    if (!rows) box.innerHTML = '<b>💾 גיבוי שבועי</b><div style="color:var(--mut);margin-top:6px">' + (missing ? 'כדי להפעיל: להריץ ב-Supabase את supabase_weekly_backup.sql' : 'לא ניתן לטעון את רשימת הגיבויים') + '</div>';
+    else {
+      const last = rows[0], age = last ? (Date.now() - new Date(last.created_at)) / 864e5 : 99;
+      box.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>💾 גיבוי שבועי</b>
+          <span style="color:${age > 8 ? 'var(--bad,#dc2626)' : 'var(--ok,#059669)'};font-weight:600">${last ? 'אחרון: <bdi dir="ltr">' + fdt(last.created_at) + '</bdi>' : 'עוד אין גיבוי'}</span>
+          <button class="btn sm pri" id="bk-now" style="margin-inline-start:auto">גבה עכשיו</button></div>
+        <div style="color:var(--mut);font-size:13px;margin:4px 0 6px">אוטומטי כל מוצאי שבת · נשמרים 8 הגיבויים האחרונים</div>`
+        + rows.map(b => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)"><bdi dir="ltr">${fdt(b.created_at)}</bdi><span style="color:var(--mut)">${b.kind === 'auto' ? 'אוטומטי' : 'ידני'} · ${b.n_reports} דיווחים</span><button class="btn sm" data-bk="${b.id}" data-when="${fdt(b.created_at)}" style="margin-inline-start:auto">⬇️ אקסל</button></div>`).join('');
+    }
+    list.appendChild(box);
+    box.querySelectorAll('[data-bk]').forEach(b => b.onclick = () => download(b.dataset.bk, b.dataset.when));
+    const now = box.querySelector('#bk-now');
+    if (now) now.onclick = async () => {
+      now.disabled = true; now.textContent = 'מגבה…';
+      let ok = false; try { const r = await api(`${SB}/rest/v1/rpc/backup_reports`, { method: 'POST', body: JSON.stringify({ p_kind: 'manual' }) }); ok = r.ok; } catch (e) {}
+      showToast(ok ? 'הגיבוי נשמר' : 'הגיבוי נכשל'); renderTodo();
+    };
+  };
+})();
+</script>
 </body>
 </html>
