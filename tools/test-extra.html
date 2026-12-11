@@ -87,6 +87,8 @@
     body.innerHTML = `<div class="qa-card">
       <div class="qa-h"><div class="qa-name">${esc(r.contractor_name || 'ללא קבלן')}</div>
         ${r.company ? `<span class="qa-pill">${esc(r.company)}</span>` : ''}${flags.join('')}</div>
+      ${r.approval_note ? `<div class="qa-pill warn" style="display:block;margin-bottom:8px;border-radius:12px">💬 ${esc(r.approval_note)}</div>` : ''}
+      ${r._typedName ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px">הוקלד בדיווח: ${esc(r._typedName)}</div>` : ''}
       <div class="qa-meta">📅 <bdi dir="ltr">${esc(r.date || '')}</bdi> · 🗂️ ${esc(r.project || '—')}<br>📍 ${esc([r.city, r.address].filter(Boolean).join(', ') || '—')}</div>
       <div class="qa-lines">${shown.map(l => `<div class="qa-ln"><span>${esc(l[0])}</span><span>${esc(l[1])}</span></div>`).join('')}</div>
       ${lines.length > 10 ? `<button class="qa-more" id="qa-more">${showAll ? 'פחות ▲' : 'עוד ' + (lines.length - 10) + ' שורות ▼'}</button>` : ''}
@@ -177,5 +179,30 @@
     }
     if (top.nextSibling) list.insertBefore(box, top.nextSibling); else list.appendChild(box);
   };
+})();
+</script>
+<script>
+/* ===== סבב 1 (בניסיון): קבלן לפי מזהה משתמש =====
+   דיווח שנשמר עם user_id מוצג תחת השם הרשמי של המשתמש (ממסך המשתמשים), גם אם הוקלד שם אחר.
+   כך הטבלאות, החיובים והאקסל לא מתפצלים לשני "קבלנים". רק בתצוגה – הדיווח עצמו לא משתנה. */
+(() => {
+  let names = null, loading = false;
+  async function loadNames() {
+    if (names || loading || !session) return;
+    loading = true;
+    try { const r = await api(`${SB}/rest/v1/profiles?select=id,contractor_name`); if (r.ok) { names = new Map(); (await r.json()).forEach(p => { if (p.contractor_name) names.set(p.id, p.contractor_name); }); } } catch (e) {}
+    loading = false;
+    if (names) { canon(); try { origRefresh(); } catch (e) {} }
+  }
+  function canon() {
+    if (!names) return;
+    reports.forEach(r => {
+      if (!r.user_id || !names.has(r.user_id)) return;
+      const n = names.get(r.user_id);
+      if (r.contractor_name !== n) { if (r._typedName == null) r._typedName = r.contractor_name || ''; r.contractor_name = n; }
+    });
+  }
+  const origRefresh = refresh;
+  refresh = function () { canon(); if (!names) loadNames(); return origRefresh.apply(this, arguments); };
 })();
 </script>
