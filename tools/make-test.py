@@ -18,6 +18,9 @@ window.addEventListener('load', () => {
 });
 </script>
 """
+EXTRA = root / 'tools' / 'test-extra.html'
+if EXTRA.exists():
+    BADGE += EXTRA.read_text(encoding='utf-8')   # פיצ'רים של הסבב הנוכחי – עוברים ל-index.html רק אחרי אישור
 i = s.rfind('</body>')
 s = s[:i] + BADGE + s[i:]
 (root / 'test.html').write_text(s, encoding='utf-8')

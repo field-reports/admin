@@ -1,0 +1,181 @@
+<style>
+/* ===== סבב 1 (בניסיון): אישור מהיר בנייד + שגיאות מהאפליקציה ===== */
+#qa-ov{position:fixed;inset:0;z-index:100000;background:#0b1220;color:#fff;display:flex;flex-direction:column;direction:rtl;font-family:inherit}
+#qa-ov .qa-top{display:flex;align-items:center;gap:10px;padding:12px 14px calc(10px) ;padding-top:max(12px,env(safe-area-inset-top));background:linear-gradient(135deg,#1e3a8a,#0f172a)}
+#qa-ov .qa-top b{font-size:17px}
+#qa-ov .qa-cnt{margin-inline-start:auto;background:rgba(255,255,255,.14);border-radius:999px;padding:4px 12px;font-weight:700;font-size:14px}
+#qa-ov .qa-x{background:rgba(255,255,255,.14);border:0;color:#fff;width:38px;height:38px;border-radius:12px;font-size:20px}
+#qa-ov .qa-prog{height:4px;background:rgba(255,255,255,.1)}#qa-ov .qa-prog i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#38bdf8);transition:width .3s}
+#qa-ov .qa-body{flex:1;overflow:auto;padding:14px;-webkit-overflow-scrolling:touch}
+#qa-ov .qa-card{background:#fff;color:#0f172a;border-radius:22px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.45);animation:qaIn .25s ease}
+@keyframes qaIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+#qa-ov .qa-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+#qa-ov .qa-name{font-size:20px;font-weight:800;width:100%}
+#qa-ov .qa-pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:#e0e7ff;color:#3730a3}
+#qa-ov .qa-pill.warn{background:#fef3c7;color:#92400e}#qa-ov .qa-pill.bad{background:#fee2e2;color:#991b1b}#qa-ov .qa-pill.test{background:#7c3aed;color:#fff}
+#qa-ov .qa-meta{color:#475569;font-size:14px;margin-bottom:10px;line-height:1.5}
+#qa-ov .qa-lines{border-top:1px solid #e2e8f0;margin-top:6px}
+#qa-ov .qa-ln{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:14px}
+#qa-ov .qa-ln span:first-child{color:#64748b;min-width:42%}#qa-ov .qa-ln span:last-child{font-weight:600}
+#qa-ov .qa-ph{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+#qa-ov .qa-ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:#e2e8f0}
+#qa-ov .qa-more{margin-top:10px;background:none;border:0;color:#2563eb;font-weight:700;font-size:14px;padding:6px 0}
+#qa-ov .qa-bar{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;padding:12px 14px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:#0f172a}
+#qa-ov .qa-bar button{border:0;border-radius:18px;padding:17px 8px;font:800 18px inherit;font-family:inherit;color:#fff}
+#qa-ov .qa-no{background:linear-gradient(135deg,#f43f5e,#be123c)}
+#qa-ov .qa-ok{background:linear-gradient(135deg,#22c55e,#15803d);box-shadow:0 8px 24px rgba(34,197,94,.35)}
+#qa-ov .qa-sub{grid-column:1/-1;display:flex;gap:10px}
+#qa-ov .qa-sub button{flex:1;background:rgba(255,255,255,.1);font-size:15px;padding:11px;border-radius:14px}
+#qa-ov button:disabled{opacity:.5}
+#qa-ov .qa-done{text-align:center;padding:60px 20px}#qa-ov .qa-done div{font-size:64px}
+#qa-fab{position:fixed;bottom:58px;left:14px;z-index:9000;border:0;border-radius:999px;padding:13px 18px;font:800 15px inherit;font-family:inherit;color:#fff;background:linear-gradient(135deg,#22c55e,#0ea5e9);box-shadow:0 10px 28px rgba(14,165,233,.45);display:none}
+#qa-fab span{background:#fff;color:#0f172a;border-radius:999px;padding:1px 8px;margin-inline-start:6px}
+.err-row{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.err-row code{display:block;white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--mut);margin-top:4px;max-height:7em;overflow:auto}
+</style>
+<script>
+(() => {
+  /* ---------- אישור מהיר ---------- */
+  let qList = [], qi = 0, busy = false, showAll = false;
+  const pending = () => reports.filter(r => !r.approval_status)
+    .sort((a, b) => String(a.date || a.created_at || '').localeCompare(String(b.date || b.created_at || '')));   // הוותיקים קודם
+
+  function openQuick() {
+    if (!canApprove()) return;
+    qList = pending().map(r => r.report_id); qi = 0;
+    if (!document.getElementById('qa-ov')) {
+      const ov = document.createElement('div'); ov.id = 'qa-ov';
+      ov.innerHTML = '<div class="qa-top"><button class="qa-x" id="qa-x" aria-label="סגירה">✕</button><b>⚡ אישור מהיר</b><span class="qa-cnt" id="qa-cnt"></span></div><div class="qa-prog"><i id="qa-pg"></i></div><div class="qa-body" id="qa-body"></div><div class="qa-bar" id="qa-bar"></div>';
+      document.body.appendChild(ov);
+      ov.querySelector('#qa-x').onclick = closeQuick;
+      // החלקה: ימינה/שמאלה = דילוג קדימה / אחורה
+      let sx = null;
+      ov.querySelector('#qa-body').addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+      ov.querySelector('#qa-body').addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 70) move(dx > 0 ? 1 : -1); }, { passive: true });
+    }
+    document.body.style.overflow = 'hidden';
+    paint();
+  }
+  function closeQuick() { const ov = document.getElementById('qa-ov'); if (ov) ov.remove(); document.body.style.overflow = ''; try { refresh(); } catch (e) {} }
+  function move(d) { if (!qList.length) return; qi = (qi + d + qList.length) % qList.length; showAll = false; paint(); }
+  const cur = () => reports.find(r => r.report_id === qList[qi]);
+
+  function paint() {
+    qList = qList.filter(id => { const r = reports.find(x => x.report_id === id); return r && !r.approval_status; });
+    if (qi >= qList.length) qi = 0;
+    const body = document.getElementById('qa-body'), bar = document.getElementById('qa-bar');
+    const total = qList.length;
+    document.getElementById('qa-cnt').textContent = total ? (qi + 1) + ' / ' + total : '';
+    document.getElementById('qa-pg').style.width = total ? ((qi + 1) / total * 100) + '%' : '100%';
+    if (!total) {
+      body.innerHTML = '<div class="qa-done"><div>🎉</div><h2>אין דיווחים שממתינים לאישור</h2><p style="color:#94a3b8">הכול טופל.</p></div>';
+      bar.innerHTML = '<button class="qa-ok" style="grid-column:1/-1" id="qa-close2">סגירה</button>';
+      document.getElementById('qa-close2').onclick = closeQuick;
+      return;
+    }
+    const r = cur(), d = detOf(r);
+    const lines = (Array.isArray(d.lines) ? d.lines : []).filter(l => Array.isArray(l) && String(l[1] ?? '').trim() && !/^(קבלן|תאריך)$/.test(String(l[0]).trim()));
+    const shown = showAll ? lines : lines.slice(0, 10);
+    const phs = photosOf(r);
+    const flags = [];
+    if (isTestRep(r)) flags.push('<span class="qa-pill test">🧪 בדיקה</span>');
+    if (dupsOf(r).length) flags.push('<span class="qa-pill warn">⚠️ כפול אפשרי</span>');
+    if (!gpsOf(r)) flags.push('<span class="qa-pill bad">📍 בלי GPS</span>');
+    else if (gpsUnver(r)) flags.push('<span class="qa-pill warn">📍 מיקום לא מאומת</span>');
+    if (oldPhotosOf(r).length) flags.push('<span class="qa-pill warn">🕓 תמונות ישנות</span>');
+    if (!phs.length) flags.push('<span class="qa-pill bad">📷 בלי תמונות</span>');
+    body.innerHTML = `<div class="qa-card">
+      <div class="qa-h"><div class="qa-name">${esc(r.contractor_name || 'ללא קבלן')}</div>
+        ${r.company ? `<span class="qa-pill">${esc(r.company)}</span>` : ''}${flags.join('')}</div>
+      <div class="qa-meta">📅 <bdi dir="ltr">${esc(r.date || '')}</bdi> · 🗂️ ${esc(r.project || '—')}<br>📍 ${esc([r.city, r.address].filter(Boolean).join(', ') || '—')}</div>
+      <div class="qa-lines">${shown.map(l => `<div class="qa-ln"><span>${esc(l[0])}</span><span>${esc(l[1])}</span></div>`).join('')}</div>
+      ${lines.length > 10 ? `<button class="qa-more" id="qa-more">${showAll ? 'פחות ▲' : 'עוד ' + (lines.length - 10) + ' שורות ▼'}</button>` : ''}
+      ${phs.length ? `<div class="qa-ph">${phs.slice(0, showAll ? 60 : 9).map(p => `<img loading="lazy" data-pub="${esc(p.url)}" src="${esc(su(p.url))}" alt="${esc(photoName(r, p))}">`).join('')}</div>` : ''}
+      ${phs.length > 9 && !showAll ? `<button class="qa-more" id="qa-more2">כל ${phs.length} התמונות ▼</button>` : ''}
+    </div>`;
+    bar.innerHTML = `<button class="qa-no" id="qa-no"${busy ? ' disabled' : ''}>✕ לא מאשר</button><button class="qa-ok" id="qa-ok"${busy ? ' disabled' : ''}>${busy ? 'שומר…' : '✓ מאשר'}</button>
+      <div class="qa-sub"><button id="qa-prev">→ הקודם</button><button id="qa-full">פרטים מלאים</button><button id="qa-next">דלג ←</button></div>`;
+    const g = id => document.getElementById(id);
+    if (g('qa-more')) g('qa-more').onclick = () => { showAll = !showAll; paint(); };
+    if (g('qa-more2')) g('qa-more2').onclick = () => { showAll = true; paint(); };
+    body.querySelectorAll('.qa-ph img').forEach(im => im.onclick = () => window.open(su(im.dataset.pub), '_blank'));
+    g('qa-ok').onclick = approve; g('qa-no').onclick = reject;
+    g('qa-prev').onclick = () => move(-1); g('qa-next').onclick = () => move(1);
+    g('qa-full').onclick = () => { const id = r.report_id; closeQuick(); openDetail(id); };
+    body.scrollTop = 0;
+    try { hydrateImgs(); } catch (e) {}
+  }
+
+  async function approve() {
+    const r = cur(); if (!r || busy) return;
+    busy = true; paint();
+    const body = { approval_status: 'approved', approval_note: r.approval_note || null, approved_by: session.email || null, approved_at: new Date().toISOString() };
+    let ok = false;
+    try {
+      const d = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(r.report_id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
+      ok = d.ok && (await d.json()).length > 0;
+    } catch (e) {}
+    busy = false;
+    if (!ok) { showToast('האישור לא נשמר – נסה שוב'); paint(); return; }
+    Object.assign(r, body);
+    try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+    showToast('✓ אושר');
+    paint();
+  }
+  async function reject() {
+    const r = cur(); if (!r || busy) return;
+    await apprSet(r.report_id, 'rejected');   // אותו חלון של האתר: סיבה חובה, נשלחת לקבלן
+    paint();
+  }
+
+  /* כפתור צף בנייד + כפתור במסך "מה דורש טיפול" */
+  function fab() {
+    let b = document.getElementById('qa-fab');
+    if (!b) { b = document.createElement('button'); b.id = 'qa-fab'; b.onclick = openQuick; document.body.appendChild(b); }
+    const n = (() => { try { return session && canApprove() ? pending().length : 0; } catch (e) { return 0; } })();
+    b.innerHTML = '⚡ אישור מהיר<span>' + n + '</span>';
+    b.style.display = n && innerWidth < 900 && !document.getElementById('qa-ov') ? 'block' : 'none';
+  }
+  setInterval(fab, 1500); addEventListener('resize', fab);
+  window.openQuickApprove = openQuick;
+
+  /* ---------- שגיאות מהאפליקציה ---------- */
+  let errCache = null, errAt = 0;
+  async function loadErrs() {
+    if (errCache && Date.now() - errAt < 60000) return errCache;
+    errAt = Date.now();
+    try {
+      const since = new Date(Date.now() - 7 * 864e5).toISOString();
+      const r = await api(`${SB}/rest/v1/app_errors?select=*&created_at=gte.${encodeURIComponent(since)}&order=id.desc&limit=200`);
+      errCache = r.ok ? await r.json() : (r.status === 404 ? 'missing' : []);
+    } catch (e) { errCache = []; }
+    return errCache;
+  }
+  const fmt = t => { try { const d = new Date(t), z = n => (n < 10 ? '0' : '') + n; return z(d.getDate()) + '/' + z(d.getMonth() + 1) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); } catch (e) { return ''; } };
+
+  const origTodo = renderTodo;
+  renderTodo = async function () {
+    await origTodo.apply(this, arguments);
+    if (view !== 'todo' || !canApprove()) return;
+    const list = document.getElementById('list'); if (!list) return;
+    const n = pending().length;
+    const top = document.createElement('div');
+    top.innerHTML = n ? `<button class="btn pri" id="td-quick" style="width:100%;padding:14px;font-size:16px;margin-bottom:14px">⚡ אישור מהיר – ${n} ממתינים</button>` : '';
+    list.prepend(top);
+    if (n) document.getElementById('td-quick').onclick = openQuick;
+
+    const errs = await loadErrs();
+    const box = document.createElement('div');
+    box.style.cssText = 'background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)';
+    if (errs === 'missing') box.innerHTML = '<b>🐞 שגיאות מהאפליקציה</b><div style="color:var(--mut);margin-top:6px">כדי להפעיל: להריץ ב-Supabase את supabase_app_errors.sql</div>';
+    else {
+      const byUser = new Map(); errs.forEach(e => { const k = e.contractor_name || e.user_email || 'לא ידוע'; byUser.set(k, (byUser.get(k) || 0) + 1); });
+      box.innerHTML = `<b>🐞 שגיאות מהאפליקציה – 7 ימים אחרונים: ${errs.length}</b>`
+        + (errs.length ? `<div style="margin:6px 0;color:var(--mut);font-size:13px">${[...byUser].map(([k, v]) => esc(k) + ' (' + v + ')').join(' · ')}</div>`
+          + errs.slice(0, 15).map(e => `<div class="err-row"><b>${esc(e.contractor_name || e.user_email || 'לא ידוע')}</b> · <bdi dir="ltr">${fmt(e.created_at)}</bdi> · ${esc(e.page || '')} · גרסה ${esc(e.app_ver || '?')}${e.online === false ? ' · 📵 בלי קליטה' : ''}<div>${esc(e.message || '')}</div>${e.stack ? `<code>${esc(e.stack)}</code>` : ''}</div>`).join('')
+          : '<div style="color:var(--ok,#059669);margin-top:6px">✓ אין שגיאות</div>');
+    }
+    if (top.nextSibling) list.insertBefore(box, top.nextSibling); else list.appendChild(box);
+  };
+})();
+</script>
