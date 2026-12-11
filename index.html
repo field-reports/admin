@@ -1644,7 +1644,11 @@ function dupMap() {
   if (_dupC.src === reports && _dupC.len === reports.length) return _dupC.map;
   const byKey = new Map(), map = new Map();
   reports.forEach(r => { const k = detOf(r).dupk; if (Array.isArray(k)) k.forEach(x => { if (!byKey.has(x)) byKey.set(x, []); byKey.get(x).push(r.report_id); }); });
-  byKey.forEach(ids => { const u = [...new Set(ids)]; if (u.length > 1) u.forEach(id => { if (!map.has(id)) map.set(id, new Set()); u.forEach(o => { if (o !== id) map.get(id).add(o); }); }); });
+  // ארונית בחזית וארונית בעורף עם אותו מספר – שתי ארוניות שונות, לא כפול
+  const side = new Map();
+  reports.forEach(r => { const L = detOf(r).lines; if (!Array.isArray(L)) return; const x = L.find(l => Array.isArray(l) && String(l[0] || '').includes('מיקום חיצוני') && /^(חזית|עורף)$/.test(String(l[1] || '').trim())); if (x) side.set(r.report_id, String(x[1]).trim()); });
+  const sameSpot = (p, q) => { const a = side.get(p), b = side.get(q); return !(a && b && a !== b); };
+  byKey.forEach(ids => { const u = [...new Set(ids)]; if (u.length > 1) u.forEach(id => { u.forEach(o => { if (o !== id && sameSpot(id, o)) { if (!map.has(id)) map.set(id, new Set()); map.get(id).add(o); } }); }); });
   _dupC = { src: reports, len: reports.length, map };
   return map;
 }
