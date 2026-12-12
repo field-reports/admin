@@ -45,10 +45,14 @@ Deno.serve(async (req) => {
       return json({ sent: ok, total: (tg || []).length });
     }
 
-    // סיכום בוקר (נקרא מהמשימה המתוזמנת ב-Supabase) – הטקסט והיעדים נקבעים ב-SQL, לכל היותר פעם ב-3 שעות
-    if (body.event === "morning_summary") {
+    // סיכום בוקר / סיכום ערב (נקראים מהמשימות המתוזמנות ב-Supabase) – הטקסט והיעדים נקבעים ב-SQL.
+    // המשימה המתוזמנת שולחת קוד סודי (token) שנשמר רק בתוך מסד הנתונים, כך שאי אפשר להפעיל את הסיכום מבחוץ.
+    if (body.event === "morning_summary" || body.event === "evening_summary") {
       const pub = createClient(url, apikey);
-      const { data: tg, error: terr } = await pub.rpc("morning_summary_targets");
+      const fn = body.event === "morning_summary" ? "morning_summary_targets" : "evening_summary_targets";
+      let { data: tg, error: terr } = await pub.rpc(fn, { p_token: String(body.token || "") });
+      // מעבר: אם קובץ ה-SQL החדש עוד לא הורץ, סיכום הבוקר ממשיך לעבוד כמו קודם
+      if (terr && fn === "morning_summary_targets") ({ data: tg, error: terr } = await pub.rpc(fn));
       if (terr) return json({ error: "summary failed", detail: terr.message }, 500);
       if (!tg || !tg.length) return json({ sent: 0, total: 0, note: "nothing to send" });
       webpush.setVapidDetails(
