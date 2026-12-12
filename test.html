@@ -5248,6 +5248,8 @@ window.addEventListener('load', () => {
    רץ פעם ביום, כשאדמין פותח את אתר הניהול. כדי לשנות את מספר הימים – משנים את AUTO_PURGE_DAYS. */
 (() => {
   const AUTO_PURGE_DAYS = 21, KEY = 'auto_purge_day';
+  // 12.12: עד שאבי בודק ומאשר – המחיקה האוטומטית (והכרטיס שלה) פעילים רק כשאבי מחובר, לא אצל מנהלים אחרים (למשל גל)
+  const isAvi = () => { try { const t = session && session.access_token; const em = (session && (session.email || (session.user && session.user.email))) || (t ? JSON.parse(decodeURIComponent(escape(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))).email : ''); return String(em || '').toLowerCase() === 'avi@tiecom.co.il'; } catch (e) { return false; } };
   let running = false, last = null;
 
   const due = () => {
@@ -5277,7 +5279,7 @@ window.addEventListener('load', () => {
   }
 
   async function run(force) {
-    if (running || !session || userRole !== 'admin' || !reports.length) return;
+    if (running || !session || userRole !== 'admin' || !isAvi() || !reports.length) return;
     const today = new Date().toLocaleDateString('sv-SE');
     try { if (!force && localStorage.getItem(KEY) === today) return; } catch (e) {}
     const list = due();
@@ -5297,7 +5299,7 @@ window.addEventListener('load', () => {
   const prev = renderTodo;
   renderTodo = async function () {
     await prev.apply(this, arguments);
-    if (view !== 'todo' || userRole !== 'admin') return;
+    if (view !== 'todo' || userRole !== 'admin' || !isAvi()) return;
     const list = document.getElementById('list'); if (!list) return;
     const box = document.createElement('div');
     box.style.cssText = 'background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow-sm);display:flex;gap:10px;align-items:center;flex-wrap:wrap';
