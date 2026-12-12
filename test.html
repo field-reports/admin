@@ -4180,7 +4180,6 @@ function renderMonthly() {
       <select id="m-sc"><option value="all"${mSel.scope === 'all' ? ' selected' : ''}>כל הדיווחים</option><option value="approved"${mSel.scope === 'approved' ? ' selected' : ''}>רק דיווחים שאושרו</option></select>
       <button class="btn" id="m-wt" style="margin-inline-start:auto">⬇️ טבלת עבודות (אקסל)</button>
       <button class="btn pri" id="m-x">⬇️ הורד אקסל חודשי</button>
-      ${window.showDirectoryPicker ? `<button class="btn" id="m-dir" title="שמירת האקסל החודשי ישירות לתיקייה שתבחר">📁 אקסל חודשי לתיקייה</button>` : ''}
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${kp('דיווחים', A.rows.length)}${kp('אושרו', nA, 'var(--ok,#16a34a)')}${kp('ממתינים', A.rows.length - nA - nX, 'var(--warn,#d97706)')}${kp('לא אושרו', nX, 'var(--bad,#dc2626)')}${kp('קבלנים', A.names.length)}</div>
     ${A.rows.length ? `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>📋 טבלת עבודות – ${esc(monthLabelOf(mSel.month))}</b><small style="color:var(--mut)">${mSel.scope === 'approved' ? 'רק דיווחים שאושרו' : 'כל הדיווחים'} · סטטוס אישור בעמודה האחרונה · שורה לכל דיווח · גלילה לצדדים</small></div>${wtHtml(A.rows)}</div>
