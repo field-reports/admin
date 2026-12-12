@@ -5029,5 +5029,52 @@ window.addEventListener('load', () => {
   document.title = 'ניסיון · ' + document.title;
 });
 </script>
+<script>
+/* ===== סבב 3 (בניסיון): דוח חודשי לכל חברה =====
+   במסך "סיכום חודשי": כפתור לכל חברה → אקסל של החודש הנבחר רק לאותה חברה:
+   סיכום (כולל לפי קבלן), טבלת חיוב החברה, כמויות לפי יום וקבלן, וטבלת העבודות של החברה. */
+(() => {
+  async function exportCo(co) {
+    if (!(await needLibs())) return;
+    try {
+      const month = mSel.month, scope = mSel.scope, A = mAgg(month, scope), ML = monthLabelOf(month);
+      const rows = A.rows.filter(r => String(r.company || '').trim().toUpperCase() === co.toUpperCase());
+      if (!rows.length) { showToast('אין דיווחים של ' + co + ' בחודש הזה'); return; }
+      const scopeTxt = scope === 'approved' ? 'דיווחים שאושרו בלבד' : 'כל הדיווחים', stamp = `הופק ב-${new Date().toLocaleDateString('he-IL')}`;
+      const st = r => r.approval_status === 'approved' ? 'a' : r.approval_status === 'rejected' ? 'x' : 'p';
+      const by = new Map();
+      rows.forEach(r => { const c = r.contractor_name || 'ללא קבלן', o = by.get(c) || { n: 0, a: 0, p: 0, x: 0 }; o.n++; o[st(r)]++; by.set(c, o); });
+      const nA = rows.filter(r => st(r) === 'a').length, nX = rows.filter(r => st(r) === 'x').length;
+      const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
+      const sumData = [...by].sort((a, b) => b[1].n - a[1].n).map(([c, o]) => [c, o.n, o.a, o.p, o.x]);
+      try { XLSX.utils.book_append_sheet(wb, simpleSheet(`דוח חודשי ${co} – ${ML} · ${rows.length} דיווחים · ✓ ${nA} אושרו · ⏳ ${rows.length - nA - nX} ממתינים · ✕ ${nX} לא אושרו`,
+        ['קבלן', 'דיווחים', 'אושרו', 'ממתינים', 'לא אושרו'], sumData, [24, 12, 12, 12, 12], [1, 2, 3, 4], ['סה״כ', rows.length, nA, rows.length - nA - nX, nX]), 'סיכום'); } catch (e) { console.error(e); }
+      if (BILL_LIST.includes(co)) {
+        try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'חיוב ' + co); } catch (e) { console.error(e); }
+        try { XLSX.utils.book_append_sheet(wb, billQtySheet(co, mAgg(month, 'all').rows, ML, stamp), 'כמויות ' + co); } catch (e) { console.error(e); }
+      }
+      try { XLSX.utils.book_append_sheet(wb, wtSheet(rows, ML, scopeTxt, stamp), 'טבלת עבודות'); } catch (e) { console.error(e); }
+      XLSX.writeFile(wb, `${ML} – דוח חודשי ${co}.xlsx`);
+      showToast('הדוח של ' + co + ' הורד');
+    } catch (e) { showToast('ההפקה נכשלה: ' + ((e && e.message) || e)); }
+  }
+  const prev = renderMonthly;
+  renderMonthly = function () {
+    const r = prev.apply(this, arguments);
+    try {
+      const list = document.getElementById('list'); if (!list || view !== 'monthly') return r;
+      const A = mAgg(mSel.month, mSel.scope), ML = monthLabelOf(mSel.month);
+      const cos = BILL_LIST.map(co => [co, A.rows.filter(x => String(x.company || '').trim().toUpperCase() === co.toUpperCase()).length]);
+      const box = document.createElement('div');
+      box.style.cssText = 'background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:0 0 14px;box-shadow:var(--shadow-sm)';
+      box.innerHTML = `<b>📄 דוח חודשי לכל חברה – ${esc(ML)}</b><div style="color:var(--mut);font-size:13px;margin:4px 0 10px">אקסל נפרד לכל חברה: סיכום לפי קבלן, טבלת חיוב, כמויות וטבלת עבודות</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">${cos.map(([co, n]) => `<button class="btn${n ? ' pri' : ''}" data-coxl="${esc(co)}"${n ? '' : ' disabled'}>⬇️ ${esc(co)} <small>(${n})</small></button>`).join('')}</div>`;
+      list.prepend(box);
+      box.querySelectorAll('[data-coxl]').forEach(b => b.onclick = () => exportCo(b.dataset.coxl));
+    } catch (e) {}
+    return r;
+  };
+})();
+</script>
 </body>
 </html>
