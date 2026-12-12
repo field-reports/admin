@@ -5241,5 +5241,77 @@ window.addEventListener('load', () => {
   document.title = 'ניסיון · ' + document.title;
 });
 </script>
+<script>
+/* ===== בניסיון: מחיקה אוטומטית של תמונות ישנות =====
+   נמחקות רק התמונות (נתוני הדיווח נשארים: טבלה, אקסל, חיוב, מיקומים),
+   ורק בדיווחים שסומנו "נשמר בשרת" בשרת עצמו (exported_at) לפני 21 יום לפחות.
+   רץ פעם ביום, כשאדמין פותח את אתר הניהול. כדי לשנות את מספר הימים – משנים את AUTO_PURGE_DAYS. */
+(() => {
+  const AUTO_PURGE_DAYS = 21, KEY = 'auto_purge_day';
+  let running = false, last = null;
+
+  const due = () => {
+    const lim = Date.now() - AUTO_PURGE_DAYS * 864e5;
+    return reports.filter(r => {
+      if (!r.exported_at || isTestRep(r)) return false;            // רק סימון "נשמר בשרת" ששמור בשרת – לא סימון מקומי במכשיר
+      const t = Date.parse(r.exported_at); if (!(t && t <= lim)) return false;
+      return photosOf(r).length > 0 && !photosPurged(r);
+    });
+  };
+
+  async function purgeOne(r) {
+    const id = r.report_id;
+    const paths = new Set((await listPhotos(id)).map(n => `${id}/${n}`));
+    photosOf(r).forEach(p => { const m = String(p.url).split('/' + BUCKET + '/')[1]; if (m) paths.add(decodeURIComponent(m.split('?')[0])); });
+    if (paths.size) {
+      const d = await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: [...paths] }) });
+      if (!d.ok) return 0;
+    }
+    const mark = [{ purged_at: new Date().toISOString(), purged_by: 'אוטומטי – ' + AUTO_PURGE_DAYS + ' יום אחרי שמירה בשרת', n: Math.max(paths.size, photosOf(r).length) }];
+    const body = { photos: typeof r.photos === 'string' ? JSON.stringify(mark) : mark };
+    const u = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
+    const upd = u.ok ? await u.json().catch(() => []) : [];
+    if (!upd.length) return 0;
+    r.photos = body.photos;
+    return paths.size || 1;
+  }
+
+  async function run(force) {
+    if (running || !session || userRole !== 'admin' || !reports.length) return;
+    const today = new Date().toLocaleDateString('sv-SE');
+    try { if (!force && localStorage.getItem(KEY) === today) return; } catch (e) {}
+    const list = due();
+    try { localStorage.setItem(KEY, today); } catch (e) {}
+    if (!list.length) { last = { at: Date.now(), done: 0, ph: 0, fail: 0 }; return; }
+    running = true;
+    let done = 0, ph = 0, fail = 0;
+    for (const r of list) { try { const n = await purgeOne(r); if (n) { done++; ph += n; } else fail++; } catch (e) { fail++; } }
+    running = false;
+    last = { at: Date.now(), done, ph, fail };
+    if (done) { showToast(`🧹 נמחקו אוטומטית תמונות של ${done} דיווחים (${ph} תמונות) – נשמרו בשרת לפני ${AUTO_PURGE_DAYS}+ ימים. נתוני הדיווחים נשארו.`); try { refresh(); } catch (e) {} }
+  }
+  setInterval(() => run(false), 60000);
+  setTimeout(() => run(false), 15000);
+
+  // שורה בכרטיס הגיבוי השבועי במסך "מה דורש טיפול"
+  const prev = renderTodo;
+  renderTodo = async function () {
+    await prev.apply(this, arguments);
+    if (view !== 'todo' || userRole !== 'admin') return;
+    const list = document.getElementById('list'); if (!list) return;
+    const box = document.createElement('div');
+    box.style.cssText = 'background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow-sm);display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+    const n = due().length;
+    box.innerHTML = `<b>🧹 מחיקה אוטומטית של תמונות</b><span style="color:var(--mut);font-size:13px">רק תמונות, רק בדיווחים שנשמרו בשרת לפני ${AUTO_PURGE_DAYS}+ ימים · פעם ביום</span>
+      <span style="margin-inline-start:auto;font-weight:600">${n ? n + ' דיווחים ממתינים למחיקה' : 'אין כרגע מה למחוק ✓'}</span>
+      ${n ? '<button class="btn sm" id="ap-now">הרץ עכשיו</button>' : ''}`
+      + (last && last.done ? `<div style="width:100%;color:var(--mut);font-size:12.5px">ריצה אחרונה: ${last.done} דיווחים, ${last.ph} תמונות${last.fail ? ' · ' + last.fail + ' נכשלו' : ''}</div>` : '');
+    const anchor = document.getElementById('err-card');
+    if (anchor && anchor.parentNode === list) list.insertBefore(box, anchor.nextSibling); else list.prepend(box);
+    const b = box.querySelector('#ap-now');
+    if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'מוחק…'; await run(true); renderTodo(); };
+  };
+})();
+</script>
 </body>
 </html>
