@@ -70,3 +70,53 @@
   };
 })();
 </script>
+<script>
+/* ===== סבב 3 (בניסיון): גיליון "תשלום לקבלנים" לכל חברה באקסל החודשי =====
+   שורה לכל קבלן: כמות בכל סעיף, מספר דיווחים, סה״כ לתשלום (כל הדיווחים) ומתוכו רק מאושרים.
+   הסכומים מחושבים בנוסחאות מגיליון "חיוב <חברה>" – המחירון ממולא פעם אחת בשורה הצהובה שם,
+   והתשלום לכל קבלן מתעדכן לבד. המחירים נשארים רק בקובץ שאצל אבי, לא באתר. */
+(() => {
+  function payCoSheet(co, rows, ML, stamp) {
+    const C = BILL_CO[co], bill = billCoRows(co, rows).map(x => x.cells);
+    if (!bill.length) return null;
+    const col = XLSX.utils.encode_col, a = C.det.length, head0 = billHead(co), tc = head0.length - 2, sc = head0.length - 1;
+    const ex = C.extra ? a + C.items.length : -1, L = 4 + bill.length, sh = `'חיוב ${co}'!`;
+    const rng = c => `${sh}$${col(c)}$5:$${col(c)}$${L}`;
+    const names = [...new Set(bill.map(r => String(r[0] || 'ללא קבלן')))].sort((x, y) => x.localeCompare(y, 'he'));
+    const items = C.items.map(([h]) => h), qCols = [...items.map((_, i) => a + i), ...(ex >= 0 ? [ex] : [])];
+    const head = ['קבלן', 'דיווחים', ...items, ...(ex >= 0 ? [C.extra + ' (₪)'] : []), 'סה״כ לתשלום – כל הדיווחים (₪)', 'מתוכו מאושרים (₪)'];
+    const nI = qCols.length, cT = 2 + nI, cA = cT + 1;
+    const data = names.map((n, k) => {
+      const R = 5 + k, mine = bill.filter(r => String(r[0] || 'ללא קבלן') === n);
+      return [n,
+        { v: mine.length, f: `COUNTIF(${rng(0)},$A${R})` },
+        ...qCols.map(c => ({ v: mine.reduce((s, r) => s + (+r[c] || 0), 0) || 0, f: `SUMIF(${rng(0)},$A${R},${rng(c)})` })),
+        { v: 0, f: `SUMIF(${rng(0)},$A${R},${rng(tc)})` },
+        { v: 0, f: `SUMIFS(${rng(tc)},${rng(0)},$A${R},${rng(sc)},"אושר")` }];
+    });
+    const LL = 4 + data.length, numC = head.map((_, c) => c).filter(c => c >= 1);
+    const tot = head.map((h, c) => c === 0 ? 'סה״כ' : { v: c >= cT ? 0 : data.reduce((s, r) => s + (+(r[c] && r[c].v) || 0), 0), f: `SUM(${col(c)}5:${col(c)}${LL})` });
+    return mSheet(`תשלום לקבלנים ${co} – ${ML}`,
+      `שורה לכל קבלן · הסכומים מחושבים לפי המחירון בשורה הצהובה בגיליון "חיוב ${co}" (ממלאים שם פעם אחת) · עמודה אחרונה = רק דיווחים שאושרו · ${stamp}`,
+      head, data, head.map((h, c) => c === 0 ? 24 : c >= cT ? 18 : c === 1 ? 10 : 11), { numCols: numC, total: tot });
+  }
+
+  const origSheet = billCoSheet;
+  billCoSheet = function (co, rows, ML, stamp) {
+    const ws = origSheet(co, rows, ML, stamp);
+    try {
+      const pay = payCoSheet(co, rows, ML, stamp);
+      if (pay) Object.defineProperty(ws, '__pay', { value: { ws: pay, name: 'תשלום ' + co }, enumerable: false });
+      // הגיליון נכנס לחוברת מיד אחרי "חיוב <חברה>" – ברגע כתיבת הקובץ (writeFile / write)
+      if (!XLSX.__payPatched) {
+        const addPays = wb => { try { for (let k = 0; k < wb.SheetNames.length; k++) { const s = wb.Sheets[wb.SheetNames[k]], p = s && s.__pay; if (p && !wb.SheetNames.includes(p.name)) { wb.SheetNames.splice(k + 1, 0, p.name); wb.Sheets[p.name] = p.ws; } } } catch (e) { console.error(e); } return wb; };
+        const wf = XLSX.writeFile, w = XLSX.write;
+        XLSX.writeFile = function (wb, ...r) { return wf.call(this, addPays(wb), ...r); };
+        XLSX.write = function (wb, ...r) { return w.call(this, addPays(wb), ...r); };
+        Object.defineProperty(XLSX, '__payPatched', { value: true });
+      }
+    } catch (e) { console.error('payCoSheet', e); }
+    return ws;
+  };
+})();
+</script>
