@@ -48,8 +48,11 @@ begin
   create temp table if not exists ms_live (id bigint, rid text, st text, city text, dt text, exp timestamptz, ph text, d jsonb) on commit drop;
   truncate ms_live;
   insert into ms_live
-    select r.id, r.report_id::text, r.approval_status::text, r.city::text, r.date::text, r.exported_at, r.photos::text, public.ms_safe_json(r.details::text)
-      from public.reports r;
+    -- כמו באתר: אם אותו מספר דיווח נשלח כמה פעמים (שורות כפולות בטבלה) – נספר פעם אחת, לפי השורה האחרונה
+    select distinct on (r.report_id::text)
+           r.id, r.report_id::text, nullif(r.approval_status::text, ''), r.city::text, r.date::text, r.exported_at, r.photos::text, public.ms_safe_json(r.details::text)
+      from public.reports r
+     order by r.report_id::text, r.id desc;
   delete from ms_live where d -> 'test' = 'true'::jsonb;
 
   if last_id is null then
