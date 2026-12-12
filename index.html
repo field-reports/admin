@@ -1976,7 +1976,7 @@ function renderShell(extra = '') {
           ${admPushOk() ? `<button class="btn adm-sub" id="tb"${admOpen ? '' : ' hidden'}>${admPushLabel()}</button>` : ''}
           <button class="btn adm-sub" id="ta"${admOpen ? '' : ' hidden'}>${ic("chart")} ניתוח וסטטיסטיקה</button>
           ${userRole === 'admin' ? `<button class="btn adm-sub" id="ts"${admOpen ? '' : ' hidden'}>${ic("folder")} נפח אחסון</button>` : ''}
-          ${userRole === 'admin' ? `<button class="btn adm-sub" id="tlog"${admOpen ? '' : ' hidden'}>📋 יומן פעולות</button><button class="btn adm-sub" id="tbin"${admOpen ? '' : ' hidden'}>🗑️ סל מחזור</button><button class="btn adm-sub" id="tbk"${admOpen ? '' : ' hidden'}>💾 גיבוי דיווחים (Excel)</button>` : ''}
+          ${userRole === 'admin' ? `<button class="btn adm-sub" id="tlog"${admOpen ? '' : ' hidden'}>📋 יומן פעולות</button><button class="btn adm-sub" id="tbin"${admOpen ? '' : ' hidden'}>🗑️ סל מחזור</button>` : ''}
           <button class="btn adm-sub" id="tmfa"${admOpen ? '' : ' hidden'}>🔐 אימות דו-שלבי</button>
         </div>
       <div class="side-h">ייצוא</div>
@@ -4177,8 +4177,8 @@ function renderMonthly() {
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
       <select id="m-mo">${months.map(k => `<option value="${k}"${k === mSel.month ? ' selected' : ''}>${esc(monthLabelOf(k))}</option>`).join('')}</select>
       <select id="m-sc"><option value="all"${mSel.scope === 'all' ? ' selected' : ''}>כל הדיווחים</option><option value="approved"${mSel.scope === 'approved' ? ' selected' : ''}>רק דיווחים שאושרו</option></select>
-      <button class="btn" id="m-wt" style="margin-inline-start:auto">⬇️ טבלת עבודות (אקסל)</button>
-      <button class="btn pri" id="m-x">⬇️ הורד אקסל חודשי</button>
+      
+      <button class="btn pri" id="m-x" style="margin-inline-start:auto">⬇️ הורד אקסל חודשי</button>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${kp('דיווחים', A.rows.length)}${kp('אושרו', nA, 'var(--ok,#16a34a)')}${kp('ממתינים', A.rows.length - nA - nX, 'var(--warn,#d97706)')}${kp('לא אושרו', nX, 'var(--bad,#dc2626)')}${kp('קבלנים', A.names.length)}</div>
     ${A.rows.length ? `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>📋 טבלת עבודות – ${esc(monthLabelOf(mSel.month))}</b><small style="color:var(--mut)">${mSel.scope === 'approved' ? 'רק דיווחים שאושרו' : 'כל הדיווחים'} · סטטוס אישור בעמודה האחרונה · שורה לכל דיווח · גלילה לצדדים</small></div>${wtHtml(A.rows)}</div>
@@ -4189,7 +4189,7 @@ function renderMonthly() {
   $('#m-mo').onchange = e => { mSel.month = e.target.value; renderMonthly(); };
   $('#m-sc').onchange = e => { mSel.scope = e.target.value; renderMonthly(); };
   $('#m-x').onclick = exportMonthlyXlsx;
-  $('#m-wt').onclick = exportWorkTableXlsx;
+  if ($('#m-wt')) $('#m-wt').onclick = exportWorkTableXlsx;
   document.querySelectorAll('.m-hide').forEach(b => b.onclick = () => { if (!mHid.includes(b.dataset.k)) mHid.push(b.dataset.k); try { localStorage.setItem('m_hidden_items', JSON.stringify(mHid)); } catch (e) {} renderMonthly(); });
   if ($('#m-full')) $('#m-full').onclick = () => { try { localStorage.setItem('m_items_full', mFull ? '0' : '1'); } catch (e) {} renderMonthly(); };
   if ($('#m-showall')) $('#m-showall').onclick = () => { try { localStorage.removeItem('m_hidden_items'); } catch (e) {} renderMonthly(); };
