@@ -8,6 +8,11 @@ import pathlib
 
 root = pathlib.Path(__file__).resolve().parent.parent
 s = (root / 'index.html').read_text(encoding='utf-8')
+# קיצור מסך בית נפרד לגרסת הניסיון (מניפסט, אייקון ושם משלה)
+for x, y in [('<link rel="manifest" href="./manifest.webmanifest">', '<link rel="manifest" href="./manifest-test.webmanifest">'),
+             ('<link rel="apple-touch-icon" href="./icon-192.png">', '<link rel="apple-touch-icon" href="./icon-test-192.png">\n<meta name="apple-mobile-web-app-title" content="ניסיון ניהול">')]:
+    assert s.count(x) == 1, x
+    s = s.replace(x, y)
 BADGE = """<script>
 window.addEventListener('load', () => {
   const t = document.createElement('div');
