@@ -141,3 +141,74 @@
   }
 })();
 </script>
+<script>
+/* ===== בניסיון (12.12): אקסל "הפעלות HOT לפי יישוב" =====
+   כפתור במסך הסיכום החודשי. לחודש שנבחר: כמה הפעלות של HOT בוצעו בכל יום בכל יישוב, וכמה יח״ד.
+   בלי כתובות, מספרי ארונות או נ.צ. כל הדיווחים (גם ממתינים ולא אושרו), בלי דיווחי בדיקה.
+   הפעלה = אותו חישוב כמו בטבלת העבודות (הפעלה בלבד + כל "כולל הפעלה").
+   יח״ד = השדה "כמות יח״ד" מהדיווח (באפליקציה הוא מופיע רק בארונית פנימית PPC). */
+(() => {
+  const isHot = r => /hot|הוט/i.test(String(r.company || ''));
+  const unitsOf = r => {
+    const d = rawOf(r); if (d && d.units != null && String(d.units).trim() !== '') return Number(d.units) || 0;
+    const h = linesOf(r).find(l => /^כמות יח״ד$/.test(String(l[0] || '').trim())); return h ? (Number(String(joinV(h[1])).trim()) || 0) : 0;
+  };
+  const actOf = r => { try { return +wtRow(r)[15] || 0; } catch (e) { return 0; } };
+  const dayKey = r => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(r.date || '')) || /^(\d{4}-\d{2}-\d{2})/.exec(String(r.created_at || '')); return m ? m[1] : ''; };
+
+  function hotActData(month) {
+    const rows = reports.filter(r => !isTestRep(r) && monthKeyOf(r) === month && isHot(r));
+    const map = new Map();   // יום|יישוב → {acts, units, noU}
+    rows.forEach(r => {
+      const a = actOf(r); if (!a) return;
+      const day = dayKey(r), city = String(r.city || '').trim() || 'ללא יישוב', k = day + '|' + city, u = unitsOf(r);
+      const o = map.get(k) || { day, city, acts: 0, units: 0, noU: 0 };
+      o.acts += a; o.units += u; if (!u) o.noU += a; map.set(k, o);
+    });
+    return [...map.values()].sort((x, y) => x.day.localeCompare(y.day) || x.city.localeCompare(y.city, 'he'));
+  }
+
+  async function exportHotActXlsx() {
+    if (!(await needLibs())) return;
+    try {
+      const month = mSel.month, ML = monthLabelOf(month), list = hotActData(month), stamp = `הופק ב-${new Date().toLocaleDateString('he-IL')}`;
+      if (!list.length) { showToast('אין הפעלות HOT בחודש הזה'); return; }
+      const col = XLSX.utils.encode_col, wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
+      const tA = list.reduce((s, o) => s + o.acts, 0), tU = list.reduce((s, o) => s + o.units, 0), tN = list.reduce((s, o) => s + o.noU, 0);
+      const sub = `כל הדיווחים (כולל ממתינים ולא אושרו) · ${tA} הפעלות · ${tU} יח״ד${tN ? ` · ${tN} הפעלות בלי כמות יח״ד רשומה` : ''} · ${stamp}`;
+      // גיליון 1: שורה לכל יום + יישוב
+      const L1 = 4 + list.length;
+      const d1 = list.map(o => [dmy(o.day), o.city, o.acts, o.units, o.noU || '']);
+      const h1 = ['תאריך', 'יישוב', 'הפעלות', 'יח״ד שהופעלו', 'הפעלות בלי יח״ד רשום'];
+      const t1 = ['סה״כ', `${new Set(list.map(o => o.city)).size} יישובים`, { v: tA, f: `SUM(C5:C${L1})` }, { v: tU, f: `SUM(D5:D${L1})` }, { v: tN, f: `SUM(E5:E${L1})` }];
+      let shade = 0, prev = '';
+      const dayShade = list.map(o => { if (o.day !== prev) { shade ^= 1; prev = o.day; } return shade; });
+      XLSX.utils.book_append_sheet(wb, mSheet(`הפעלות HOT לפי יום ויישוב – ${ML}`, sub, h1, d1, [14, 24, 12, 16, 20],
+        { numCols: [2, 3, 4], total: t1, cellFill: (i, c) => c === 3 ? ['E0F2FE', '0A365C'] : (c === 0 && dayShade[i] ? ['EEF2FF', '3730A3'] : null) }), 'יומי לפי יישוב');
+      // גיליון 2: יישובים בשורות, ימים בעמודות (יח״ד), סה״כ
+      const days = [...new Set(list.map(o => o.day))].sort(), cities = [...new Set(list.map(o => o.city))].sort((a, b) => a.localeCompare(b, 'he'));
+      const h2 = ['יישוב', ...days.map(d => dmy(d).slice(0, 5)), 'סה״כ יח״ד', 'סה״כ הפעלות'], N = h2.length, L2 = 4 + cities.length;
+      const d2 = cities.map((c, k) => { const R = 5 + k, mine = list.filter(o => o.city === c);
+        return [c, ...days.map(d => { const o = mine.find(x => x.day === d); return o ? o.units : ''; }), { v: mine.reduce((s, o) => s + o.units, 0), f: `SUM(B${R}:${col(days.length)}${R})` }, mine.reduce((s, o) => s + o.acts, 0)]; });
+      const t2 = h2.map((h, c) => c === 0 ? 'סה״כ' : { v: c === N - 1 ? tA : c === N - 2 ? tU : list.filter(o => o.day === days[c - 1]).reduce((s, o) => s + o.units, 0), f: `SUM(${col(c)}5:${col(c)}${L2})` });
+      XLSX.utils.book_append_sheet(wb, mSheet(`יח״ד שהופעלו ב-HOT לפי יישוב – ${ML}`, `יישוב בכל שורה, יום בכל עמודה (כמות יח״ד) · ${stamp}`, h2, d2, h2.map((h, c) => c === 0 ? 24 : c >= N - 2 ? 13 : 7),
+        { numCols: h2.map((_, c) => c).filter(c => c > 0), total: t2, cellFill: (i, c) => c === N - 2 ? ['E0F2FE', '0A365C'] : null }), 'חודשי לפי יישוב');
+      XLSX.writeFile(wb, `${ML} – הפעלות HOT לפי יישוב.xlsx`); showToast('הקובץ הורד');
+    } catch (e) { console.error(e); showToast('יצירת הקובץ נכשלה: ' + ((e && e.message) || e)); }
+  }
+
+  const orig = renderMonthly;
+  renderMonthly = function (...a) {
+    const out = orig.apply(this, a);
+    try {
+      const x = document.getElementById('m-x');
+      if (x && !document.getElementById('m-hotact')) {
+        const b = document.createElement('button'); b.className = 'btn'; b.id = 'm-hotact'; b.type = 'button';
+        b.textContent = '⬇️ הפעלות HOT לפי יישוב'; b.onclick = exportHotActXlsx;
+        x.insertAdjacentElement('beforebegin', b); b.style.marginInlineStart = 'auto'; x.style.marginInlineStart = '0';
+      }
+    } catch (e) { console.error(e); }
+    return out;
+  };
+})();
+</script>
