@@ -26,6 +26,7 @@ const CO_BASE = {
   coClNumLabel: false,                                   // הקמות קלוז׳ר: "מספר קלוז׳ר (הוט)" במקום מספר גוב/עמוד
   cableDash: false,                                      // מקף במספר כבל
   cableAlphaWorks: [],                                   // סוגי עבודה שבהם מספר כבל כולל אנגלית
+  cableLets: '',                                         // אותיות מותרות במספר כבל (חוץ מספרות ומקף)
   pillarAlpha: false,                                    // אנגלית במספר פילר של ארונית
   clWindowWorks: [],                                     // סוגי עבודה עם שאלת "התקנת חלון" בקלוז׳ר
   clExtraPhotos: {},                                     // תמונות קלוז׳ר נוספות לפי סוג עבודה
@@ -42,7 +43,7 @@ const CO_RULES = {
     cabLocNum: false,                                    // 9.12: בפרטי ארונית – בלי מספר עמוד/פילר/פעמון
     clPillar: true, bellWorks: ['הקמות', WK_ACT], coClNumLabel: true,
     cabOpenWorks: ['הקמות'],                             // 10.12: הקמות ארונית – התקנה או פתיחה
-    cableDash: true, cableAlphaWorks: ['ציר הזנה'], pillarAlpha: true },
+    cableDash: true, cableAlphaWorks: ['ציר הזנה'], cableLets: 'INP', pillarAlpha: true },   // 13.12: מספר כבל – ספרות, מקף ו-I N P
   UNIGAEA: { ...CO_BASE,
     works: ['לקוח עסקי', 'התקנת פנל', 'תחזוקה', 'ציר הזנה'],
     buildKinds: ['קלוז׳ר', 'ארונית'],
