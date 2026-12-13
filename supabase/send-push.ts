@@ -47,9 +47,10 @@ Deno.serve(async (req) => {
 
     // סיכום בוקר / סיכום ערב (נקראים מהמשימות המתוזמנות ב-Supabase) – הטקסט והיעדים נקבעים ב-SQL.
     // המשימה המתוזמנת שולחת קוד סודי (token) שנשמר רק בתוך מסד הנתונים, כך שאי אפשר להפעיל את הסיכום מבחוץ.
-    if (body.event === "morning_summary" || body.event === "evening_summary") {
+    // + האקסל החודשי (1 לחודש): התראה עם קישור שפותח את אתר הניהול ומוריד את האקסל של החודש שעבר
+    if (body.event === "morning_summary" || body.event === "evening_summary" || body.event === "monthly_excel") {
       const pub = createClient(url, apikey);
-      const fn = body.event === "morning_summary" ? "morning_summary_targets" : "evening_summary_targets";
+      const fn = body.event === "morning_summary" ? "morning_summary_targets" : body.event === "evening_summary" ? "evening_summary_targets" : "monthly_excel_targets";
       let { data: tg, error: terr } = await pub.rpc(fn, { p_token: String(body.token || "") });
       // מעבר: אם קובץ ה-SQL החדש עוד לא הורץ, סיכום הבוקר ממשיך לעבוד כמו קודם
       if (terr && fn === "morning_summary_targets") ({ data: tg, error: terr } = await pub.rpc(fn));
@@ -62,7 +63,7 @@ Deno.serve(async (req) => {
       );
       let ok = 0;
       await Promise.all(tg.map(async (s: any) => {
-        try { await webpush.sendNotification({ endpoint: s.t_endpoint, keys: { p256dh: s.t_p256dh, auth: s.t_auth } }, JSON.stringify({ title: s.title, body: s.body, url: "./" }), { TTL: 14400 }); ok++; } catch (_) { /* ignore */ }
+        try { await webpush.sendNotification({ endpoint: s.t_endpoint, keys: { p256dh: s.t_p256dh, auth: s.t_auth } }, JSON.stringify({ title: s.title, body: s.body, url: s.link || "./" }), { TTL: body.event === "monthly_excel" ? 86400 : 14400 }); ok++; } catch (_) { /* ignore */ }
       }));
       return json({ sent: ok, total: tg.length });
     }

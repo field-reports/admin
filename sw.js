@@ -12,7 +12,7 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) if (c.url.startsWith(self.registration.scope) && 'focus' in c) return c.focus();
+    for (const c of list) if (c.url.startsWith(self.registration.scope) && 'focus' in c) return (url.includes('#') && 'navigate' in c) ? c.focus().then(w => (w || c).navigate(url)).catch(() => c.focus()) : c.focus();   // קישור עם # (למשל האקסל החודשי) – מעבירים את החלון הפתוח לקישור
     return self.clients.openWindow(url);
   }));
 });

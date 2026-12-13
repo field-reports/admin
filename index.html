@@ -1476,6 +1476,7 @@ ${esc(SQL_HINT)}</div>`);
   if (canApprove()) setTimeout(startLocSync, 6000);
   setTimeout(askName, 600);
   setTimeout(preloadPdfLibs, 1500);   // טעינה מראש – שמירת PDF נפתחת מהר
+  setTimeout(xlFromHash, 800);   // לחיצה על התראת "האקסל החודשי מוכן"
 }
 
 let fCompany = '', fContractor = '', fProject = '', fCity = '', fFrom = '', fTo = '';
@@ -4752,6 +4753,20 @@ async function checkMsgs() {
   } catch (e) {} finally { _msgBusy = false; }
 }
 
+/* ===== סבב 3: האקסל החודשי מהתראה (13.12) =====
+   ב-1 לכל חודש נשלחת לאבי התראה עם קישור ‎#xl=YYYY-MM. אחרי כניסה (סיסמה + קוד) נפתח חלון עם כפתור אחד
+   שמוריד את אותו אקסל חודשי בדיוק כמו במסך "סיכום חודשי" (כל הדיווחים). הקובץ לא נשמר בשום מקום ברשת. */
+async function xlFromHash() {
+  const m = /(?:^|[#&])xl=(\d{4}-\d{2})/.exec(location.hash);
+  if (!m || !session || !reports.length) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  const month = m[1], label = monthLabelOf(month);
+  if (!(await needLibs())) return;   // טוענים קודם, כדי שההורדה תתבצע מיד בלחיצה
+  if (!(await dlg({ title: '📊 האקסל החודשי – ' + label, text: 'הקובץ כולל את כל הגיליונות של הסיכום החודשי (כל הדיווחים, כולל ממתינים). להוריד עכשיו?', ok: 'הורדת האקסל' }))) return;
+  mSel.month = month; mSel.scope = 'all';
+  exportMonthlyXlsx();
+}
+addEventListener('hashchange', () => { if (/(?:^|[#&])xl=/.test(location.hash)) xlFromHash(); });
 function start() {
   const hp = new URLSearchParams(location.hash.replace(/^#/, ''));
   if (hp.get('type') === 'recovery' && hp.get('access_token')) { renderReset(hp.get('access_token')); return; }
