@@ -2653,13 +2653,14 @@ function metaKeysOf(r) {
 var pdfTdStyle = 'direction:ltr;text-align:right;unicode-bidi:plaintext';
 var pdfTd = (k, v) => (k === 'date' || k === 'created_at' || k === 'updated_at') && v ? `<td style="${pdfTdStyle}">${k === 'date' ? esc(dmy(v)) : esc(fdt(new Date(v)))}</td>` : `<td>${fmt(k, v)}</td>`;
 var pdfTdV = v => /^\s*\d{4}-\d{2}-\d{2}\s*$/.test(String(Array.isArray(v) ? v.join(', ') : v)) ? `<td style="${pdfTdStyle}">${esc(valFmt(v))}</td>` : `<td>${esc(valFmt(v))}</td>`;
-function buildReportSheet(r, items, srcOf = u => su(u)) {
+function buildReportSheet(r, items, srcOf = u => su(u), part = '') {
   const keys = metaKeysOf(r), lines = shownLines(r), gps = gpsOf(r);
+  const partT = part === 'cab' ? ' – ארון' : part === 'act' ? ' – הפעלה' : '';
   return `
       <div class="p first">
         <div class="pdf-banner">
           <div style="font-size:12px;opacity:0.85;margin-bottom:4px">פורטל ניהול ובקרת שטח • דוח ביצוע רשמי</div>
-          <h1 style="margin:0 0 4px;font-size:24px">${esc(r.project || 'דוח ביצוע עבודה')}</h1>
+          <h1 style="margin:0 0 4px;font-size:24px">${esc(r.project || 'דוח ביצוע עבודה')}${partT}</h1>
           <div style="font-size:13px;opacity:0.9">מזהה דיווח: #${esc(r.report_id)} | הופק בתאריך: ${new Date().toLocaleDateString('he-IL')}</div>
         </div>
         <table><tbody>
@@ -2689,14 +2690,19 @@ function pdfShort(r) {
     .map(x => String(x || '').trim()).filter(Boolean);
   return parts.join(' - ').replace(/"/g, '״').replace(/[^\u0590-\u05FFA-Za-z0-9 \-_.,()'׳״]/g, '').replace(/\s+/g, ' ').trim().slice(0, 110);
 }
-const pdfName = r => { let n = ''; try { n = pdfShort(r); } catch (e) {} return `${n || 'דוח ' + String(r.project || 'ביצוע').replace(/[\\/:*?"<>|]/g, '_')} - ${String(r.report_id).replace(/[\\/:*?"<>|]/g, '_')}.pdf`; };
-async function buildPdfBlob(r) {
+const pdfName = (r, part) => { let n = ''; try { n = pdfShort(r); } catch (e) {} const pt = part === 'cab' ? ' - PDF ארון' : part === 'act' ? ' - PDF הפעלה' : ''; return `${n || 'דוח ' + String(r.project || 'ביצוע').replace(/[\\/:*?"<>|]/g, '_')}${pt} - ${String(r.report_id).replace(/[\\/:*?"<>|]/g, '_')}.pdf`; };
+// ארונית + הפעלה (13.12): בשמירה למחשב – שני קובצי PDF נפרדים, כמו באפליקציית השטח. ההתחשבנות לא משתנה (שורה אחת).
+// תמונות: צב״ד / סיום הפעלה / מד אור – רק ב-PDF הפעלה; ארון סגור עם מדבקה, ארון מרחוק, צילום בניין – בשניהם; השאר – רק ב-PDF ארון. פרטי הדיווח בשני הקבצים.
+const PH_ACT_ONLY = /בדיקת עוצמות בצב״ד|סיום הפעלה מהצב״ד|מד אור עם דמוקס/, PH_ACT_BOTH = /ארון סגור עם מדבקה|צילום ארון מרחוק|צילום בניין/;
+const photoPart = cat => PH_ACT_ONLY.test(cat || '') ? 'act' : PH_ACT_BOTH.test(cat || '') ? 'both' : 'cab';
+const pdfParts = r => isCabAct(r) ? ['cab', 'act'] : [''];
+async function buildPdfBlob(r, part = '') {
   const id = r.report_id;
   let overlay = null;
   try {
     const libs = loadPdfLibs();
-    let items = (Array.isArray(parseJ(r.photos)) ? parseJ(r.photos) : []).filter(x => x && x.url).map(x => ({ cat: photoName(r, x), url: x.url }));
-    if (!items.length) { const nm = await listPhotos(id); items = nm.map(n => ({ cat: '', url: photoUrl(id, n) })); }
+    let items = (Array.isArray(parseJ(r.photos)) ? parseJ(r.photos) : []).filter(x => x && x.url).filter(x => !part || photoPart(x.category) === 'both' || photoPart(x.category) === part).map(x => ({ cat: photoName(r, x), url: x.url }));
+    if (!items.length && !part) { const nm = await listPhotos(id); items = nm.map(n => ({ cat: '', url: photoUrl(id, n) })); }
     await signUrls(items.map(i => i.url));
     const urlMap = {};
     await Promise.all([libs, ...items.map(async i => {
@@ -2714,7 +2720,7 @@ async function buildPdfBlob(r) {
       '#pdfhost .p img{max-width:100%;max-height:960px;object-fit:contain;border-radius:8px;border:1px solid #cbd5e1}' +
       '#pdfhost .pdf-banner{background:#0f4c81;color:#fff;padding:18px 24px;border-radius:10px;margin-bottom:18px;text-align:right}' +
       '#pdfhost table{width:100%;border-collapse:collapse;margin-top:12px}#pdfhost th,#pdfhost td{border:1px solid #cbd5e1;padding:8px 10px;text-align:right;font-size:13px}#pdfhost th{background:#f1f5f9;font-weight:700}' +
-      '</style>' + buildReportSheet(r, items, u => urlMap[u] || u) + '</div>';
+      '</style>' + buildReportSheet(r, items, u => urlMap[u] || u, part) + '</div>';
     document.body.appendChild(overlay);
     const host = overlay.querySelector('#pdfhost');
     await Promise.all([...host.querySelectorAll('img')].map(im => (im.complete ? null : new Promise(res => { im.onload = im.onerror = res; }))));
@@ -2756,6 +2762,8 @@ async function copyWaMsg(r) { try { await navigator.clipboard.writeText(waMsg(r)
 async function savePdfFor(id, o = {}) {
   const r = reports.find(x => x.report_id === id); if (!r) return;
   if (_pdfBusy) { showToast('קובץ אחר בהכנה, אנא המתן'); return; }
+  // ארונית + הפעלה: שני קבצים – בוחרים תיקייה אחת ושני ה-PDF נשמרים בה (בלי תמיכה – הורדה רגילה של שניהם)
+  if (isCabAct(r)) return savePdfPairFor(r, o);
   const name = pdfName(r);
   let handle = null;
   // חשוב: זו הפעולה הראשונה, לפני כל await – כך החלון נפתח מיד
@@ -2788,6 +2796,35 @@ async function savePdfFor(id, o = {}) {
   if (ok) refresh();
   if (btn) { btn.disabled = false; btn.textContent = ok ? '✅ נשמר – שמירה בשם שוב' : label; }
 }
+async function savePdfPairFor(r, o = {}) {
+  let dir = null;
+  if (window.showDirectoryPicker) {
+    try { dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'dash-pdf' }); }
+    catch (e) { if (e && e.name === 'AbortError') return; dir = null; }
+  }
+  _pdfBusy = true;
+  const btn = o.btn, label = o.label;
+  if (btn) { btn.disabled = true; btn.textContent = 'מכין 2 קובצי PDF…'; }
+  let ok = false;
+  try {
+    for (const part of ['cab', 'act']) {
+      showToast(part === 'cab' ? 'מכין PDF ארון (1 מתוך 2)…' : 'מכין PDF הפעלה (2 מתוך 2)…');
+      const blob = await buildPdfBlob(r, part), nm = pdfName(r, part);
+      if (dir) await writeFileTo(dir, nm, blob); else dlBlob(blob, nm);
+    }
+    ok = true;
+    let copied = false;
+    try { copied = await copyWaMsg(r); } catch (e) {}
+    showToast('נשמרו 2 קובצי PDF – ארון והפעלה' + (dir ? ' בתיקייה שבחרת' : '') + (copied ? ' · ההודעה הועתקה ללוח' : ''));
+    await markSaved(r);
+  } catch (e) {
+    console.error('PDF', e);
+    showToast('יצירת ה-PDF נכשלה: ' + ((e && e.message) || e));
+    try { await dlg({ title: 'יצירת ה-PDF נכשלה', text: 'הדיווח לא סומן כנשמר. פרטי השגיאה (לשלוח לבדיקה): ' + ((e && (e.name + ': ' + e.message)) || e), ok: 'הבנתי', noCancel: true }); } catch (e3) {}
+  } finally { _pdfBusy = false; }
+  if (ok) refresh();
+  if (btn) { btn.disabled = false; btn.textContent = ok ? '✅ נשמרו 2 קבצים – שמירה שוב' : label; }
+}
 /* שמירת PDF מרוכזת: בחירת תיקייה (או ZIP) ← קובץ לכל דיווח נבחר */
 async function bulkPdf(ids) {
   const list = ids.map(i => reports.find(x => x.report_id === i)).filter(Boolean);
@@ -2806,9 +2843,11 @@ async function bulkPdf(ids) {
     for (const r of list) {
       showToast(`מכין PDF ${done + failed + 1} מתוך ${list.length}…`);
       try {
-        const blob = await buildPdfBlob(r);
-        let nm = pdfName(r); if (used.has(nm)) nm = nm.replace(/\.pdf$/, `-${done + 1}.pdf`); used.add(nm);
-        if (dir) await writeFileTo(dir, nm, blob); else zip.file(nm, blob);
+        for (const part of pdfParts(r)) {
+          const blob = await buildPdfBlob(r, part);
+          let nm = pdfName(r, part); if (used.has(nm)) nm = nm.replace(/\.pdf$/, `-${done + 1}.pdf`); used.add(nm);
+          if (dir) await writeFileTo(dir, nm, blob); else zip.file(nm, blob);
+        }
         await markSaved(r); done++;
       } catch (e) { console.error(e); failed++; }
     }
