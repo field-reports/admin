@@ -1,10 +1,10 @@
 <script>
 /* ===== בניסיון: מחיקה אוטומטית של תמונות ישנות =====
    נמחקות רק התמונות (נתוני הדיווח נשארים: טבלה, אקסל, חיוב, מיקומים),
-   ורק בדיווחים שסומנו "נשמר בשרת" בשרת עצמו (exported_at) לפני 21 יום לפחות.
+   ורק בדיווחים שסומנו "נשמר בשרת" בשרת עצמו (exported_at) לפני 60 יום לפחות.
    רץ פעם ביום, כשאדמין פותח את אתר הניהול. כדי לשנות את מספר הימים – משנים את AUTO_PURGE_DAYS. */
 (() => {
-  const AUTO_PURGE_DAYS = 21, KEY = 'auto_purge_day';
+  const AUTO_PURGE_DAYS = 60, KEY = 'auto_purge_day';
   // 12.12: עד שאבי בודק ומאשר – המחיקה האוטומטית (והכרטיס שלה) פעילים רק כשאבי מחובר, לא אצל מנהלים אחרים (למשל גל)
   const isAvi = () => { try { const t = session && session.access_token; const em = (session && (session.email || (session.user && session.user.email))) || (t ? JSON.parse(decodeURIComponent(escape(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))).email : ''); return String(em || '').toLowerCase() === 'avi@tiecom.co.il'; } catch (e) { return false; } };
   let running = false, last = null;

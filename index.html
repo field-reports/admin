@@ -2428,7 +2428,7 @@ async function renderStorage() {
   let d = null, why = '';
   try { const r = await api(`${SB}/rest/v1/rpc/admin_storage_stats`, { method: 'POST', body: '{}' }); if (r.ok) d = await r.json(); else { why = r.status + ' ' + (await r.text()).slice(0, 300); } } catch (e) { why = String(e && e.message || e); }
   if (!d) { $('#list').innerHTML = '<div class="err">לא ניתן לטעון נתוני נפח.<br>פירוט השגיאה (שלח לי אותו): <b dir="ltr" style="display:block;margin-top:6px;word-break:break-all">' + esc(why) + '</b></div>'; return; }
-  const GB = 1073741824, LIM_F = GB, LIM_D = 500 * 1048576;
+  const GB = 1073741824, LIM_F = 100 * GB, LIM_D = 8 * GB; // מנוי Pro (מ-13.12.2026)
   const pF = d.photos_bytes / LIM_F * 100, pD = d.db_bytes / LIM_D * 100;
   const left = Math.max(0, LIM_F - d.photos_bytes);
   const avg = d.photos ? d.photos_bytes / d.photos : 0;
@@ -2443,15 +2443,15 @@ async function renderStorage() {
   const bar = (p, c) => `<div style="height:14px;background:var(--line);border-radius:8px;overflow:hidden;margin:8px 0"><div style="height:100%;width:${Math.min(100, p).toFixed(1)}%;background:${c}"></div></div>`;
   const card = (t, body) => `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)"><b>${t}</b>${body}</div>`;
   const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)"><span style="color:var(--mut)">${k}</span><b>${v}</b></div>`;
-  const warn = (pF >= 80 || pD >= 80) ? `<div style="background:var(--warn-bg);border:1px solid var(--warn);border-radius:var(--radius);padding:12px;margin-bottom:14px">⚠️ מתקרבים למגבלת המנוי החינמי – כדאי לשקול שדרוג או ארכוב.</div>` : '';
+  const warn = (pF >= 80 || pD >= 80) ? `<div style="background:var(--warn-bg);border:1px solid var(--warn);border-radius:var(--radius);padding:12px;margin-bottom:14px">⚠️ מתקרבים למגבלת המנוי – כדאי למחוק תמונות של דיווחים שנשמרו בשרת.</div>` : '';
   $('#list').innerHTML = warn +
-    card('📷 אחסון תמונות (מגבלה 1 GB)', bar(pF, col(pF)) + `<div><b>${fmtB(d.photos_bytes)}</b> מתוך 1 GB (${pF.toFixed(1)}%) · נשאר <b>${fmtB(left)}</b></div>`
+    card('📷 אחסון תמונות (מגבלה 100 GB)', bar(pF, col(pF)) + `<div><b>${fmtB(d.photos_bytes)}</b> מתוך 100 GB (${pF.toFixed(1)}%) · נשאר <b>${fmtB(left)}</b></div>`
       + row('מספר תמונות', d.photos.toLocaleString('he-IL')) + row('גודל ממוצע לתמונה', fmtB(avg)) + row('תמונות לדיווח (ממוצע)', perRep.toFixed(1))
       + row('עוד כמה תמונות ייכנסו', '≈ ' + estPhotos.toLocaleString('he-IL')) + row('עוד כמה דיווחים (בערך)', '≈ ' + estReports.toLocaleString('he-IL'))) +
-    card('🗄️ בסיס נתונים (מגבלה 500 MB)', bar(pD, col(pD)) + `<div><b>${fmtB(d.db_bytes)}</b> מתוך 500 MB (${pD.toFixed(1)}%)</div>`) +
+    card('🗄️ בסיס נתונים (מגבלה 8 GB)', bar(pD, col(pD)) + `<div><b>${fmtB(d.db_bytes)}</b> מתוך 8 GB (${pD.toFixed(1)}%)</div>`) +
     card('📈 קצב וצפי', row('דיווחים בסה״כ', d.reports.toLocaleString('he-IL')) + row('דיווחים ב-30 הימים האחרונים', d.reports_30d) + row('תמונות ב-30 הימים האחרונים', d.photos_30d + ' (' + fmtB(d.bytes_30d) + ')')
       + row('צריכה ממוצעת ליום', fmtB(perDay)) + row('צפי להגעה למגבלה בקצב הזה', '<span style="color:' + col(pF) + '">' + eta + '</span>')) +
-    `<small style="color:var(--mut)">מנוי חינמי: 1 GB קבצים · 500 MB בסיס נתונים · 5 GB תעבורה בחודש · הפרויקט נעצר אחרי שבוע ללא פעילות. ה-PDF נוצר במכשיר ואינו תופס מקום.</small>`;
+    `<small style="color:var(--mut)">מנוי Pro: 100 GB קבצים · 8 GB בסיס נתונים · 250 GB תעבורה בחודש · גיבוי יומי (7 ימים) · הפרויקט לא נעצר. ה-PDF נוצר במכשיר ואינו תופס מקום.</small>`;
 }
 async function renderUsers() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(4) + '</div>';
