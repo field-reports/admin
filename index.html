@@ -1358,7 +1358,9 @@ async function api(url, opts = {}, retry = true) {
   });
   if (r.status === 401 && retry && session.refresh_token) {
     try {
-      saveSession(await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token }));
+      const ns = await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+      if (jwtAal(ns.access_token) !== 'aal2') throw new Error('mfa required');   // חובה אימות דו-שלבי
+      saveSession(ns);
       return api(url, opts, false);
     } catch (e) {
       saveSession(null);
@@ -1393,8 +1395,7 @@ function renderLogin(msg, ok) {
     try {
       const s1 = await auth('token?grant_type=password', { email: $('#em').value.trim(), password: $('#pw').value });
       if (s1.factors && s1.factors.length) { renderMfaLogin(s1); return; }   // יש אימות דו-שלבי – מבקשים קוד לפני כניסה
-      saveSession(s1);
-      start();
+      renderMfaEnroll(s1);   // אין אימות דו-שלבי – חובה להגדיר לפני כניסה (13.12)
     } catch (err) { renderLogin(err.message); }
   };
   $('#fg').onclick = async () => {
@@ -2274,6 +2275,39 @@ async function mfaVerify(fid, code, token) {
   const ch = await mfaCall(`factors/${fid}/challenge`, null, token);
   return await mfaCall(`factors/${fid}/verify`, { challenge_id: ch.id, code: String(code).replace(/\s/g, '') }, token);
 }
+/* ===== חובה אימות דו-שלבי (13.12): מי שאין לו – מגדיר כאן לפני הכניסה, אף אחד לא ננעל בחוץ ===== */
+function jwtAal(t) { try { return JSON.parse(decodeURIComponent(escape(atob(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))).aal || ''; } catch (e) { return ''; } }
+async function renderMfaEnroll(s1) {
+  $('#app').innerHTML = '<form class="login"><h2>אימות דו-שלבי – חובה</h2><p>מכין את ההגדרה…</p></form>';
+  let f;
+  try {
+    try { const r = await fetch(`${SB}/auth/v1/user`, { headers: { apikey: KEY, Authorization: 'Bearer ' + s1.access_token } }); if (r.ok) for (const x of ((await r.json()).factors || [])) if (x.factor_type === 'totp' && x.status !== 'verified') { try { await mfaCall(`factors/${x.id}`, null, s1.access_token, 'DELETE'); } catch (e) {} } } catch (e) {}   // ניקוי ניסיון קודם שלא הושלם
+    f = await mfaCall('factors', { factor_type: 'totp', friendly_name: 'לוח ניהול ' + Date.now(), issuer: 'לוח ניהול' }, s1.access_token);
+  } catch (err) { renderLogin('לא ניתן להגדיר אימות דו-שלבי: ' + err.message); return; }
+  $('#app').innerHTML = `<form class="login" id="me1" style="max-width:420px">
+    <h2>🔐 אימות דו-שלבי – חובה</h2>
+    <p>כדי להיכנס לאתר הניהול צריך להגדיר פעם אחת אפליקציית אימות בטלפון (Google Authenticator או Microsoft Authenticator).</p>
+    <p><b>1.</b> באפליקציה לוחצים <b>+</b> וסורקים את הקוד:</p>
+    <div id="mfqr" style="text-align:center;background:#fff;padding:10px;border-radius:12px;width:220px;height:220px;margin:0 auto;display:flex;align-items:center;justify-content:center"></div>
+    <p style="font-size:13px">אי אפשר לסרוק? באפליקציה בוחרים <b>"הזנת מפתח הגדרה"</b> ומדביקים שם (לא כאן!) את המפתח:<br><b dir="ltr" style="user-select:all;word-break:break-all">${esc(f.totp.secret)}</b></p>
+    <p><b>2.</b> מקלידים כאן את הקוד בן 6 הספרות שמופיע באפליקציה:</p>
+    <input id="mc" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" dir="ltr" style="text-align:center;font-size:22px;letter-spacing:6px" required>
+    <div class="err" id="me" style="display:none"></div>
+    <button class="btn pri" style="width:100%;padding:12px;font-size:15px">אימות וכניסה</button>
+    <div style="text-align:center;margin-top:10px"><button type="button" class="link" id="mb">חזרה</button></div>
+  </form>`;
+  mfaDrawQr($('#mfqr'), f.totp.qr_code);
+  $('#mb').onclick = async () => { try { await mfaCall(`factors/${f.id}`, null, s1.access_token, 'DELETE'); } catch (e) {} renderLogin(); };
+  $('#me1').onsubmit = async e => {
+    e.preventDefault();
+    const er = $('#me'); er.style.display = 'none';
+    try {
+      const j = await mfaVerify(f.id, $('#mc').value, s1.access_token);
+      saveSession({ access_token: j.access_token, refresh_token: j.refresh_token, email: s1.email });
+      showToast('האימות הדו-שלבי הופעל'); start();
+    } catch (err) { er.textContent = /invalid|expired|code/i.test(err.message) ? 'הקוד שגוי או שפג תוקפו. הקלד את הקוד הנוכחי מהאפליקציה.' : err.message; er.style.display = 'block'; $('#mc').select(); }
+  };
+}
 function renderMfaLogin(s1) {
   $('#app').innerHTML = `<form class="login" id="mf">
     <h2>אימות דו-שלבי</h2>
@@ -2303,12 +2337,7 @@ async function renderMfaView() {
   const ver = facs.filter(f => f.status === 'verified');
   const card = (inner) => `<div class="card" style="max-width:520px;margin:10px auto;padding:18px;line-height:1.7">${inner}</div>`;
   if (ver.length) {
-    box.innerHTML = card(`<h3 style="margin-top:0">🔐 אימות דו-שלבי</h3><p style="color:var(--ok,#1a7f37);font-weight:700">✓ מופעל על החשבון שלך</p><p>בכל כניסה תתבקש להזין קוד מאפליקציית האימות.</p><button class="btn bad" id="mfoff">כיבוי האימות הדו-שלבי</button><div class="err" id="mfe" style="display:none;margin-top:10px"></div>`);
-    $('#mfoff').onclick = async () => {
-      if (!(await dlg({ title: 'כיבוי אימות דו-שלבי', text: 'החשבון יהיה פחות מוגן. להמשיך?', ok: 'כבה', danger: true }))) return;
-      try { for (const f of ver) await mfaCall(`factors/${f.id}`, null, session.access_token, 'DELETE'); showToast('האימות הדו-שלבי כובה'); renderMfaView(); }
-      catch (err) { const e = $('#mfe'); e.textContent = 'לא ניתן לכבות: ' + err.message + ' (ייתכן שצריך להתחבר מחדש עם קוד)'; e.style.display = 'block'; }
-    };
+    box.innerHTML = card(`<h3 style="margin-top:0">🔐 אימות דו-שלבי</h3><p style="color:var(--ok,#1a7f37);font-weight:700">✓ מופעל על החשבון שלך</p><p>בכל כניסה תתבקש להזין קוד מאפליקציית האימות.</p><p style="font-size:13px;color:var(--mut)">האימות הדו-שלבי חובה לכל משתמשי אתר הניהול ולא ניתן לכבות אותו. החלפת טלפון? פנה למנהל המערכת.</p>`);
     return;
   }
   box.innerHTML = card(`<h3 style="margin-top:0">🔐 אימות דו-שלבי</h3><p>הוסף שכבת הגנה: בנוסף לסיסמה, תתבקש להזין קוד מהטלפון בכל כניסה.</p><p style="font-size:13px;color:var(--mut)">צריך אפליקציית אימות בטלפון (Google Authenticator, Microsoft Authenticator וכדומה).</p><button class="btn pri" id="mfon">הפעלה</button><div class="err" id="mfe" style="display:none;margin-top:10px"></div>`);
@@ -4727,6 +4756,7 @@ function start() {
   const hp = new URLSearchParams(location.hash.replace(/^#/, ''));
   if (hp.get('type') === 'recovery' && hp.get('access_token')) { renderReset(hp.get('access_token')); return; }
   if (hp.get('error_description')) { history.replaceState(null, '', location.pathname + location.search); renderLogin(hp.get('error_description')); return; }
+  if (session && jwtAal(session.access_token) !== 'aal2') { saveSession(null); renderLogin('מעכשיו חובה אימות דו-שלבי בכניסה לאתר הניהול. היכנס שוב עם האימייל והסיסמה.'); return; }
   const locked = lockIfStale();
   touchSeen();
   if (session) setTimeout(checkMsgs, 2500);
