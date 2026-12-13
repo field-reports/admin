@@ -5421,5 +5421,29 @@ start();
   new MutationObserver(() => document.querySelectorAll('.dlg').forEach(sync)).observe(document.body, { childList: true });
 })();
 </script>
+<script>
+/* 13.12: "כפל אפשרי" רק כשגם העיר זהה. מספרי קלוז׳ר/ארונית חוזרים בערים שונות (למשל קלוז׳ר HOT 200 בנתניה ובצופית) – זה לא כפול.
+   אם באחד הדיווחים אין עיר – נשאר הסימון כמו קודם. */
+(() => {
+  let C = { src: null, len: -1, map: null };
+  dupMap = function () {
+    if (C.src === reports && C.len === reports.length) return C.map;
+    const byKey = new Map(), map = new Map(), city = new Map(), side = new Map();
+    reports.forEach(r => {
+      const k = detOf(r).dupk; if (Array.isArray(k)) k.forEach(x => { if (!byKey.has(x)) byKey.set(x, []); byKey.get(x).push(r.report_id); });
+      city.set(r.report_id, normCityD(r.city));
+      const L = detOf(r).lines; if (Array.isArray(L)) { const x = L.find(l => Array.isArray(l) && String(l[0] || '').includes('מיקום חיצוני') && /^(חזית|עורף)$/.test(String(l[1] || '').trim())); if (x) side.set(r.report_id, String(x[1]).trim()); }
+    });
+    const same = (p, q) => {
+      const a = side.get(p), b = side.get(q); if (a && b && a !== b) return false;      // חזית / עורף – לא כפול
+      const c1 = city.get(p), c2 = city.get(q); if (c1 && c2 && c1 !== c2) return false; // ערים שונות – לא כפול
+      return true;
+    };
+    byKey.forEach(ids => { const u = [...new Set(ids)]; if (u.length > 1) u.forEach(id => u.forEach(o => { if (o !== id && same(id, o)) { if (!map.has(id)) map.set(id, new Set()); map.get(id).add(o); } })); });
+    C = { src: reports, len: reports.length, map };
+    return map;
+  };
+})();
+</script>
 </body>
 </html>
