@@ -5554,5 +5554,27 @@ window.addEventListener('load', () => {
   };
 })();
 </script>
+<style>.dlg-chips .chip.on{background:var(--bad,#dc2626);border-color:var(--bad,#dc2626);color:#fff}</style>
+<script>
+/* בניסיון 13.12: סיבות "לא אושר" – לחיצה על סיבה שכבר נבחרה מבטלת אותה (בלי למחוק במקלדת). סיבה שנבחרה מסומנת באדום. */
+(() => {
+  const parts = v => String(v || '').split(/\s*,\s*/).map(s => s.trim()).filter(Boolean);
+  const R = () => (typeof REJECT_REASONS !== 'undefined' ? REJECT_REASONS : []);
+  const sync = d => { const ta = d && d.querySelector('.dlg-in'); if (!ta) return; const p = parts(ta.value); d.querySelectorAll('.dlg-chips .chip').forEach(c => c.classList.toggle('on', p.includes(c.textContent))); };
+  document.addEventListener('click', e => {
+    const c = e.target && e.target.closest && e.target.closest('.dlg-chips .chip'); if (!c) return;
+    const t = c.textContent; if (!R().includes(t)) return;              // רק סיבות אי-אישור (לא בחירת חברה)
+    const d = c.closest('.dlg'), ta = d && d.querySelector('.dlg-in'); if (!ta) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    let p = parts(ta.value);
+    p = p.includes(t) ? p.filter(x => x !== t) : p.concat(t);
+    ta.value = p.join(', ');
+    const er = d.querySelector('.dlg-err'); if (er) er.textContent = '';
+    sync(d); ta.focus();
+  }, true);
+  document.addEventListener('input', e => { if (e.target && e.target.classList && e.target.classList.contains('dlg-in')) sync(e.target.closest('.dlg')); }, true);
+  new MutationObserver(() => document.querySelectorAll('.dlg').forEach(sync)).observe(document.body, { childList: true });
+})();
+</script>
 </body>
 </html>
