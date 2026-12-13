@@ -74,7 +74,7 @@
 </script>
 <script>
 /* ===== סבב 3 (בניסיון): אקסל ההתחשבנות עם הקבלנים =====
-   1. "חיוב <חברה>": עמודת סה״כ מיד אחרי עמודות הפרטים, לפני סעיפי העבודה (12.12).
+   1. "התחשבנות חודשית <חברה>": עמודת סה״כ מיד אחרי עמודות הפרטים, לפני סעיפי העבודה (12.12).
    2. גיליון חדש "תשלום <חברה>" אחרי כל גיליון חיוב: שורה לכל קבלן – דיווחים, סה״כ לתשלום (כל הדיווחים),
       מתוכו מאושרים, ואחריהם הכמות בכל סעיף. הסכומים בנוסחאות לפי המחירון בשורה הצהובה של גיליון החיוב.
    המחירים נשארים רק בקובץ שאצל אבי, לא באתר. על המסך באתר שום דבר לא משתנה. */
@@ -105,7 +105,7 @@
     try {
       const pay = payCoSheet(co, data, Lo, ML, stamp);
       if (pay) Object.defineProperty(ws, '__pay', { value: { ws: pay, name: 'תשלום ' + co }, enumerable: false });
-      // הגיליון נכנס לחוברת מיד אחרי "חיוב <חברה>" – ברגע כתיבת הקובץ (writeFile / write)
+      // הגיליון נכנס לחוברת מיד אחרי "התחשבנות חודשית <חברה>" – ברגע כתיבת הקובץ (writeFile / write)
       if (!XLSX.__payPatched) {
         const addPays = wb => { try { for (let k = 0; k < wb.SheetNames.length; k++) { const s = wb.Sheets[wb.SheetNames[k]], p = s && s.__pay; if (p && !wb.SheetNames.includes(p.name)) { wb.SheetNames.splice(k + 1, 0, p.name); wb.Sheets[p.name] = p.ws; } } } catch (e) { console.error(e); } return wb; };
         const wf = XLSX.writeFile, w = XLSX.write;
@@ -120,7 +120,7 @@
   // "תשלום <חברה>": קבלן | דיווחים | סה״כ לתשלום | מתוכו מאושרים | סעיפים...
   function payCoSheet(co, bill, Lo, ML, stamp) {
     if (!bill.length) return null;
-    const { C, t, sc, qc } = Lo, col = XLSX.utils.encode_col, L = 4 + bill.length, sh = `'חיוב ${co}'!`;
+    const { C, t, sc, qc } = Lo, col = XLSX.utils.encode_col, L = 4 + bill.length, sh = `'התחשבנות חודשית ${co}'!`;
     const rng = c => `${sh}$${col(c)}$5:$${col(c)}$${L}`;
     const names = [...new Set(bill.map(r => String(r[0] || 'ללא קבלן')))].sort((x, y) => x.localeCompare(y, 'he'));
     const head = ['קבלן', 'דיווחים', 'סה״כ לתשלום – כל הדיווחים (₪)', 'מתוכו מאושרים (₪)', ...C.items.map(([h]) => h), ...(C.extra ? [C.extra + ' (₪)'] : [])];
@@ -135,7 +135,7 @@
     const LL = 4 + data.length;
     const tot = head.map((h, c) => c === 0 ? 'סה״כ' : { v: c === 2 || c === 3 ? 0 : data.reduce((s, r) => s + (+(r[c] && r[c].v) || 0), 0), f: `SUM(${col(c)}5:${col(c)}${LL})` });
     return mSheet(`תשלום לקבלנים ${co} – ${ML}`,
-      `שורה לכל קבלן · הסכומים מחושבים לפי המחירון בשורה הצהובה בגיליון "חיוב ${co}" (ממלאים שם פעם אחת) · "מתוכו מאושרים" = רק דיווחים שאושרו · ${stamp}`,
+      `שורה לכל קבלן · הסכומים מחושבים לפי המחירון בשורה הצהובה בגיליון "התחשבנות חודשית ${co}" (ממלאים שם פעם אחת) · "מתוכו מאושרים" = רק דיווחים שאושרו · ${stamp}`,
       head, data, head.map((h, c) => c === 0 ? 24 : c === 2 || c === 3 ? 18 : c === 1 ? 10 : 11),
       { numCols: head.map((_, c) => c).filter(c => c >= 1), total: tot, cellFill: (i, c) => c === 2 || c === 3 ? ['E0F2FE', '0A365C'] : null });
   }

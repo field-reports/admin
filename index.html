@@ -1602,12 +1602,24 @@ function unitChips(r) {
   } catch (e) { return ''; }
 }
 /* עמודת "מספר" ברשימה: כותרת קטנה (ארונית / קלוז׳ר / הפעלה) ומתחתיה המספר בלבד */
-function unitCells(r) {
+// ארונית + הפעלה באותו דיווח (13.12): ברשימת הדיווחים מוצג בשתי שורות – אחת לארונית ואחת להפעלה.
+// תצוגה בלבד: זה דיווח אחד (אותו מספר), ובהתחשבנות נשאר שורה אחת. בלי סימון "כפל אפשרי" ביניהן.
+function isCabAct(r) {
+  try {
+    const id = phIds(r), L = linesOf(r);
+    const wt = String(r.work_type || '') + ' ' + L.filter(l => /^סוג עבודה$/.test(String(l[0] || '').trim())).map(l => joinV(l[1])).join(' ');
+    if (/הפעלה בלבד|הפעלות/.test(wt)) return false;
+    return (id.cabWork || id.cab.length > 0) && L.some(l => joinV(l[1]) === 'כולל הפעלה');
+  } catch (e) { return false; }
+}
+function unitCells(r, part) {
   try {
     const id = phIds(r), L = linesOf(r), out = [];
     const wt = String(r.work_type || '') + ' ' + L.filter(l => /^סוג עבודה$/.test(String(l[0] || '').trim())).map(l => joinV(l[1])).join(' ');
     const actOnly = /הפעלה בלבד|הפעלות/.test(wt), act = actOnly || L.some(l => joinV(l[1]) === 'כולל הפעלה');
     const cell = (lbl, num) => `<div class="u-cell"><small>${lbl}</small><div class="val">${num ? esc(num) : '—'}</div></div>`;
+    if (part === 'act') return cell('הפעלה', id.cab.join(', '));
+    if (part === 'cab') return cell(id.cab.length > 1 ? 'ארוניות' : 'ארונית', id.cab.join(', '));
     if (id.cl.length) out.push(cell(id.cl.length > 1 ? 'קלוז׳רים' : 'קלוז׳ר', id.cl.join(', ')));
     if (actOnly) out.push(cell('הפעלה', id.cab.join(', ')));
     else {
@@ -2640,13 +2652,14 @@ function metaKeysOf(r) {
 var pdfTdStyle = 'direction:ltr;text-align:right;unicode-bidi:plaintext';
 var pdfTd = (k, v) => (k === 'date' || k === 'created_at' || k === 'updated_at') && v ? `<td style="${pdfTdStyle}">${k === 'date' ? esc(dmy(v)) : esc(fdt(new Date(v)))}</td>` : `<td>${fmt(k, v)}</td>`;
 var pdfTdV = v => /^\s*\d{4}-\d{2}-\d{2}\s*$/.test(String(Array.isArray(v) ? v.join(', ') : v)) ? `<td style="${pdfTdStyle}">${esc(valFmt(v))}</td>` : `<td>${esc(valFmt(v))}</td>`;
-function buildReportSheet(r, items, srcOf = u => su(u)) {
+function buildReportSheet(r, items, srcOf = u => su(u), part = '') {
   const keys = metaKeysOf(r), lines = shownLines(r), gps = gpsOf(r);
+  const partT = part === 'cab' ? ' – ארון' : part === 'act' ? ' – הפעלה' : '';
   return `
       <div class="p first">
         <div class="pdf-banner">
           <div style="font-size:12px;opacity:0.85;margin-bottom:4px">פורטל ניהול ובקרת שטח • דוח ביצוע רשמי</div>
-          <h1 style="margin:0 0 4px;font-size:24px">${esc(r.project || 'דוח ביצוע עבודה')}</h1>
+          <h1 style="margin:0 0 4px;font-size:24px">${esc(r.project || 'דוח ביצוע עבודה')}${partT}</h1>
           <div style="font-size:13px;opacity:0.9">מזהה דיווח: #${esc(r.report_id)} | הופק בתאריך: ${new Date().toLocaleDateString('he-IL')}</div>
         </div>
         <table><tbody>
@@ -2676,14 +2689,19 @@ function pdfShort(r) {
     .map(x => String(x || '').trim()).filter(Boolean);
   return parts.join(' - ').replace(/"/g, '״').replace(/[^\u0590-\u05FFA-Za-z0-9 \-_.,()'׳״]/g, '').replace(/\s+/g, ' ').trim().slice(0, 110);
 }
-const pdfName = r => { let n = ''; try { n = pdfShort(r); } catch (e) {} return `${n || 'דוח ' + String(r.project || 'ביצוע').replace(/[\\/:*?"<>|]/g, '_')} - ${String(r.report_id).replace(/[\\/:*?"<>|]/g, '_')}.pdf`; };
-async function buildPdfBlob(r) {
+const pdfName = (r, part) => { let n = ''; try { n = pdfShort(r); } catch (e) {} const pt = part === 'cab' ? ' - PDF ארון' : part === 'act' ? ' - PDF הפעלה' : ''; return `${n || 'דוח ' + String(r.project || 'ביצוע').replace(/[\\/:*?"<>|]/g, '_')}${pt} - ${String(r.report_id).replace(/[\\/:*?"<>|]/g, '_')}.pdf`; };
+// ארונית + הפעלה (13.12): בשמירה למחשב – שני קובצי PDF נפרדים, כמו באפליקציית השטח. ההתחשבנות לא משתנה (שורה אחת).
+// תמונות: צב״ד / סיום הפעלה / מד אור – רק ב-PDF הפעלה; ארון סגור עם מדבקה, ארון מרחוק, צילום בניין – בשניהם; השאר – רק ב-PDF ארון. פרטי הדיווח בשני הקבצים.
+const PH_ACT_ONLY = /בדיקת עוצמות בצב״ד|סיום הפעלה מהצב״ד|מד אור עם דמוקס/, PH_ACT_BOTH = /ארון סגור עם מדבקה|צילום ארון מרחוק|צילום בניין/;
+const photoPart = cat => PH_ACT_ONLY.test(cat || '') ? 'act' : PH_ACT_BOTH.test(cat || '') ? 'both' : 'cab';
+const pdfParts = r => isCabAct(r) ? ['cab', 'act'] : [''];
+async function buildPdfBlob(r, part = '') {
   const id = r.report_id;
   let overlay = null;
   try {
     const libs = loadPdfLibs();
-    let items = (Array.isArray(parseJ(r.photos)) ? parseJ(r.photos) : []).filter(x => x && x.url).map(x => ({ cat: photoName(r, x), url: x.url }));
-    if (!items.length) { const nm = await listPhotos(id); items = nm.map(n => ({ cat: '', url: photoUrl(id, n) })); }
+    let items = (Array.isArray(parseJ(r.photos)) ? parseJ(r.photos) : []).filter(x => x && x.url).filter(x => !part || photoPart(x.category) === 'both' || photoPart(x.category) === part).map(x => ({ cat: photoName(r, x), url: x.url }));
+    if (!items.length && !part) { const nm = await listPhotos(id); items = nm.map(n => ({ cat: '', url: photoUrl(id, n) })); }
     await signUrls(items.map(i => i.url));
     const urlMap = {};
     await Promise.all([libs, ...items.map(async i => {
@@ -2701,7 +2719,7 @@ async function buildPdfBlob(r) {
       '#pdfhost .p img{max-width:100%;max-height:960px;object-fit:contain;border-radius:8px;border:1px solid #cbd5e1}' +
       '#pdfhost .pdf-banner{background:#0f4c81;color:#fff;padding:18px 24px;border-radius:10px;margin-bottom:18px;text-align:right}' +
       '#pdfhost table{width:100%;border-collapse:collapse;margin-top:12px}#pdfhost th,#pdfhost td{border:1px solid #cbd5e1;padding:8px 10px;text-align:right;font-size:13px}#pdfhost th{background:#f1f5f9;font-weight:700}' +
-      '</style>' + buildReportSheet(r, items, u => urlMap[u] || u) + '</div>';
+      '</style>' + buildReportSheet(r, items, u => urlMap[u] || u, part) + '</div>';
     document.body.appendChild(overlay);
     const host = overlay.querySelector('#pdfhost');
     await Promise.all([...host.querySelectorAll('img')].map(im => (im.complete ? null : new Promise(res => { im.onload = im.onerror = res; }))));
@@ -2743,6 +2761,8 @@ async function copyWaMsg(r) { try { await navigator.clipboard.writeText(waMsg(r)
 async function savePdfFor(id, o = {}) {
   const r = reports.find(x => x.report_id === id); if (!r) return;
   if (_pdfBusy) { showToast('קובץ אחר בהכנה, אנא המתן'); return; }
+  // ארונית + הפעלה: שני קבצים – בוחרים תיקייה אחת ושני ה-PDF נשמרים בה (בלי תמיכה – הורדה רגילה של שניהם)
+  if (isCabAct(r)) return savePdfPairFor(r, o);
   const name = pdfName(r);
   let handle = null;
   // חשוב: זו הפעולה הראשונה, לפני כל await – כך החלון נפתח מיד
@@ -2775,6 +2795,35 @@ async function savePdfFor(id, o = {}) {
   if (ok) refresh();
   if (btn) { btn.disabled = false; btn.textContent = ok ? '✅ נשמר – שמירה בשם שוב' : label; }
 }
+async function savePdfPairFor(r, o = {}) {
+  let dir = null;
+  if (window.showDirectoryPicker) {
+    try { dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'dash-pdf' }); }
+    catch (e) { if (e && e.name === 'AbortError') return; dir = null; }
+  }
+  _pdfBusy = true;
+  const btn = o.btn, label = o.label;
+  if (btn) { btn.disabled = true; btn.textContent = 'מכין 2 קובצי PDF…'; }
+  let ok = false;
+  try {
+    for (const part of ['cab', 'act']) {
+      showToast(part === 'cab' ? 'מכין PDF ארון (1 מתוך 2)…' : 'מכין PDF הפעלה (2 מתוך 2)…');
+      const blob = await buildPdfBlob(r, part), nm = pdfName(r, part);
+      if (dir) await writeFileTo(dir, nm, blob); else dlBlob(blob, nm);
+    }
+    ok = true;
+    let copied = false;
+    try { copied = await copyWaMsg(r); } catch (e) {}
+    showToast('נשמרו 2 קובצי PDF – ארון והפעלה' + (dir ? ' בתיקייה שבחרת' : '') + (copied ? ' · ההודעה הועתקה ללוח' : ''));
+    await markSaved(r);
+  } catch (e) {
+    console.error('PDF', e);
+    showToast('יצירת ה-PDF נכשלה: ' + ((e && e.message) || e));
+    try { await dlg({ title: 'יצירת ה-PDF נכשלה', text: 'הדיווח לא סומן כנשמר. פרטי השגיאה (לשלוח לבדיקה): ' + ((e && (e.name + ': ' + e.message)) || e), ok: 'הבנתי', noCancel: true }); } catch (e3) {}
+  } finally { _pdfBusy = false; }
+  if (ok) refresh();
+  if (btn) { btn.disabled = false; btn.textContent = ok ? '✅ נשמרו 2 קבצים – שמירה שוב' : label; }
+}
 /* שמירת PDF מרוכזת: בחירת תיקייה (או ZIP) ← קובץ לכל דיווח נבחר */
 async function bulkPdf(ids) {
   const list = ids.map(i => reports.find(x => x.report_id === i)).filter(Boolean);
@@ -2793,9 +2842,11 @@ async function bulkPdf(ids) {
     for (const r of list) {
       showToast(`מכין PDF ${done + failed + 1} מתוך ${list.length}…`);
       try {
-        const blob = await buildPdfBlob(r);
-        let nm = pdfName(r); if (used.has(nm)) nm = nm.replace(/\.pdf$/, `-${done + 1}.pdf`); used.add(nm);
-        if (dir) await writeFileTo(dir, nm, blob); else zip.file(nm, blob);
+        for (const part of pdfParts(r)) {
+          const blob = await buildPdfBlob(r, part);
+          let nm = pdfName(r, part); if (used.has(nm)) nm = nm.replace(/\.pdf$/, `-${done + 1}.pdf`); used.add(nm);
+          if (dir) await writeFileTo(dir, nm, blob); else zip.file(nm, blob);
+        }
         await markSaved(r); done++;
       } catch (e) { console.error(e); failed++; }
     }
@@ -2954,7 +3005,9 @@ function renderList(rows) {
       <span class="lh-unit">מספר</span>
       <button type="button" data-sort="company">חברה ופרטים${arrow('company')}</button></div><span class="lh-side">פעולות</span></div>`;
   const anyFilter = query || fCompany || fProject || fContractor || fCity || fFrom || fTo;
-  $('#list').innerHTML = rows.length ? head + rows.map(r => {
+  const items = [];
+  rows.forEach(r => { if (isCabAct(r)) items.push([r, 'cab'], [r, 'act']); else items.push([r, '']); });
+  $('#list').innerHTML = rows.length ? head + items.map(([r, part]) => {
     const phCount = photosOf(r).length;
     const locStr = [r.city, r.address].filter(Boolean).join(', ');
     const id = esc(r.report_id);
@@ -2965,9 +3018,9 @@ function renderList(rows) {
           <div><small>תאריך ביצוע</small><div class="val">${dtl(r.date || '—')}</div></div>
           <div><small>קבלן מבצע</small><div class="val">${esc(r.contractor_name || '—')}</div></div>
           <div><small>פרויקט / אתר</small><div class="val">${esc(r.project || '—')}</div></div>
-          <div class="unit-cells">${unitCells(r)}</div>
+          <div class="unit-cells">${unitCells(r, part)}</div>
           <div class="meta-end">
-            ${isTestRep(r) ? `<span class="badge" style="background:#7c3aed;color:#fff">🧪 בדיקה</span>` : ''}${r.company ? `<span class="badge co">${ic('building')} ${esc(r.company)}</span>` : ''}
+            ${isTestRep(r) ? `<span class="badge" style="background:#7c3aed;color:#fff">🧪 בדיקה</span>` : ''}${part ? `<span class="badge" style="background:${part === 'act' ? '#0e9f6e' : '#2563eb'};color:#fff">${part === 'act' ? '⚡ הפעלה' : '🗄️ ארונית'}</span>` : ''}${r.company ? `<span class="badge co">${ic('building')} ${esc(r.company)}</span>` : ''}
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${phCount ? `<span class="badge ph-cnt">${ic('camera')} ${phCount}</span>` : ''}
               ${gpsOf(r) && !gpsUnver(r) ? `<span class="badge gps">${ic('pin')} GPS</span>` : ''}
@@ -2990,7 +3043,8 @@ function renderList(rows) {
   document.querySelectorAll('.row').forEach(el => el.onclick = () => openDetail(el.dataset.id));
   document.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => {
     cb.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel);
-    cb.closest('.row').classList.toggle('sel-on', cb.checked);
+    // ארונית + הפעלה: שתי השורות של אותו דיווח נבחרות יחד
+    document.querySelectorAll('[data-sel]').forEach(o => { if (o.dataset.sel === cb.dataset.sel) { o.checked = cb.checked; o.closest('.row').classList.toggle('sel-on', cb.checked); } });
     updateSelBar();
   });
   updateSelBar();
@@ -4070,7 +4124,7 @@ function buildMonthlyWorkbook(month, scope) {
   // 0. טבלת עבודות – שורה לכל דיווח
   try { XLSX.utils.book_append_sheet(wb, wtSheet(A.rows, ML, scopeTxt, stamp), 'טבלת עבודות'); } catch (e) { console.error(e); }
   // 0ב. טבלת חיוב לכל חברה – גיליון נפרד, כל הדיווחים (לפי הבחירה) עם סטטוס אישור בסוף
-  BILL_LIST.forEach(co => { try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'חיוב ' + co); } catch (e) { console.error(e); } });
+  BILL_LIST.forEach(co => { try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'התחשבנות חודשית ' + co); } catch (e) { console.error(e); } });
   // 0ג. כמויות לכל חברה – שורה לכל יום + קבלן, עם מסננים
   BILL_LIST.forEach(co => { try { XLSX.utils.book_append_sheet(wb, billQtySheet(co, mAgg(month, 'all').rows, ML, stamp), 'כמויות ' + co); } catch (e) { console.error(e); } });
   // 1. סיכום חודשי
@@ -4098,7 +4152,7 @@ function buildMonthlyWorkbook(month, scope) {
     ['תאריך', 'יום', ...A.names, 'סה״כ'], s3, [14, 10, ...A.names.map(() => 14), 12], { numCols: A.names.map((_, i) => 2 + i).concat([2 + nc3]), total: t3,
       cellFill: (i, c, v, row) => { if (c < 2) return (row[1] === 'שישי' || row[1] === 'שבת') ? ['E2E8F0', '475569'] : null; return typeof v === 'number' && v > 0 && c < 2 + nc3 ? ['BBF7D0', '065F46'] : ((row[1] === 'שישי' || row[1] === 'שבת') ? ['F1F5F9'] : null); } }), 'פעילות יומית');
   // 4. גיליון לכל קבלן
-  const used = new Set([...BILL_LIST.map(c => 'חיוב ' + c), ...BILL_LIST.map(c => 'כמויות ' + c), 'טבלת עבודות', 'סיכום חודשי', 'כמויות לפי קבלן', 'פעילות יומית', 'פירוט דיווחים']);
+  const used = new Set([...BILL_LIST.map(c => 'התחשבנות חודשית ' + c), ...BILL_LIST.map(c => 'כמויות ' + c), 'טבלת עבודות', 'סיכום חודשי', 'כמויות לפי קבלן', 'פעילות יומית', 'פירוט דיווחים']);
   A.names.forEach(n => {
     const o = A.cons.get(n); let nm = String(n).replace(/[\\\/\?\*\[\]:]/g, '').trim().slice(0, 27) || 'קבלן'; let u = nm, k = 2; while (used.has(u)) u = nm + ' ' + (k++); used.add(u);
     const rows = [...o.rows].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.report_id).localeCompare(String(b.report_id)));
@@ -5084,7 +5138,7 @@ start();
       try { XLSX.utils.book_append_sheet(wb, simpleSheet(`דוח חודשי ${co} – ${ML} · ${rows.length} דיווחים · ✓ ${nA} אושרו · ⏳ ${rows.length - nA - nX} ממתינים · ✕ ${nX} לא אושרו`,
         ['קבלן', 'דיווחים', 'אושרו', 'ממתינים', 'לא אושרו'], sumData, [24, 12, 12, 12, 12], [1, 2, 3, 4], ['סה״כ', rows.length, nA, rows.length - nA - nX, nX]), 'סיכום'); } catch (e) { console.error(e); }
       if (BILL_LIST.includes(co)) {
-        try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'חיוב ' + co); } catch (e) { console.error(e); }
+        try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'התחשבנות חודשית ' + co); } catch (e) { console.error(e); }
         try { XLSX.utils.book_append_sheet(wb, billQtySheet(co, mAgg(month, 'all').rows, ML, stamp), 'כמויות ' + co); } catch (e) { console.error(e); }
       }
       try { XLSX.utils.book_append_sheet(wb, wtSheet(rows, ML, scopeTxt, stamp), 'טבלת עבודות'); } catch (e) { console.error(e); }
