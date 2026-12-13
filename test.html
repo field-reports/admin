@@ -1603,12 +1603,24 @@ function unitChips(r) {
   } catch (e) { return ''; }
 }
 /* עמודת "מספר" ברשימה: כותרת קטנה (ארונית / קלוז׳ר / הפעלה) ומתחתיה המספר בלבד */
-function unitCells(r) {
+// ארונית + הפעלה באותו דיווח (13.12): ברשימת הדיווחים מוצג בשתי שורות – אחת לארונית ואחת להפעלה.
+// תצוגה בלבד: זה דיווח אחד (אותו מספר), ובהתחשבנות נשאר שורה אחת. בלי סימון "כפל אפשרי" ביניהן.
+function isCabAct(r) {
+  try {
+    const id = phIds(r), L = linesOf(r);
+    const wt = String(r.work_type || '') + ' ' + L.filter(l => /^סוג עבודה$/.test(String(l[0] || '').trim())).map(l => joinV(l[1])).join(' ');
+    if (/הפעלה בלבד|הפעלות/.test(wt)) return false;
+    return (id.cabWork || id.cab.length > 0) && L.some(l => joinV(l[1]) === 'כולל הפעלה');
+  } catch (e) { return false; }
+}
+function unitCells(r, part) {
   try {
     const id = phIds(r), L = linesOf(r), out = [];
     const wt = String(r.work_type || '') + ' ' + L.filter(l => /^סוג עבודה$/.test(String(l[0] || '').trim())).map(l => joinV(l[1])).join(' ');
     const actOnly = /הפעלה בלבד|הפעלות/.test(wt), act = actOnly || L.some(l => joinV(l[1]) === 'כולל הפעלה');
     const cell = (lbl, num) => `<div class="u-cell"><small>${lbl}</small><div class="val">${num ? esc(num) : '—'}</div></div>`;
+    if (part === 'act') return cell('הפעלה', id.cab.join(', '));
+    if (part === 'cab') return cell(id.cab.length > 1 ? 'ארוניות' : 'ארונית', id.cab.join(', '));
     if (id.cl.length) out.push(cell(id.cl.length > 1 ? 'קלוז׳רים' : 'קלוז׳ר', id.cl.join(', ')));
     if (actOnly) out.push(cell('הפעלה', id.cab.join(', ')));
     else {
@@ -2955,7 +2967,9 @@ function renderList(rows) {
       <span class="lh-unit">מספר</span>
       <button type="button" data-sort="company">חברה ופרטים${arrow('company')}</button></div><span class="lh-side">פעולות</span></div>`;
   const anyFilter = query || fCompany || fProject || fContractor || fCity || fFrom || fTo;
-  $('#list').innerHTML = rows.length ? head + rows.map(r => {
+  const items = [];
+  rows.forEach(r => { if (isCabAct(r)) items.push([r, 'cab'], [r, 'act']); else items.push([r, '']); });
+  $('#list').innerHTML = rows.length ? head + items.map(([r, part]) => {
     const phCount = photosOf(r).length;
     const locStr = [r.city, r.address].filter(Boolean).join(', ');
     const id = esc(r.report_id);
@@ -2966,9 +2980,9 @@ function renderList(rows) {
           <div><small>תאריך ביצוע</small><div class="val">${dtl(r.date || '—')}</div></div>
           <div><small>קבלן מבצע</small><div class="val">${esc(r.contractor_name || '—')}</div></div>
           <div><small>פרויקט / אתר</small><div class="val">${esc(r.project || '—')}</div></div>
-          <div class="unit-cells">${unitCells(r)}</div>
+          <div class="unit-cells">${unitCells(r, part)}</div>
           <div class="meta-end">
-            ${isTestRep(r) ? `<span class="badge" style="background:#7c3aed;color:#fff">🧪 בדיקה</span>` : ''}${r.company ? `<span class="badge co">${ic('building')} ${esc(r.company)}</span>` : ''}
+            ${isTestRep(r) ? `<span class="badge" style="background:#7c3aed;color:#fff">🧪 בדיקה</span>` : ''}${part ? `<span class="badge" style="background:${part === 'act' ? '#0e9f6e' : '#2563eb'};color:#fff">${part === 'act' ? '⚡ הפעלה' : '🗄️ ארונית'}</span>` : ''}${r.company ? `<span class="badge co">${ic('building')} ${esc(r.company)}</span>` : ''}
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${phCount ? `<span class="badge ph-cnt">${ic('camera')} ${phCount}</span>` : ''}
               ${gpsOf(r) && !gpsUnver(r) ? `<span class="badge gps">${ic('pin')} GPS</span>` : ''}
@@ -2991,7 +3005,8 @@ function renderList(rows) {
   document.querySelectorAll('.row').forEach(el => el.onclick = () => openDetail(el.dataset.id));
   document.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => {
     cb.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel);
-    cb.closest('.row').classList.toggle('sel-on', cb.checked);
+    // ארונית + הפעלה: שתי השורות של אותו דיווח נבחרות יחד
+    document.querySelectorAll('[data-sel]').forEach(o => { if (o.dataset.sel === cb.dataset.sel) { o.checked = cb.checked; o.closest('.row').classList.toggle('sel-on', cb.checked); } });
     updateSelBar();
   });
   updateSelBar();
