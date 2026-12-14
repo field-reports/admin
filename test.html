@@ -3945,10 +3945,31 @@ const BILL_CO = {
   UNIGAEA: { det: ['קבלן', 'תאריך', 'פרויקט', 'עיר', 'כתובת', 'ארונית/קלוז׳ר', 'מספר גוב/מספר סקיצה', 'הערות'],
     items: [['פתיחה סגירה, לא כולל היתוכים', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים', 'fusion'], ...['144', '72', '48', '24', '12'].map(n => ['פאנל ' + n, 'p' + n]), ['ארונית עד 4 סיבים', 'c4'], ['ארונית עד 8 סיבים', 'c8']], extra: 'תוספות' }
 };
-const BILL_LIST = Object.keys(BILL_CO);
-const coKeyOf = r => { const c = String(r.company || '').trim(), u = c.toUpperCase(); return BILL_CO[u] ? u : ({ 'הוט': 'HOT', 'רימון': 'RIMON', 'יוניגאה': 'UNIGAEA', 'יוניגיאה': 'UNIGAEA' })[c] || ''; };
+/* 14.12 התחשבנות מחלקת תחזוקת HOT – אותו מבנה כמו בחברות: שורה לכל דיווח, עמודה לכל סעיף מהמחירון של HOT,
+   שורת מחיר צהובה באקסל (ממלאים פעם אחת) והסה״כ מחושב. HP-30..33 הוסרו. "איתור תקלה" נספר 1 לכל דיווח שבו נבחר. */
+const MT_CO = 'תחזוקת HOT';
+const MT_ITEMS = [['איתור תקלה', 'ATK'],
+  ['FOO-2 פתיחת כבל 12 סיב', 'FOO-2'], ['FOO-4 פתיחת כבל 36 סיב', 'FOO-4'], ['FOO-7 פתיחת כבל 72 סיב', 'FOO-7'], ['FOO-10 פתיחת כבל 144 סיב', 'FOO-10'], ['FOO-12 פתיחת כבל 288 סיב', 'FOO-12'],
+  ['FOO-17 הכנה להשמטה 6–144 סיב', 'FOO-17'], ['FOO-18 הכנה להשמטה 145–576 סיב', 'FOO-18'],
+  ['FOS-1 היתוך סיב בודד', 'FOS-1'], ['FOS-2 היתוך כבל 12', 'FOS-2'], ['FOS-3 היתוך כבל 24', 'FOS-3'], ['FOS-4 היתוך כבל 36', 'FOS-4'], ['FOS-7 היתוך כבל 72', 'FOS-7'], ['FOS-10 היתוך כבל 144', 'FOS-10'], ['FOS-12 היתוך כבל 288', 'FOS-12'],
+  ['FOC-1 קלוז׳ר 400A4', 'FOC-1'], ['FOC-2 קלוז׳ר 400B4', 'FOC-2'], ['FOC-3 קלוז׳ר 400D5', 'FOC-3'], ['FOC-11 ארונית 12 סיבים', 'FOC-11'], ['FOC-13 פתיחה וסגירה קלוז׳ר', 'FOC-13'],
+  ['FOC-15 Patch panel 24', 'FOC-15'], ['FOC-16 Patch panel 36', 'FOC-16'],
+  ['FOE-5 מפצל 1:4', 'FOE-5'], ['FOE-6 מפצל 1:8', 'FOE-6'], ['FOE-8 MUX CWDM', 'FOE-8'],
+  ['FOT-1 OTDR סיב בודד', 'FOT-1'], ['FOT-2 OTDR כבל 12', 'FOT-2'], ['FOC-14 הקפצת צוות (שעות)', 'FOC-14']];
+BILL_CO[MT_CO] = { det: ['קבלן', 'תאריך', 'פרויקט', 'עיר', 'כתובת', 'קטגוריה', 'סוג', 'תאור התקלה', 'הערות'], edit: ['פרויקט', 'עיר', 'כתובת', 'הערות'], items: MT_ITEMS, extra: 'תיקונים/תוספות' };
+// הכמויות של דיווח תחזוקה – מהשדות שנבחרו באפליקציה (uq:<קוד>)
+function mtQ(r) {
+  const d = rawOf(r) || {}, o = { old: false, d };
+  MT_ITEMS.forEach(([, k]) => { o[k] = k === 'ATK' ? (String(d['uq:ATK'] || '').trim() || (d['u:atk'] || []).length ? 1 : 0) : (+String(d['uq:' + k] || '').replace(/[^\d.]/g, '') || 0); });
+  o.mtCat = d.hm1 || ''; o.mtSub = d.hm2 || ''; o.mtDesc = String(d['uq:ATK'] || '').trim(); o.note = String(d.notes || '').trim();
+  return o;
+}
+const OPT_LIST = Object.keys(BILL_CO).filter(c => c !== MT_CO);
+const billList = () => (typeof deptOf === 'function' && deptOf() === 'hotmt') ? [MT_CO] : OPT_LIST;
+const coKeyOf = r => { if (isMtRep(r)) return MT_CO; const c = String(r.company || '').trim(), u = c.toUpperCase(); return BILL_CO[u] ? u : ({ 'הוט': 'HOT', 'רימון': 'RIMON', 'יוניגאה': 'UNIGAEA', 'יוניגיאה': 'UNIGAEA' })[c] || ''; };
 // הכמויות של דיווח אחד (מנתוני הדיווח; בדיווח ישן בלי נתונים – מטבלת העבודות, עם הערה)
 function billCoQ(r) {
+  if (coKeyOf(r) === MT_CO) return mtQ(r);
   const d = rawOf(r);
   if (d && typeof billQty === 'function') {
     try {
@@ -4009,6 +4030,7 @@ function billCoRows(co, rows, con, all) {
     .map(r => {
       const q = billCoQ(r);
       const det = { 'קבלן': r.contractor_name || '', 'תאריך': dmy(r.date), 'פרויקט': r.project || '', 'מתחם': r.project || '', 'עיר': r.city || '', 'כתובת': r.address || '', 'ארונית/קלוז׳ר': q.where || '', 'מספר נכס/תא': '', 'טיקט': q.tk || '', 'מספר גוב/מספר סקיצה': q.gov || '', 'הערות': q.note || '' };
+      if (co === MT_CO) Object.assign(det, { 'קטגוריה': q.mtCat || '', 'סוג': q.mtSub || '', 'תאור התקלה': q.mtDesc || '', 'הערות': q.note || '' });
       if (co === 'HOT') Object.assign(det, { 'סוג עבודה': q.hType || '', 'מיקום': q.hLoc || '', 'מספר': q.hNum || '', 'הערות': q.hNote || '' });
       const ed = C.edit ? billEdits(r) : {}, edited = {};
       (C.edit || []).forEach(h => { if (typeof ed[h] === 'string') { det[h] = ed[h]; edited[h] = 1; } });
@@ -4021,6 +4043,7 @@ const billQCols = co => { const C = BILL_CO[co], a = C.det.length; return [...C.
 const BSUM_H = ['קלוז׳ר', 'ארונית', 'הפעלה', 'פתיחה סגירה', 'פאנל', 'פק״עות'];
 function billSumVec(r) {
   const q = billCoQ(r), n = k => +q[k] || 0;
+  if (coKeyOf(r) === MT_CO) return [n('FOC-1') + n('FOC-2') + n('FOC-3'), n('FOC-11'), 0, n('FOC-13'), n('FOC-15') + n('FOC-16'), 1];   // תחזוקה: קלוז׳ר/ארונית/פתיחה סגירה/פאנל לפי הסעיפים
   return [n('small') + n('med') + n('big') + n('feedCl'), n('cabIn') + n('cabBld') + n('cabVilla') + n('ppc') + n('c4') + n('c8'), n('rel'), n('open'), PNL7.reduce((a, p) => a + n('p' + p), 0), 1];
 }
 // all = כולל דיווחים שלא אושרו (בכמויות לפי קבלן)
@@ -4097,8 +4120,8 @@ function billSumHtml(co, rows, only) {
 }
 var bSel = { co: 'HOT', con: '' };
 function billCoHtml(rows) {
-  const counts = Object.fromEntries(BILL_LIST.map(c => [c, billCoRows(c, rows).length]));
-  if (!BILL_LIST.includes(bSel.co)) bSel.co = 'HOT';
+  const counts = Object.fromEntries(billList().map(c => [c, billCoRows(c, rows).length]));
+  if (!billList().includes(bSel.co)) bSel.co = billList()[0];
   const co = bSel.co, all = billCoRows(co, rows), cons = [...new Set(all.map(x => x.r.contractor_name || 'ללא קבלן'))].sort((a, b) => a.localeCompare(b, 'he'));
   if (bSel.con && !cons.includes(bSel.con)) bSel.con = '';
   const list = bSel.con ? all.filter(x => (x.r.contractor_name || 'ללא קבלן') === bSel.con) : all, head = billHead(co), qc = billQCols(co), C = BILL_CO[co];
@@ -4106,7 +4129,7 @@ function billCoHtml(rows) {
   const sums = head.map((h, c) => qc.includes(c) ? list.reduce((a, x) => a + (+x.cells[c] || 0), 0) : null);
   const edC = Object.fromEntries((edit && C.edit ? C.edit : []).map(h => [C.det.indexOf(h), h]));
   const td = (x, v, c) => c === scI ? apprTd(v) : edC[c] != null ? `<td class="${h2c(head[c])} be${x.edited[edC[c]] ? ' be-on' : ''}" contenteditable="true" spellcheck="false" data-be="${esc(x.r.report_id)}" data-bh="${esc(edC[c])}" title="${x.edited[edC[c]] ? 'נערך ידנית · מחיקת כל הטקסט מחזירה את הערך מהדיווח' : 'לחיצה לעריכה חופשית (רק מנהל)'}">${esc(v)}</td>` : c === exI ? `<td class="q">${edit ? `<input type="number" inputmode="decimal" step="any" data-bx="${esc(x.r.report_id)}" value="${esc(v)}" placeholder="₪" style="width:80px;text-align:center" title="סכום תיקונים/תוספות ב-₪ (רק מנהל)">` : esc(v)}</td>` : `<td class="${qc.includes(c) ? 'q' : h2c(head[c])}">${esc(v)}</td>`;
-  const tabs = BILL_LIST.map(c => `<button type="button" class="btn sm${c === co ? ' pri' : ''}" data-bco="${c}">${c} (${counts[c]})</button>`).join('');
+  const tabs = billList().map(c => `<button type="button" class="btn sm${c === co ? ' pri' : ''}" data-bco="${c}">${c} (${counts[c]})</button>`).join('');
   return `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><b>💰 טבלאות חיוב לפי חברה – ${esc(monthLabelOf(mSel.month))}</b>
       <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${tabs}<select id="b-con"><option value="">כל הקבלנים</option>${cons.map(n => `<option value="${esc(n)}"${n === bSel.con ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></span></div>
@@ -4185,9 +4208,9 @@ function buildMonthlyWorkbook(month, scope) {
   // 0. טבלת עבודות – שורה לכל דיווח
   try { XLSX.utils.book_append_sheet(wb, wtSheet(A.rows, ML, scopeTxt, stamp), 'טבלת עבודות'); } catch (e) { console.error(e); }
   // 0ב. טבלת חיוב לכל חברה – גיליון נפרד, כל הדיווחים (לפי הבחירה) עם סטטוס אישור בסוף
-  BILL_LIST.forEach(co => { try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'התחשבנות חודשית ' + co); } catch (e) { console.error(e); } });
+  billList().forEach(co => { try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'התחשבנות חודשית ' + co); } catch (e) { console.error(e); } });
   // 0ג. כמויות לכל חברה – שורה לכל יום + קבלן, עם מסננים
-  BILL_LIST.forEach(co => { try { XLSX.utils.book_append_sheet(wb, billQtySheet(co, mAgg(month, 'all').rows, ML, stamp), 'כמויות ' + co); } catch (e) { console.error(e); } });
+  billList().forEach(co => { try { XLSX.utils.book_append_sheet(wb, billQtySheet(co, mAgg(month, 'all').rows, ML, stamp), 'כמויות ' + co); } catch (e) { console.error(e); } });
   // 1. סיכום חודשי
   const s1 = A.names.map((n, i) => { const o = A.cons.get(n), R = 5 + i; return [n, o.n, o.a, o.p, o.x, { v: o.n ? o.a / o.n : 0, f: `IF(B${R}=0,0,C${R}/B${R})` }, o.days.size, o.cities.size, o.projects.size]; });
   const L1 = 4 + s1.length;
@@ -4213,7 +4236,7 @@ function buildMonthlyWorkbook(month, scope) {
     ['תאריך', 'יום', ...A.names, 'סה״כ'], s3, [14, 10, ...A.names.map(() => 14), 12], { numCols: A.names.map((_, i) => 2 + i).concat([2 + nc3]), total: t3,
       cellFill: (i, c, v, row) => { if (c < 2) return (row[1] === 'שישי' || row[1] === 'שבת') ? ['E2E8F0', '475569'] : null; return typeof v === 'number' && v > 0 && c < 2 + nc3 ? ['BBF7D0', '065F46'] : ((row[1] === 'שישי' || row[1] === 'שבת') ? ['F1F5F9'] : null); } }), 'פעילות יומית');
   // 4. גיליון לכל קבלן
-  const used = new Set([...BILL_LIST.map(c => 'התחשבנות חודשית ' + c), ...BILL_LIST.map(c => 'כמויות ' + c), 'טבלת עבודות', 'סיכום חודשי', 'כמויות לפי קבלן', 'פעילות יומית', 'פירוט דיווחים']);
+  const used = new Set([...billList().map(c => 'התחשבנות חודשית ' + c), ...billList().map(c => 'כמויות ' + c), 'טבלת עבודות', 'סיכום חודשי', 'כמויות לפי קבלן', 'פעילות יומית', 'פירוט דיווחים']);
   A.names.forEach(n => {
     const o = A.cons.get(n); let nm = String(n).replace(/[\\\/\?\*\[\]:]/g, '').trim().slice(0, 27) || 'קבלן'; let u = nm, k = 2; while (used.has(u)) u = nm + ' ' + (k++); used.add(u);
     const rows = [...o.rows].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.report_id).localeCompare(String(b.report_id)));
@@ -4326,7 +4349,7 @@ function renderMonthly() {
       <button class="btn pri" id="m-x" style="margin-inline-start:auto">⬇️ הורד אקסל חודשי</button>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${kp('דיווחים', A.rows.length)}${kp('אושרו', nA, 'var(--ok,#16a34a)')}${kp('ממתינים', A.rows.length - nA - nX, 'var(--warn,#d97706)')}${kp('לא אושרו', nX, 'var(--bad,#dc2626)')}${kp('קבלנים', A.names.length)}</div>
-    ${A.rows.length ? `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>📋 טבלת עבודות – ${esc(monthLabelOf(mSel.month))}</b><small style="color:var(--mut)">${mSel.scope === 'approved' ? 'רק דיווחים שאושרו' : 'כל הדיווחים'} · סטטוס אישור בעמודה האחרונה · שורה לכל דיווח · גלילה לצדדים</small></div>${wtHtml(A.rows)}</div>
+    ${A.rows.length && deptOf() !== 'hotmt' ? `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b>📋 טבלת עבודות – ${esc(monthLabelOf(mSel.month))}</b><small style="color:var(--mut)">${mSel.scope === 'approved' ? 'רק דיווחים שאושרו' : 'כל הדיווחים'} · סטטוס אישור בעמודה האחרונה · שורה לכל דיווח · גלילה לצדדים</small></div>${wtHtml(A.rows)}</div>
     ${billCoHtml(A.rows)}
     <div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px"><b>👷 סיכום לפי קבלן – ${esc(monthLabelOf(mSel.month))}</b>${tbl(['קבלן', 'דיווחים', 'אושרו', 'ממתינים', 'לא אושרו', '% אישור', 'ימי פעילות', 'ערים'], conBody)}</div>
     ${A.items.length ? `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b>🧮 כמויות לפי סעיף וקבלן${mFull ? ' – פירוט מלא' : ''}</b><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${mFull ? (hidN ? `<button type="button" class="btn sm" id="m-showall">הצג הכל (${hidN} מוסתרים)</button>` : '<small style="color:var(--mut)">✕ ליד סעיף מסתיר אותו מהמסך בלבד</small>') : ''}<button type="button" class="btn sm" id="m-full">${mFull ? 'תצוגה מקוצרת' : 'פירוט מלא של כל הסעיפים'}</button></span></div>${mFull ? tbl(['סעיף עבודה', 'סוג', ...A.names, 'סה״כ'], itemBody) : (shortBody ? tbl(['סעיף עבודה', ...A.names, 'סה״כ'], shortBody) : '<div class="msg" style="margin-top:8px">אין כמויות לחודש הזה.</div>')}</div>` : ''}
@@ -5200,7 +5223,7 @@ start();
     if (!(await needLibs())) return;
     try {
       const month = mSel.month, scope = mSel.scope, A = mAgg(month, scope), ML = monthLabelOf(month);
-      const rows = A.rows.filter(r => String(r.company || '').trim().toUpperCase() === co.toUpperCase());
+      const rows = A.rows.filter(r => co === MT_CO ? coKeyOf(r) === MT_CO : String(r.company || '').trim().toUpperCase() === co.toUpperCase());
       if (!rows.length) { showToast('אין דיווחים של ' + co + ' בחודש הזה'); return; }
       const scopeTxt = scope === 'approved' ? 'דיווחים שאושרו בלבד' : 'כל הדיווחים', stamp = `הופק ב-${new Date().toLocaleDateString('he-IL')}`;
       const st = r => r.approval_status === 'approved' ? 'a' : r.approval_status === 'rejected' ? 'x' : 'p';
@@ -5211,7 +5234,7 @@ start();
       const sumData = [...by].sort((a, b) => b[1].n - a[1].n).map(([c, o]) => [c, o.n, o.a, o.p, o.x]);
       try { XLSX.utils.book_append_sheet(wb, simpleSheet(`דוח חודשי ${co} – ${ML} · ${rows.length} דיווחים · ✓ ${nA} אושרו · ⏳ ${rows.length - nA - nX} ממתינים · ✕ ${nX} לא אושרו`,
         ['קבלן', 'דיווחים', 'אושרו', 'ממתינים', 'לא אושרו'], sumData, [24, 12, 12, 12, 12], [1, 2, 3, 4], ['סה״כ', rows.length, nA, rows.length - nA - nX, nX]), 'סיכום'); } catch (e) { console.error(e); }
-      if (BILL_LIST.includes(co)) {
+      if (billList().includes(co)) {
         try { XLSX.utils.book_append_sheet(wb, billCoSheet(co, A.rows, ML, stamp), 'התחשבנות חודשית ' + co); } catch (e) { console.error(e); }
         try { XLSX.utils.book_append_sheet(wb, billQtySheet(co, mAgg(month, 'all').rows, ML, stamp), 'כמויות ' + co); } catch (e) { console.error(e); }
       }
@@ -5226,7 +5249,7 @@ start();
     try {
       const list = document.getElementById('list'); if (!list || view !== 'monthly') return r;
       const A = mAgg(mSel.month, mSel.scope), ML = monthLabelOf(mSel.month);
-      const cos = BILL_LIST.map(co => [co, A.rows.filter(x => String(x.company || '').trim().toUpperCase() === co.toUpperCase()).length]);
+      const cos = billList().map(co => [co, A.rows.filter(x => co === MT_CO ? coKeyOf(x) === MT_CO : String(x.company || '').trim().toUpperCase() === co.toUpperCase()).length]);
       const box = document.createElement('div');
       box.style.cssText = 'background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:0 0 14px;box-shadow:var(--shadow-sm)';
       box.innerHTML = `<b>📄 דוח חודשי לכל חברה – ${esc(ML)}</b><div style="color:var(--mut);font-size:13px;margin:4px 0 10px">אקסל נפרד לכל חברה: סיכום לפי קבלן, טבלת חיוב, כמויות וטבלת עבודות</div>
@@ -5663,7 +5686,7 @@ window.addEventListener('load', () => {
     const out = orig.apply(this, a);
     try {
       const x = document.getElementById('m-x');
-      if (x && !document.getElementById('m-hotact')) {
+      if (x && !document.getElementById('m-hotact') && deptOf() !== 'hotmt') {   // 14.12 לא בתחזוקה
         const b = document.createElement('button'); b.className = 'btn'; b.id = 'm-hotact'; b.type = 'button';
         b.textContent = '⬇️ הפעלות HOT לפי יישוב'; b.onclick = exportHotActXlsx;
         x.insertAdjacentElement('beforebegin', b); b.style.marginInlineStart = 'auto'; x.style.marginInlineStart = '0';
