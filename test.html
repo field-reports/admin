@@ -1236,6 +1236,10 @@ function valFmt(v){ if(Array.isArray(v)) v=v.join(', '); v=String(v==null?'':v);
 const SB = 'https://oisozmbfaebtqicleufm.supabase.co';
 const KEY = 'sb_publishable_8F8GsbT_3oCguIchXRwe0A_zATL1KWA';
 const BUCKET = 'report-photos';
+// 14.12 בתחזוקת HOT שם הפרויקט נקרא "מתחם"
+const isMtView = () => typeof deptOf === 'function' && deptOf() === 'hotmt';
+const pjLbl = () => isMtView() ? 'מתחם' : 'פרויקט / אתר';
+const lblOf = (k, r) => k === 'project' && r && typeof isMtRep === 'function' && isMtRep(r) ? 'מתחם' : (LABELS[k] || k);
 const LABELS = {
   report_id: 'מזהה דיווח',
   contractor_name: 'קבלן מבצע',
@@ -2038,7 +2042,7 @@ function renderShell(extra = '') {
         </div>
         <div class="filters">
           <select id="fk"><option value="">כל החברות</option>${companies.map(n => `<option value="${esc(n)}"${n === fCompany ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
-          <select id="fp"><option value="">כל הפרויקטים</option>${projects.map(n => `<option value="${esc(n)}"${n === fProject ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+          <select id="fp"><option value="">${isMtView() ? 'כל המתחמים' : 'כל הפרויקטים'}</option>${projects.map(n => `<option value="${esc(n)}"${n === fProject ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <select id="fc"><option value="">כל הקבלנים</option>${names.map(n => `<option value="${esc(n)}"${n === fContractor ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <select id="fct"><option value="">כל הערים</option>${cities.map(n => `<option value="${esc(n)}"${n === fCity ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <label>מתאריך <input type="date" id="ff" value="${esc(fFrom)}"></label>
@@ -2149,7 +2153,7 @@ function _refreshInner() {
     </div>
     <div class="stat k-violet">
       <div class="k-ico">${ic("building", 24)}</div>
-      <div class="k-body"><span class="k-label">פרויקטים ואתרים</span><b>${projectsCount}</b>
+      <div class="k-body"><span class="k-label">${isMtView() ? 'מתחמים' : 'פרויקטים ואתרים'}</span><b>${projectsCount}</b>
         <small>${contractors} קבלנים פעילים</small></div>
     </div>
     <div class="stat k-amber">
@@ -2164,7 +2168,7 @@ function _refreshInner() {
         <small>${gpsPct}% כיסוי מיקום מאומת</small></div>
     </div>`;
 
-  const chipDefs = [['חיפוש', query, () => { query = ''; }], ['חברה', fCompany, () => { fCompany = ''; }], ['פרויקט', fProject, () => { fProject = ''; }], ['קבלן', fContractor, () => { fContractor = ''; }], ['עיר', fCity, () => { fCity = ''; }], ['מתאריך', fFrom, () => { fFrom = ''; }], ['עד', fTo, () => { fTo = ''; }], ['סטטוס', fStatus === 'pending' ? 'ממתינים לאישור' : fStatus, () => { fStatus = ''; }], ['שמירה בשרת', fSaved === 'no' ? 'טרם נשמרו' : fSaved === 'yes' ? 'נשמרו' : '', () => { fSaved = ''; }]].filter(c => c[1]);
+  const chipDefs = [['חיפוש', query, () => { query = ''; }], ['חברה', fCompany, () => { fCompany = ''; }], [isMtView() ? 'מתחם' : 'פרויקט', fProject, () => { fProject = ''; }], ['קבלן', fContractor, () => { fContractor = ''; }], ['עיר', fCity, () => { fCity = ''; }], ['מתאריך', fFrom, () => { fFrom = ''; }], ['עד', fTo, () => { fTo = ''; }], ['סטטוס', fStatus === 'pending' ? 'ממתינים לאישור' : fStatus, () => { fStatus = ''; }], ['שמירה בשרת', fSaved === 'no' ? 'טרם נשמרו' : fSaved === 'yes' ? 'נשמרו' : '', () => { fSaved = ''; }]].filter(c => c[1]);
   const chipBox = $('#chips');
   if (chipBox) {
     chipBox.innerHTML = chipDefs.map((c, k) => `<span class="fchip"><b>${c[0]}:</b> ${esc(c[1])}<button type="button" data-chip="${k}" aria-label="הסרת סינון">${ic('x', 12)}</button></span>`).join('');
@@ -2780,7 +2784,7 @@ function buildReportSheet(r, items, srcOf = u => su(u), part = '') {
           <div style="font-size:13px;opacity:0.9">מזהה דיווח: #${esc(r.report_id)} | הופק בתאריך: ${new Date().toLocaleDateString('he-IL')}</div>
         </div>
         <table><tbody>
-          ${keys.map(k => `<tr><th style="width:32%">${esc(LABELS[k] || k)}</th>${pdfTd(k, r[k])}</tr>`).join('')}
+          ${keys.map(k => `<tr><th style="width:32%">${esc(lblOf(k, r))}</th>${pdfTd(k, r[k])}</tr>`).join('')}
           ${gps ? `<tr><th>נ.צ (קואורדינטות)</th><td style="direction:ltr;text-align:right">${esc(ncText(gps))}</td></tr>` : ''}
         </tbody></table>
         ${lines.length ? `
@@ -3134,7 +3138,7 @@ function renderList(rows) {
   const head = `<div class="list-head" role="row"><span></span><div class="lh-cols">
       <button type="button" data-sort="date">תאריך ביצוע${arrow('date')}</button>
       <button type="button" data-sort="contractor">קבלן מבצע${arrow('contractor')}</button>
-      <button type="button" data-sort="project">פרויקט / אתר${arrow('project')}</button>
+      <button type="button" data-sort="project">${pjLbl()}${arrow('project')}</button>
       <span class="lh-unit">מספר</span>
       <button type="button" data-sort="company">חברה ופרטים${arrow('company')}</button></div><span class="lh-side">פעולות</span></div>`;
   const anyFilter = query || fCompany || fProject || fContractor || fCity || fFrom || fTo;
@@ -3268,7 +3272,7 @@ function renderGalleryHub(rows) {
       <select id="gb-sel" style="padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card-alt);color:var(--tx);font-weight:600">
         <option value="company_project"${galleryGroupBy === 'company_project' ? ' selected' : ''}>🏢 חברה ⬅ 📁 פרויקט (היררכי)</option>
         <option value="company"${galleryGroupBy === 'company' ? ' selected' : ''}>🏢 חברה / לקוח</option>
-        <option value="project"${galleryGroupBy === 'project' ? ' selected' : ''}>📁 פרויקט / אתר</option>
+        <option value="project"${galleryGroupBy === 'project' ? ' selected' : ''}>📁 ${pjLbl()}</option>
         <option value="category"${galleryGroupBy === 'category' ? ' selected' : ''}>🏷️ קטגוריית תמונה</option>
       </select>
       <span style="color:var(--mut);font-size:13px;font-weight:600">סה״כ ${allItems.length} תמונות</span>
@@ -3574,13 +3578,13 @@ function renderPlaces(rows) {
   $('#list').innerHTML = `
     <div class="map-bar">
       <div class="seg"><button type="button" data-tomap="1">🗺️ מפה</button><button type="button" class="on">📍 רשימת מיקומים</button></div>
-      <b style="font-size:16px">לפי ערים ופרויקטים</b>
+      <b style="font-size:16px">${isMtView() ? 'לפי ערים ומתחמים' : 'לפי ערים ופרויקטים'}</b>
       <span class="muted">${pts.length} מיקומים · ${cities.length} ערים</span>
       <span style="margin-inline-start:auto;display:flex;gap:8px"><button class="btn ok" id="plSave" type="button" title="שמירת כל המיקומים בתיקייה: עיר ← פרויקט">💾 שמירה בשם (תיקייה)</button><button class="btn" id="plOpen" type="button">פתח הכל</button><button class="btn" id="plClose" type="button">סגור הכל</button></span>
     </div>
     ${pts.length ? `<div class="places">${cities.map(([city, pm], ci) => `
       <details class="fold"${ci === 0 ? ' open' : ''}>
-        <summary><span class="f-ico">📁</span><b>${esc(city)}</b><span class="pill">${countOf(pm)} מיקומים</span><span class="pill alt">${pm.size} פרויקטים</span></summary>
+        <summary><span class="f-ico">📁</span><b>${esc(city)}</b><span class="pill">${countOf(pm)} מיקומים</span><span class="pill alt">${pm.size} ${isMtView() ? 'מתחמים' : 'פרויקטים'}</span></summary>
         <div class="fold-body">${[...pm.entries()].sort((a, b) => b[1].length - a[1].length).map(([proj, list]) => `
           <details class="fold sub"${ci === 0 ? ' open' : ''}>
             <summary><span class="f-ico">📂</span><b>${esc(proj)}</b><span class="pill">${list.length}</span></summary>
@@ -3767,7 +3771,7 @@ function buildWorkbook(rows, title, subtitle) {
   add('פרטי הדיווח', 'חברה / לקוח', 'text', 16, r => r.company || '');
   add('פרטי הדיווח', 'קבלן מבצע', 'text', 18, r => r.contractor_name || '');
   add('פרטי הדיווח', 'תאריך ביצוע', 'center', 13, (r, i) => perReport[i].top.date);
-  add('פרטי הדיווח', 'פרויקט / אתר', 'text', 24, (r, i) => perReport[i].top.project);
+  add('פרטי הדיווח', pjLbl(), 'text', 24, (r, i) => perReport[i].top.project);
   add('פרטי הדיווח', 'עיר', 'text', 14, (r, i) => perReport[i].top.city);
   add('פרטי הדיווח', 'כתובת', 'text', 26, (r, i) => perReport[i].top.address);
   add('פרטי הדיווח', 'גוב / עמוד', 'center', 14, r => { const u = unitOf(r, null); return u ? u.text : ''; });
@@ -4035,7 +4039,7 @@ const MT_ITEMS = [['איתור תקלה', 'ATK'],
   ['FOC-15 Patch panel 24', 'FOC-15'], ['FOC-16 Patch panel 36', 'FOC-16'],
   ['FOE-5 מפצל 1:4', 'FOE-5'], ['FOE-6 מפצל 1:8', 'FOE-6'], ['FOE-8 MUX CWDM', 'FOE-8'],
   ['FOT-1 OTDR סיב בודד', 'FOT-1'], ['FOT-2 OTDR כבל 12', 'FOT-2'], ['FOC-14 הקפצת צוות (שעות)', 'FOC-14']];
-BILL_CO[MT_CO] = { det: ['קבלן', 'תאריך', 'טיקט', 'פרויקט', 'עיר', 'כתובת', 'ארונית', 'קטגוריה', 'סוג', 'סוג סגירה', 'תאור התקלה', 'פתרון', 'הערות'], edit: ['פרויקט', 'עיר', 'כתובת', 'הערות'], items: MT_ITEMS, extra: 'תיקונים/תוספות' };
+BILL_CO[MT_CO] = { det: ['קבלן', 'תאריך', 'טיקט', 'מתחם', 'עיר', 'כתובת', 'ארונית', 'קטגוריה', 'סוג', 'סוג סגירה', 'תאור התקלה', 'פתרון', 'הערות'], edit: ['מתחם', 'עיר', 'כתובת', 'הערות'], items: MT_ITEMS, extra: 'תיקונים/תוספות' };
 // הכמויות של דיווח תחזוקה – מהשדות שנבחרו באפליקציה (uq:<קוד>)
 function mtQ(r) {
   const d = rawOf(r) || {}, o = { old: false, d };
@@ -4540,7 +4544,7 @@ function fmt(k, v) {
 /* מנהלים: תיקון שם הפרויקט בלבד (שאר השדות נעולים). נרשם ביומן הפעולות */
 async function editProject(id) {
   const r = reports.find(x => x.report_id === id); if (!r || !canApprove()) return;
-  const v = await dlg({ title: 'עריכת שם פרויקט', text: 'משנה רק את שם הפרויקט של הדיווח. שאר הפרטים לא משתנים.', input: true, value: r.project || '', placeholder: 'שם פרויקט / מפה', required: true, requiredMsg: 'שם הפרויקט לא יכול להיות ריק', ok: 'שמור' });
+  const v = await dlg({ title: isMtRep(r) ? 'עריכת מתחם' : 'עריכת שם פרויקט', text: isMtRep(r) ? 'משנה רק את המתחם של הדיווח. שאר הפרטים לא משתנים.' : 'משנה רק את שם הפרויקט של הדיווח. שאר הפרטים לא משתנים.', input: true, value: r.project || '', placeholder: 'שם פרויקט / מפה', required: true, requiredMsg: 'שם הפרויקט לא יכול להיות ריק', ok: 'שמור' });
   if (v === null) return;
   const name = String(v).trim();
   if (!name || name === (r.project || '')) return;
@@ -4622,7 +4626,7 @@ async function openDetail(id, part) {
     </div>`;
   const metaCardsHtml = allMetaKeys.map(k => `
     <div class="meta-box">
-      <div class="lbl">${esc(LABELS[k] || k)}${k === 'project' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editProject('${esc(r.report_id)}')" title="תיקון שם הפרויקט בלבד">✏️ ערוך</button>` : ''}${k === 'company' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editCompany('${esc(r.report_id)}')" title="תיקון שם החברה / הלקוח בלבד">✏️ ערוך</button>` : ''}</div>
+      <div class="lbl">${esc(lblOf(k, r))}${k === 'project' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editProject('${esc(r.report_id)}')" title="תיקון שם הפרויקט בלבד">✏️ ערוך</button>` : ''}${k === 'company' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editCompany('${esc(r.report_id)}')" title="תיקון שם החברה / הלקוח בלבד">✏️ ערוך</button>` : ''}</div>
       <div class="val">${fmt(k, r[k])}</div>
     </div>
   `).join('') + ((rawOf(r) || {}).appv ? `
@@ -4751,7 +4755,7 @@ async function openDetail(id, part) {
         </div>
         <table>
           <tbody>
-            ${allMetaKeys.map(k => `<tr><th style="width:32%">${esc(LABELS[k] || k)}</th>${pdfTd(k, r[k])}</tr>`).join('')}
+            ${allMetaKeys.map(k => `<tr><th style="width:32%">${esc(lblOf(k, r))}</th>${pdfTd(k, r[k])}</tr>`).join('')}
             ${gps ? `<tr><th>נ.צ (קואורדינטות)</th><td style="direction:ltr;text-align:right">${esc(ncText(gps))}</td></tr>` : ''}
           </tbody>
         </table>
