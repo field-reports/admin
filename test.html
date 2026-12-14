@@ -1268,6 +1268,7 @@ function isMtRep(r) {
   } catch (e) { return false; }
 }
 const deptOf = () => userDept === 'hotmt' ? 'hotmt' : dept;
+const isMtMgr = () => userRole === 'manager' && userDept === 'hotmt';   // מנהל מחלקת תחזוקה – מנהל רק את הטכנאים שלו
 function setReps(arr) { allReports = arr; reports = arr.filter(r => isMtRep(r) === (deptOf() === 'hotmt')); }
 function switchDept(d) { uSel = ''; dept = d; try { localStorage.setItem('dash_dept', d); } catch (e) {} setReps(allReports); view = 'list'; renderShell(); }
 const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', contractor: 'קבלן' };
@@ -2012,7 +2013,7 @@ function renderShell(extra = '') {
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
           <button class="btn" id="tgrp">${ic("wrench")} ניהול <span class="nbadge" id="tgn" style="display:none"></span> <span id="tgar" style="margin-inline-start:auto;font-size:11px">${admOpen ? '▲' : '▼'}</span></button>
-          ${userRole === 'admin' ? `<button class="btn adm-sub" id="tu"${admOpen ? '' : ' hidden'}>${ic("users")} משתמשים <span class="nbadge" id="tun" style="display:none"></span></button>` : ''}
+          ${userRole === 'admin' || isMtMgr() ? `<button class="btn adm-sub" id="tu"${admOpen ? '' : ' hidden'}>${ic("users")} משתמשים <span class="nbadge" id="tun" style="display:none"></span></button>` : ''}
           ${userRole === 'admin' ? `<button class="btn adm-sub" id="tn"${admOpen ? '' : ' hidden'}>${ic("bell")} הודעות</button>` : ''}
           ${admPushOk() ? `<button class="btn adm-sub" id="tb"${admOpen ? '' : ' hidden'}>${admPushLabel()}</button>` : ''}
           <button class="btn adm-sub" id="ta"${admOpen ? '' : ' hidden'}>${ic("chart")} ניתוח וסטטיסטיקה</button>
@@ -2195,6 +2196,7 @@ function _refreshInner() {
   if (view === 'map') renderMap(rows);
   else if (view === 'places') renderPlaces(rows);
   else if (view === 'users' && userRole === 'admin') renderUsers();
+  else if (view === 'users' && isMtMgr()) renderMtUsers();
   else if (view === 'mfa') renderMfaView();
   else if (view === 'log' && userRole === 'admin') renderAuditLog();
   else if (view === 'bin' && userRole === 'admin') renderBin();
@@ -2525,6 +2527,63 @@ async function renderStorage() {
     card('📈 קצב וצפי', row('דיווחים בסה״כ', d.reports.toLocaleString('he-IL')) + row('דיווחים ב-30 הימים האחרונים', d.reports_30d) + row('תמונות ב-30 הימים האחרונים', d.photos_30d + ' (' + fmtB(d.bytes_30d) + ')')
       + row('צריכה ממוצעת ליום', fmtB(perDay)) + row('צפי להגעה למגבלה בקצב הזה', '<span style="color:' + col(pF) + '">' + eta + '</span>')) +
     `<small style="color:var(--mut)">מנוי Pro: 100 GB קבצים · 8 GB בסיס נתונים · 250 GB תעבורה בחודש · גיבוי יומי (7 ימים) · הפרויקט לא נעצר. ה-PDF נוצר במכשיר ואינו תופס מקום.</small>`;
+}
+/* 14.12 משתמשים למנהל תחזוקה: רק טכנאי התחזוקה. יצירה דרך הפונקציה create-mt-user, עדכון/הוצאה דרך פונקציות SQL
+   (supabase_mt_users.sql) שבודקות בשרת שהוא מנהל תחזוקה ושהטכנאי שייך לתחזוקה – הוא לא רואה ולא נוגע במשתמשי האופטיקה. */
+async function renderMtUsers() {
+  $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
+  const rpc = (fn, body) => api(`${SB}/rest/v1/rpc/${fn}`, { method: 'POST', body: JSON.stringify(body || {}) });
+  const r = await rpc('mt_list_users');
+  if (!r.ok) { $('#list').innerHTML = '<div class="err">לא ניתן לטעון את משתמשי התחזוקה. מנהל המערכת צריך להריץ ב-Supabase את supabase_mt_users.sql.</div>'; return; }
+  const users = await r.json();
+  const tech = u => u.role === 'contractor';
+  const langSel = u => `<select data-mlang="${esc(u.id)}"><option value="he"${u.lang !== 'ru' ? ' selected' : ''}>עברית</option><option value="ru"${u.lang === 'ru' ? ' selected' : ''}>Русский</option></select>`;
+  $('#list').innerHTML = `
+    <div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)">
+      <b>➕ טכנאי חדש למחלקת התחזוקה</b>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <input id="mu-email" type="email" dir="ltr" placeholder="אימייל" style="flex:2 1 200px">
+        <input id="mu-pass" type="text" dir="ltr" placeholder="סיסמה (לפחות 8 תווים)" style="flex:1 1 160px">
+        <input id="mu-cn" placeholder="שם קבלן (כפי שיופיע בדיווחים)" style="flex:1 1 180px">
+        <input id="mu-fn" placeholder="שם מלא (לברכה)" style="flex:1 1 150px">
+        <select id="mu-lang"><option value="he">עברית</option><option value="ru">Русский</option></select>
+        <button class="btn pri" id="mu-add">צור טכנאי</button>
+      </div>
+      <small style="color:var(--mut)">הטכנאי נוצר מאומת ויכול להתחבר מיד לאפליקציה, עם כפתור "תחזוקת HOT".</small>
+    </div>
+    <div style="overflow-x:auto"><table class="work-table">
+      <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>שם קבלן (כפי שמופיע בדיווחים)</th><th>שפת אפליקציה</th><th></th></tr></thead>
+      <tbody>${users.map(u => tech(u) ? `<tr>
+        <td style="direction:ltr;text-align:right">${esc(u.email || '')}</td>
+        <td><input data-mfn="${esc(u.id)}" value="${esc(u.full_name || '')}" placeholder="שם להצגה בברכה"></td>
+        <td><input data-mcn="${esc(u.id)}" value="${esc(u.contractor_name || '')}"></td>
+        <td>${langSel(u)}</td>
+        <td style="white-space:nowrap"><button class="btn sm pri" data-msave="${esc(u.id)}">שמירה</button> <button class="btn sm" data-mrm="${esc(u.id)}" data-em="${esc(u.email || '')}">הוצאה מהתחזוקה</button></td>
+      </tr>` : `<tr><td style="direction:ltr;text-align:right">${esc(u.email || '')}${u.id === userId ? ' <span class="role-pill">אתה</span>' : ''}</td><td>${esc(u.full_name || '')}</td><td colspan="3"><span class="role-pill">${esc(ROLE_LABELS[u.role] || u.role || '')}</span></td></tr>`).join('') || '<tr><td colspan="5" class="msg">אין עדיין טכנאים בתחזוקה.</td></tr>'}</tbody>
+    </table></div>
+    <small style="color:var(--mut);display:block;margin-top:8px">איפוס סיסמה ושינוי תפקידים – דרך מנהל המערכת.</small>`;
+  const errOf = async x => { try { const j = await x.json(); return j.message || j.error || ''; } catch (e) { return ''; } };
+  document.querySelectorAll('[data-msave]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.msave, v = a => (document.querySelector(`[data-${a}="${id}"]`) || {}).value || '';
+    const x = await rpc('mt_update_user', { target: id, p_full_name: v('mfn'), p_contractor_name: v('mcn'), p_lang: v('mlang') });
+    showToast(x.ok ? 'נשמר' : 'השמירה נכשלה ' + (await errOf(x)));
+  });
+  document.querySelectorAll('[data-mrm]').forEach(b => b.onclick = async () => {
+    if (!(await dlg({ title: 'הוצאה מהתחזוקה', text: b.dataset.em + ' לא יראה יותר את "תחזוקת HOT" באפליקציה. החשבון עצמו לא נמחק. להמשיך?', ok: 'הוצא', danger: true }))) return;
+    const x = await rpc('mt_remove_user', { target: b.dataset.mrm });
+    if (x.ok) { showToast('הטכנאי הוצא מהתחזוקה'); renderMtUsers(); } else showToast('הפעולה נכשלה ' + (await errOf(x)));
+  });
+  $('#mu-add').onclick = async () => {
+    const email = $('#mu-email').value.trim(), password = $('#mu-pass').value, cn = $('#mu-cn').value.trim();
+    if (!email || password.length < 8) { showToast('יש להזין אימייל וסיסמה של 8 תווים לפחות'); return; }
+    if (!cn) { showToast('יש למלא שם קבלן'); return; }
+    const btn = $('#mu-add'); btn.disabled = true;
+    let x = null, j = {};
+    try { x = await api(`${SB}/functions/v1/create-mt-user`, { method: 'POST', body: JSON.stringify({ email, password, contractor_name: cn, full_name: $('#mu-fn').value.trim(), lang: $('#mu-lang').value }) }); j = await x.json().catch(() => ({})); } catch (e) {}
+    btn.disabled = false;
+    if (x && x.ok && j.ok) { showToast('הטכנאי נוצר – אפשר להתחבר מיד'); renderMtUsers(); return; }
+    dlg({ title: 'יצירת הטכנאי נכשלה', text: j.error || (x && x.status === 404 ? 'הפונקציה create-mt-user עוד לא הועלתה ל-Supabase. פנה למנהל המערכת.' : 'נסה שוב'), ok: 'הבנתי', noCancel: true });
+  };
 }
 var uSel = '';   // 14.12 סינון משתמשים לפי מחלקה: '' = הכל, 'mt' = תחזוקת HOT, 'opt' = אופטיקה
 async function renderUsers() {
