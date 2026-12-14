@@ -2612,7 +2612,7 @@ const savePill = r => {
   const on = isSaved(r), info = savedInfo(r);
   return `<span class="sv-pill ${on ? 'on' : 'off'}" title="${on ? 'נשמר בשרת החברה ' + esc(info) : 'טרם נשמר בשרת החברה'}">${on ? '💾 נשמר' + (r.exported_by ? ' · ' + esc(r.exported_by) : '') + (r.exported_at ? ' · ' + esc(new Date(r.exported_at).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })) : '') : 'טרם נשמר'}</span>`;
 };
-const sideActions = r => {
+const sideActions = (r, part = '') => {
   const id = esc(r.report_id), g = gpsOf(r);
   return `<div class="row-side" onclick="event.stopPropagation()">
     <div class="side-top">${apprBadge(r)}${savePill(r)}</div>
@@ -2622,7 +2622,7 @@ const sideActions = r => {
       <button type="button" class="appr-btn" title="הערה" onclick="apprSet('${id}','note',event)">💬</button>
     </div>` : ''}
     <div class="side-ico">
-      <button type="button" title="שמירה בשם (PDF) למחשב" onclick="quickSave('${id}',event)">💾</button>
+      <button type="button" title="${part === 'cab' ? 'שמירה בשם – PDF ארון בלבד' : part === 'act' ? 'שמירה בשם – PDF הפעלה בלבד' : 'שמירה בשם (PDF) למחשב'}${part && partSaved(r, part) ? ' (כבר נשמר)' : ''}" onclick="quickSave('${id}',event,'${part}')">${part && partSaved(r, part) ? '✅' : '💾'}</button>
       ${g ? `<a title="ניווט ב-Waze" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes" onclick="event.stopPropagation()">🚗</a>
       <a title="Google Maps" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${g.latitude},${g.longitude}" onclick="event.stopPropagation()">🗺️</a>
       <button type="button" title="העתק נ.צ" onclick="event.stopPropagation();copyNC('${esc(ncText(g))}')">📋</button>` : ''}
@@ -2762,9 +2762,10 @@ async function copyWaMsg(r) { try { await navigator.clipboard.writeText(waMsg(r)
 async function savePdfFor(id, o = {}) {
   const r = reports.find(x => x.report_id === id); if (!r) return;
   if (_pdfBusy) { showToast('קובץ אחר בהכנה, אנא המתן'); return; }
-  // ארונית + הפעלה: שני קבצים – בוחרים תיקייה אחת ושני ה-PDF נשמרים בה (בלי תמיכה – הורדה רגילה של שניהם)
-  if (isCabAct(r)) return savePdfPairFor(r, o);
-  const name = pdfName(r);
+  // ארונית + הפעלה (14.12): כל קובץ נשמר לבד, לתיקייה שבוחרים לו (שורת הארונית = PDF ארון, שורת ההפעלה = PDF הפעלה)
+  const part = isCabAct(r) && (o.part === 'cab' || o.part === 'act') ? o.part : '';
+  if (isCabAct(r) && !part) return savePdfPairFor(r, o);
+  const name = pdfName(r, part);
   let handle = null;
   // חשוב: זו הפעולה הראשונה, לפני כל await – כך החלון נפתח מיד
   if (window.showSaveFilePicker) {
@@ -2777,15 +2778,23 @@ async function savePdfFor(id, o = {}) {
   showToast('מכין PDF…');
   let ok = false;
   try {
-    const blob = await buildPdfBlob(r);
+    const blob = await buildPdfBlob(r, part);
     if (handle) { const w = await handle.createWritable(); await w.write(blob); await w.close(); }
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
     ok = true;
     // בלי קובץ טקסט נפרד: התקציר נמצא בשם הקובץ (לחיפוש). ההודעה המלאה מועתקת ללוח אם הדפדפן מאפשר
     let copied = false;
     try { copied = await copyWaMsg(r); } catch (e) {}
-    showToast('ה-PDF נשמר' + (copied ? ' · ההודעה הועתקה ללוח' : ''));
-    await markSaved(r);
+    if (part) {
+      // הדיווח מסומן "נשמר" רק אחרי ששני הקבצים (ארון + הפעלה) נשמרו
+      const other = part === 'cab' ? 'act' : 'cab', both = partSaved(r, other) || isSaved(r);
+      setPartSaved(r, part);
+      showToast((part === 'cab' ? 'PDF ארון נשמר' : 'PDF הפעלה נשמר') + (both ? '' : ' · נשאר לשמור ' + (other === 'cab' ? 'PDF ארון' : 'PDF הפעלה')) + (copied ? ' · ההודעה הועתקה ללוח' : ''));
+      if (both) await markSaved(r);
+    } else {
+      showToast('ה-PDF נשמר' + (copied ? ' · ההודעה הועתקה ללוח' : ''));
+      await markSaved(r);
+    }
   } catch (e) {
     // אם כבר נוצר קובץ ריק בחלון "שמירה בשם" – מוחקים אותו, כדי שלא יישאר קובץ פגום
     if (handle && handle.remove) { try { await handle.remove(); } catch (e2) {} }
@@ -2794,8 +2803,13 @@ async function savePdfFor(id, o = {}) {
     try { await dlg({ title: 'יצירת ה-PDF נכשלה', text: 'הדיווח לא סומן כנשמר. פרטי השגיאה (לשלוח לבדיקה): ' + ((e && (e.name + ': ' + e.message)) || e), ok: 'הבנתי', noCancel: true }); } catch (e3) {}
   } finally { _pdfBusy = false; }
   if (ok) refresh();
-  if (btn) { btn.disabled = false; btn.textContent = ok ? '✅ נשמר – שמירה בשם שוב' : label; }
+  if (btn) { btn.disabled = false; btn.textContent = ok ? (part === 'cab' ? '✅ PDF ארון נשמר – שוב' : part === 'act' ? '✅ PDF הפעלה נשמר – שוב' : '✅ נשמר – שמירה בשם שוב') : label; }
 }
+/* מעקב מקומי: איזה מבין שני הקבצים (ארון / הפעלה) כבר נשמר במחשב הזה */
+const PART_KEY = 'dash-part-saved';
+function _partSet() { try { return new Set(JSON.parse(localStorage.getItem(PART_KEY) || '[]')); } catch (e) { return new Set(); } }
+function partSaved(r, part) { return _partSet().has(r.report_id + ':' + part); }
+function setPartSaved(r, part) { try { const st = _partSet(); st.add(r.report_id + ':' + part); localStorage.setItem(PART_KEY, JSON.stringify([...st].slice(-3000))); } catch (e) {} }
 async function savePdfPairFor(r, o = {}) {
   let dir = null;
   if (window.showDirectoryPicker) {
@@ -2860,9 +2874,9 @@ async function bulkPdf(ids) {
   showToast(`נשמרו ${done} קובצי PDF${dir ? ' בתיקייה שבחרת' : ' (קובץ ZIP)'}${failed ? ' · ' + failed + ' נכשלו' : ''}`);
   refresh();
 }
-function quickSave(id, ev) {
+function quickSave(id, ev, part) {
   if (ev) ev.stopPropagation();
-  savePdfFor(id, {});
+  savePdfFor(id, { part: part || '' });
 }
 function shareWa(id, ev) {
   if (ev) ev.stopPropagation();
@@ -3035,7 +3049,7 @@ function renderList(rows) {
           ${gpsOf(r) ? `<span class="nc-chip" title="נקודת ציון">🧭 נ.צ ${esc(ncText(gpsOf(r)))}</span>` : ''}
         </div>
       </div>
-      ${sideActions(r)}
+      ${sideActions(r, part)}
     </div>`;
   }).join('') : `<div class="empty">${ic('inbox', 40)}<div><b>לא נמצאו דיווחים</b></div><div class="muted">${anyFilter ? 'אין דיווחים התואמים לחיפוש או לסינון הנוכחי.' : 'עדיין לא התקבלו דיווחים.'}</div>${anyFilter ? '<button type="button" class="btn pri" id="emptyClr">ניקוי סינון</button>' : ''}</div>`;
   if ($('#emptyClr')) $('#emptyClr').onclick = () => $('#fx').click();
@@ -4516,7 +4530,7 @@ async function openDetail(id) {
     <div class="actions-footer">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn pri" id="pr">🖨️ הפקת PDF / הדפסה נקייה</button>
-        <button class="btn" id="sv">${isSaved(r) ? '✅ נשמר – שמירה בשם שוב' : '💾 שמירה בשם (PDF)…'}</button>
+        ${isCabAct(r) ? `<button class="btn" id="svc">${partSaved(r, 'cab') ? '✅ PDF ארון נשמר – שוב' : '💾 שמירה בשם – PDF ארון…'}</button><button class="btn" id="sva">${partSaved(r, 'act') ? '✅ PDF הפעלה נשמר – שוב' : '💾 שמירה בשם – PDF הפעלה…'}</button>` : `<button class="btn" id="sv">${isSaved(r) ? '✅ נשמר – שמירה בשם שוב' : '💾 שמירה בשם (PDF)…'}</button>`}
         ${canApprove() ? `<button class="btn" id="sm">${isSaved(r) ? '↩️ בטל סימון "נשמר בשרת"' : '☑️ סמן כנשמר בשרת החברה'}</button>` : ''}
         ${isSaved(r) ? `<span style="align-self:center;font-size:12.5px;color:#166534;font-weight:700">💾 נשמר בשרת ${esc(savedInfo(r))}</span>` : ''}
         <button class="btn" id="cl">סגירה</button>
@@ -4602,7 +4616,9 @@ async function openDetail(id) {
   };
 
   // שמירה בשם: חלון בחירת הנתיב נפתח מיד בלחיצה (לפני כל עיבוד), וההכנה רצה אחריו
-  $('#sv').onclick = () => { const btn = $('#sv'); savePdfFor(id, { btn, label: btn.textContent }); };
+  if ($('#sv')) $('#sv').onclick = () => { const btn = $('#sv'); savePdfFor(id, { btn, label: btn.textContent }); };
+  if ($('#svc')) $('#svc').onclick = () => { const btn = $('#svc'); savePdfFor(id, { btn, label: btn.textContent, part: 'cab' }); };
+  if ($('#sva')) $('#sva').onclick = () => { const btn = $('#sva'); savePdfFor(id, { btn, label: btn.textContent, part: 'act' }); };
   if ($('#sm')) $('#sm').onclick = async () => { const on = !isSaved(r); if (!on && !(await dlg({ title: 'לבטל את הסימון "נשמר בשרת"?', text: 'הדיווח יחזור לרשימת "טרם נשמרו".', ok: 'בטל סימון' }))) return; await setSavedFlag(r, on); showToast(on ? 'סומן כנשמר בשרת החברה' : 'הסימון בוטל'); closeModal(); refresh(); };
 
   // מחיקה: לחיצה ראשונה הופכת את הכפתור ל"מחק? בטוח", לחיצה שנייה על אותו כפתור מוחקת
