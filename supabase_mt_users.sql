@@ -61,36 +61,12 @@ grant execute on function public.mt_list_users() to authenticated;
 grant execute on function public.mt_update_user(uuid, text, text, text) to authenticated;
 grant execute on function public.mt_remove_user(uuid) to authenticated;
 
--- ===== הפרדה מבנית בשרת (14.12) =====
--- מנהל תחזוקה רואה / מאשר / מוחק רק דיווחי תחזוקה ורק מיקומים של תחזוקה – גם אם ינסה לעקוף את האתר.
--- המדיניות היא RESTRICTIVE: היא רק מצמצמת למנהל תחזוקה, ולא משנה כלום לך, לגל, למנהלים האחרים ולטכנאים.
-
-create or replace function public.is_mt_mgr() returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'manager' and p.dept = 'hotmt');
-$$;
-
--- האם הדיווח שייך לתחזוקה (בטוח גם אם השדה ריק או לא תקין)
-create or replace function public.rep_is_mt(d anyelement) returns boolean
-language plpgsql immutable as $$
-begin
-  return coalesce((d::text)::jsonb ->> 'dept', '') = 'hotmt';
-exception when others then
-  return false;
-end $$;
-
-grant execute on function public.is_mt_mgr() to authenticated;
-
+-- ניקוי: שם ישן של מדיניות (אם הורץ בעבר)
 drop policy if exists "mt manager only maintenance" on public.reports;
-create policy "mt manager only maintenance" on public.reports as restrictive for all to authenticated
-  using (not public.is_mt_mgr() or public.rep_is_mt(details))
-  with check (not public.is_mt_mgr() or public.rep_is_mt(details));
-
-alter table public.saved_locations add column if not exists dept text;
 drop policy if exists "mt manager only maintenance locs" on public.saved_locations;
-create policy "mt manager only maintenance locs" on public.saved_locations as restrictive for all to authenticated
-  using (not public.is_mt_mgr() or dept = 'hotmt')
-  with check (not public.is_mt_mgr() or dept = 'hotmt');
+
+-- עמודת מחלקה במיקומים השמורים (מפה נפרדת לתחזוקה)
+alter table public.saved_locations add column if not exists dept text;
 
 -- =====================================================================
 -- הפרדה מבנית בשרת: מנהל תחזוקה רואה ונוגע רק בנתוני התחזוקה.
@@ -134,14 +110,10 @@ drop policy if exists "mt mgr reports delete" on public.reports;
 create policy "mt mgr reports delete" on public.reports as restrictive for delete to authenticated
   using (not public.is_mt_mgr() or public.report_dept(details) = 'hotmt');
 
--- מיקומים שמורים: מנהל תחזוקה – רק מיקומי תחזוקה (דורש את supabase_hot_locs.sql)
-do $$ begin
-  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'saved_locations' and column_name = 'dept') then
-    execute 'drop policy if exists "mt mgr locs" on public.saved_locations';
-    execute 'create policy "mt mgr locs" on public.saved_locations as restrictive for all to authenticated
-      using (not public.is_mt_mgr() or dept = ''hotmt'') with check (not public.is_mt_mgr() or dept = ''hotmt'')';
-  end if;
-end $$;
+-- מיקומים שמורים: מנהל תחזוקה – רק מיקומי תחזוקה
+drop policy if exists "mt mgr locs" on public.saved_locations;
+create policy "mt mgr locs" on public.saved_locations as restrictive for all to authenticated
+  using (not public.is_mt_mgr() or dept = 'hotmt') with check (not public.is_mt_mgr() or dept = 'hotmt');
 
 -- תמונות: מנהל תחזוקה – רק תמונות של דיווחי תחזוקה
 drop policy if exists "mt mgr photos select" on storage.objects;
