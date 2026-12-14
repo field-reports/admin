@@ -8,6 +8,9 @@ const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+// 15.12: התראות למנהלים נפתחות תמיד באתר הניהול – גם כשהן מגיעות לטלפון דרך אפליקציית הטכנאים
+const ADMIN_URL = "https://field-reports.github.io/admin/";
+const toAdmin = (l?: string) => { try { return new URL(l || "./", ADMIN_URL).href; } catch (_) { return ADMIN_URL; } };
 const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
@@ -40,7 +43,7 @@ Deno.serve(async (req) => {
         : { title: "📋 דיווח חדש ממתין לאישור", body: "נכנס דיווח חדש – פתח את לוח הניהול" };
       let ok = 0;
       await Promise.all((tg || []).map(async (s: any) => {
-        try { await webpush.sendNotification({ endpoint: s.t_endpoint, keys: { p256dh: s.t_p256dh, auth: s.t_auth } }, JSON.stringify({ ...msg, url: "./" }), { TTL: 3600 }); ok++; } catch (_) { /* ignore */ }
+        try { await webpush.sendNotification({ endpoint: s.t_endpoint, keys: { p256dh: s.t_p256dh, auth: s.t_auth } }, JSON.stringify({ ...msg, url: toAdmin("./") }), { TTL: 3600 }); ok++; } catch (_) { /* ignore */ }
       }));
       return json({ sent: ok, total: (tg || []).length });
     }
@@ -63,7 +66,7 @@ Deno.serve(async (req) => {
       );
       let ok = 0;
       await Promise.all(tg.map(async (s: any) => {
-        try { await webpush.sendNotification({ endpoint: s.t_endpoint, keys: { p256dh: s.t_p256dh, auth: s.t_auth } }, JSON.stringify({ title: s.title, body: s.body, url: s.link || "./" }), { TTL: body.event === "monthly_excel" ? 86400 : 14400 }); ok++; } catch (_) { /* ignore */ }
+        try { await webpush.sendNotification({ endpoint: s.t_endpoint, keys: { p256dh: s.t_p256dh, auth: s.t_auth } }, JSON.stringify({ title: s.title, body: s.body, url: toAdmin(s.link || "./") }), { TTL: body.event === "monthly_excel" ? 86400 : 14400 }); ok++; } catch (_) { /* ignore */ }
       }));
       return json({ sent: ok, total: tg.length });
     }
