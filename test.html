@@ -3419,28 +3419,29 @@ async function savePlacesFolder(rows) {
 /* ===== לשונית "מיקומים": רק מיקומים (נ.צ, Waze, Google Maps) – לפי ערים, ובתוך כל עיר לפי פרויקט ===== */
 
 /* ===== מיקומים שמורים: נשארים במסך "מיקומים" ובמפה גם אחרי שמוחקים את הדיווח ===== */
-let savedLocs = [], locTableOk = false;
+let savedLocs = [], locTableOk = false, locDeptOk = false;   // locDeptOk – 14.12 עמודת מחלקה בטבלת המיקומים (supabase_hot_locs.sql)
 const locRowOf = r => {
   const g = gpsOf(r); if (!g) return null;
   const u = unitOf(r, null);
   return { report_id: r.report_id, city: fieldOf(r, 'city') || null, project: fieldOf(r, 'project') || null, unit_text: u ? u.text : null,
     latitude: +g.latitude, longitude: +g.longitude, report_date: r.date || null, contractor_name: r.contractor_name || null,
-    company: r.company || null, approval_status: r.approval_status || null };
+    company: r.company || null, approval_status: r.approval_status || null, ...(locDeptOk ? { dept: isMtRep(r) ? 'hotmt' : null } : {}) };
 };
 async function loadSavedLocs() {
   try {
     const r = await api(`${SB}/rest/v1/saved_locations?select=*&limit=10000`);
     if (!r.ok) { locTableOk = false; return; }
     savedLocs = await r.json(); locTableOk = true;
+    try { const t = await api(`${SB}/rest/v1/saved_locations?select=report_id,dept&limit=1`); locDeptOk = t.ok; } catch (e) { locDeptOk = false; }
   } catch (e) { locTableOk = false; }
 }
 async function syncLocations(only) {
   if (!locTableOk) return { ok: true, skipped: true };
   try {
     const have = new Map(savedLocs.map(x => [x.report_id, x]));
-    const todo = (only || reports).map(locRowOf).filter(Boolean).filter(x => {
+    const todo = (only || allReports).map(locRowOf).filter(Boolean).filter(x => {
       const h = have.get(x.report_id);
-      return !h || (h.approval_status || null) !== x.approval_status || (h.unit_text || null) !== x.unit_text || (h.city || null) !== x.city || (h.project || null) !== x.project;
+      return !h || (locDeptOk && (h.dept || null) !== x.dept) || (h.approval_status || null) !== x.approval_status || (h.unit_text || null) !== x.unit_text || (h.city || null) !== x.city || (h.project || null) !== x.project;
     });
     for (let i = 0; i < todo.length; i += 200) {
       const chunk = todo.slice(i, i + 200);
@@ -3453,8 +3454,8 @@ async function syncLocations(only) {
 }
 // שורות "דמה" למיקומים ששמורים בטבלה והדיווח שלהם כבר נמחק – כדי שייראו במפה ובמסך המיקומים
 function savedRows() {
-  const have = new Set(reports.map(r => r.report_id));
-  return savedLocs.filter(x => !have.has(x.report_id)).map(x => ({
+  const have = new Set(allReports.map(r => r.report_id));   // 14.12 כל הדיווחים (שתי המחלקות), לא רק המוצגים
+  return savedLocs.filter(x => !have.has(x.report_id) && (x.dept === 'hotmt') === (deptOf() === 'hotmt')).map(x => ({
     report_id: x.report_id, city: x.city, project: x.project, company: x.company, contractor_name: x.contractor_name, date: x.report_date,
     approval_status: x.approval_status, unit_text: x.unit_text, details: JSON.stringify({ gps: { latitude: x.latitude, longitude: x.longitude }, lines: [] }), photos: '[]', _saved: true
   }));
