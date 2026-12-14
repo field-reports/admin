@@ -1546,6 +1546,8 @@ async function setSavedFlag(r, on) {
   r.exported_at = on ? (r.exported_at || new Date().toISOString()) : null;
   r.exported_by = on ? (r.exported_by || savedBy()) : null;
   try { const st = savedLocal(); on ? st.add(r.report_id) : st.delete(r.report_id); localStorage.setItem(SAVED_KEY, JSON.stringify([...st].slice(-3000))); } catch (e) {}
+  // ביטול סימון: גם הסימון של כל קובץ (ארון / הפעלה) מתבטל, כדי שהשורות לא יישארו ירוקות
+  if (!on) { try { const m = JSON.parse(localStorage.getItem('dash-part-saved') || '{}'); if (m && !Array.isArray(m)) { delete m[r.report_id + ':cab']; delete m[r.report_id + ':act']; localStorage.setItem('dash-part-saved', JSON.stringify(m)); } } catch (e) {} }
   await patchSaved(r, { exported_at: r.exported_at, exported_by: r.exported_by });
 }
 const savedInfo = r => !isSaved(r) ? '' : [r.exported_by ? 'ע"י ' + r.exported_by : '', r.exported_at ? new Date(r.exported_at).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
