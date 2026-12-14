@@ -2754,7 +2754,7 @@ async function buildPdfBlob(r, part = '') {
 }
 /* הודעת הדיווח – אותו נוסח כמו בשיתוף לוואטסאפ מאפליקציית השטח */
 function waMsg(r) {
-  const L = linesOf(r);
+  const L = shownLines(r);   // 14.12 בלי שורות "1 תמונות"
   if (L.length) return 'דוח ביצוע עבודה ' + r.report_id + '\n' + L.map(([a, b]) => a + ': ' + (b == null ? '' : b)).join('\n');
   const g = gpsOf(r);
   return ['דוח ביצוע עבודה ' + r.report_id, r.date ? 'תאריך: ' + dmy(r.date) : '', r.company ? 'חברה: ' + r.company : '', r.contractor_name ? 'קבלן: ' + r.contractor_name : '', r.project ? 'פרויקט: ' + r.project : '',
@@ -3743,6 +3743,7 @@ function mLines(r) {
   linesOf(r).forEach(l => {
     const name = String(l[0] == null ? '' : l[0]).replace(/\s*[:׳']*\s*$/, '').trim(), v = l[1];
     if (!name || UNIT_NUM_RE.test(name) || M_PHOTO_RE.test(name) || M_BASE_RE.test(name) || M_NOTE_RE.test(name)) return;
+    if (/^\d+\+?\s*תמונות$/.test(String(joinV(v) == null ? '' : joinV(v)).trim())) return;   // 14.12 שורות ספירת תמונות (גם כשהשם בלי "תמונה")
     out.push([name, v]);
   });
   return out;
