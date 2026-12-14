@@ -1646,6 +1646,8 @@ function unitCells(r, part) {
     const actOnly = /הפעלה בלבד|הפעלות/.test(wt), act = actOnly || L.some(l => joinV(l[1]) === 'כולל הפעלה');
     const cell = (lbl, num) => `<div class="u-cell"><small>${lbl}</small><div class="val">${num ? esc(num) : '—'}</div></div>`;
     if (part === 'act') return cell('הפעלה', id.cab.join(', '));
+    // 14.12 תחזוקת HOT: מספר הטיקט ראשון בשורה
+    if (isMtRep(r)) { const tk = joinV((L.find(l => String(l[0] || '').trim() === "מס' טיקט") || [])[1]); if (tk) out.push(cell('טיקט', tk)); }
     if (part === 'cab') return cell(id.cab.length > 1 ? 'ארוניות' : 'ארונית', id.cab.join(', '));
     if (id.cl.length) out.push(cell(id.cl.length > 1 ? 'קלוז׳רים' : 'קלוז׳ר', id.cl.join(', ')));
     if (actOnly) out.push(cell('הפעלה', id.cab.join(', ')));
@@ -3150,7 +3152,7 @@ function renderList(rows) {
         <div class="row-info">
           <div><small>תאריך ביצוע</small><div class="val">${dtl(r.date || '—')}</div></div>
           <div><small>קבלן מבצע</small><div class="val">${esc(r.contractor_name || '—')}</div></div>
-          <div><small>פרויקט / אתר</small><div class="val">${esc(r.project || '—')}</div></div>
+          <div><small>${isMtRep(r) ? 'מתחם' : 'פרויקט / אתר'}</small><div class="val">${esc(r.project || '—')}</div></div>
           <div class="unit-cells">${unitCells(r, part)}</div>
           <div class="meta-end">
             ${isTestRep(r) ? `<span class="badge" style="background:#7c3aed;color:#fff">🧪 בדיקה</span>` : ''}${part ? `<span class="badge" style="background:${part === 'act' ? '#0e9f6e' : '#2563eb'};color:#fff">${part === 'act' ? '⚡ הפעלה' : '🗄️ ארונית'}</span>` : ''}${r.company ? `<span class="badge co">${ic('building')} ${esc(r.company)}</span>` : ''}
@@ -4030,11 +4032,12 @@ const MT_ITEMS = [['איתור תקלה', 'ATK'],
   ['FOC-15 Patch panel 24', 'FOC-15'], ['FOC-16 Patch panel 36', 'FOC-16'],
   ['FOE-5 מפצל 1:4', 'FOE-5'], ['FOE-6 מפצל 1:8', 'FOE-6'], ['FOE-8 MUX CWDM', 'FOE-8'],
   ['FOT-1 OTDR סיב בודד', 'FOT-1'], ['FOT-2 OTDR כבל 12', 'FOT-2'], ['FOC-14 הקפצת צוות (שעות)', 'FOC-14']];
-BILL_CO[MT_CO] = { det: ['קבלן', 'תאריך', 'פרויקט', 'עיר', 'כתובת', 'קטגוריה', 'סוג', 'תאור התקלה', 'הערות'], edit: ['פרויקט', 'עיר', 'כתובת', 'הערות'], items: MT_ITEMS, extra: 'תיקונים/תוספות' };
+BILL_CO[MT_CO] = { det: ['קבלן', 'תאריך', 'טיקט', 'פרויקט', 'עיר', 'כתובת', 'ארונית', 'קטגוריה', 'סוג', 'סוג סגירה', 'תאור התקלה', 'פתרון', 'הערות'], edit: ['פרויקט', 'עיר', 'כתובת', 'הערות'], items: MT_ITEMS, extra: 'תיקונים/תוספות' };
 // הכמויות של דיווח תחזוקה – מהשדות שנבחרו באפליקציה (uq:<קוד>)
 function mtQ(r) {
   const d = rawOf(r) || {}, o = { old: false, d };
   MT_ITEMS.forEach(([, k]) => { o[k] = k === 'ATK' ? (String(d['uq:ATK'] || '').trim() || (d['u:atk'] || []).length ? 1 : 0) : (+String(d['uq:' + k] || '').replace(/[^\d.]/g, '') || 0); });
+  o.tk = String(d.mtTk || '').trim(); o.mtCab = String(d.mtCab || '').trim(); o.mtClose = d.mtClose || ''; o.mtSol = String(d.mtSol || '').trim();
   o.mtCat = d.hm1 || ''; o.mtSub = d.hm2 || ''; o.mtDesc = String(d['uq:ATK'] || '').trim(); o.note = String(d.notes || '').trim();
   return o;
 }
@@ -4104,7 +4107,7 @@ function billCoRows(co, rows, con, all) {
     .map(r => {
       const q = billCoQ(r);
       const det = { 'קבלן': r.contractor_name || '', 'תאריך': dmy(r.date), 'פרויקט': r.project || '', 'מתחם': r.project || '', 'עיר': r.city || '', 'כתובת': r.address || '', 'ארונית/קלוז׳ר': q.where || '', 'מספר נכס/תא': '', 'טיקט': q.tk || '', 'מספר גוב/מספר סקיצה': q.gov || '', 'הערות': q.note || '' };
-      if (co === MT_CO) Object.assign(det, { 'קטגוריה': q.mtCat || '', 'סוג': q.mtSub || '', 'תאור התקלה': q.mtDesc || '', 'הערות': q.note || '' });
+      if (co === MT_CO) Object.assign(det, { 'ארונית': q.mtCab || '', 'סוג סגירה': q.mtClose || '', 'פתרון': q.mtSol || '', 'קטגוריה': q.mtCat || '', 'סוג': q.mtSub || '', 'תאור התקלה': q.mtDesc || '', 'הערות': q.note || '' });
       if (co === 'HOT') Object.assign(det, { 'סוג עבודה': q.hType || '', 'מיקום': q.hLoc || '', 'מספר': q.hNum || '', 'הערות': q.hNote || '' });
       const ed = C.edit ? billEdits(r) : {}, edited = {};
       (C.edit || []).forEach(h => { if (typeof ed[h] === 'string') { det[h] = ed[h]; edited[h] = 1; } });
