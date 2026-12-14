@@ -974,6 +974,13 @@ header .btn.bad { background: rgba(251,113,133,.18); color: #fecdd3; border-colo
 .side .tabs { display: flex; flex-direction: column; gap: 2px; background: none; border: 0; box-shadow: none; padding: 0; }
 .side .tabs .btn, .side-ex .btn { width: 100%; justify-content: flex-start; padding: 10px 12px; font-size: 14px; font-weight: 500; border: 0; background: transparent !important; color: var(--tx-sec); box-shadow: none; border-radius: 9px; gap: 10px; }
 .side .tabs .btn:hover:not(:disabled), .side-ex .btn:hover:not(:disabled) { background: var(--card-alt) !important; color: var(--tx); }
+/* 14.12 מעבר מחלקה – אופטיקה / תחזוקת HOT */
+.side .tabs .btn.dept-btn { background: linear-gradient(135deg, #f97316, #ea580c) !important; color: #fff !important; font-weight: 800; margin-bottom: 8px; justify-content: center; box-shadow: 0 4px 14px rgba(234, 88, 12, .3); }
+.side .tabs .btn.dept-btn.on { background: var(--card-alt) !important; color: var(--tx) !important; box-shadow: none; border: 1px dashed #ea580c; }
+.dept-tag { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; font-weight: 800; text-align: center; padding: 10px 12px; border-radius: 9px; margin-bottom: 8px; }
+body.dept-mt header { background: linear-gradient(120deg, #9a3412, #ea580c) !important; }
+.mt-banner { display: flex; align-items: center; gap: 8px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-weight: 800; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px; }
+.dark .mt-banner, html.dark .mt-banner { background: #431407; border-color: #9a3412; color: #fdba74; }
 .side .tabs .btn.pri { background: var(--pri-light) !important; color: var(--pri) !important; font-weight: 700; }
 .side .tabs .btn .ic, .side-ex .btn .ic { width: 18px; height: 18px; }
 .side-ex { display: flex; flex-direction: column; gap: 2px; }
@@ -1248,6 +1255,21 @@ const LABELS = {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let session = null, reports = [], query = '', userRole = 'admin', userId = '';
+/* 14.12 מחלקות: "אופטיקה" (כל מה שהיה) / "תחזוקת HOT". כל האתר (רשימה, מפה, טיפול, סיכומים) מציג רק את המחלקה הנבחרת.
+   מנהל שמסומן במחלקת תחזוקה (profiles.dept = 'hotmt') רואה רק תחזוקה, בלי מעבר. */
+let allReports = [], userDept = '', dept = (() => { try { return localStorage.getItem('dash_dept') === 'hotmt' ? 'hotmt' : 'optics'; } catch (e) { return 'optics'; } })();
+const MT_CATS = ['תקלות', 'הרחבות', 'צירי הזנה'];
+function isMtRep(r) {
+  try {
+    const d = (typeof detOf === 'function') ? detOf(r) : {};
+    if (d.dept === 'hotmt') return true;
+    if (d.raw && MT_CATS.includes(d.raw.hm1)) return true;
+    return Array.isArray(d.lines) && d.lines.some(l => l && l[0] === 'קטגוריה' && MT_CATS.includes(l[1]));
+  } catch (e) { return false; }
+}
+const deptOf = () => userDept === 'hotmt' ? 'hotmt' : dept;
+function setReps(arr) { allReports = arr; reports = arr.filter(r => isMtRep(r) === (deptOf() === 'hotmt')); }
+function switchDept(d) { dept = d; try { localStorage.setItem('dash_dept', d); } catch (e) {} setReps(allReports); view = 'list'; renderShell(); }
 const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', contractor: 'קבלן' };
 
 function showToast(msg) {
@@ -1443,9 +1465,10 @@ async function loadRole() {
   try {
     const sub = JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub;
     userId = sub;
-    let r = await api(`${SB}/rest/v1/profiles?select=role,full_name&id=eq.${encodeURIComponent(sub)}`);
+    let r = await api(`${SB}/rest/v1/profiles?select=role,full_name,dept&id=eq.${encodeURIComponent(sub)}`);   // dept – 14.12 מנהל מחלקת תחזוקה
+    if (!r.ok) r = await api(`${SB}/rest/v1/profiles?select=role,full_name&id=eq.${encodeURIComponent(sub)}`);
     if (!r.ok) r = await api(`${SB}/rest/v1/profiles?select=role&id=eq.${encodeURIComponent(sub)}`);   // עמודת שם עדיין לא קיימת
-    if (r.ok) { const j = await r.json(); userRole = (j[0] && j[0].role) || 'none'; userName = (j[0] && j[0].full_name) || ''; }
+    if (r.ok) { const j = await r.json(); userRole = (j[0] && j[0].role) || 'none'; userName = (j[0] && j[0].full_name) || ''; userDept = (j[0] && j[0].dept) || ''; }
   } catch (e) {}
 }
 
@@ -1470,7 +1493,7 @@ ${esc(SQL_HINT)}</div>`);
   const rows = await r.json();
   const seen = new Map();
   rows.forEach(x => { if (!seen.has(x.report_id)) seen.set(x.report_id, x); });
-  reports = [...seen.values()];
+  setReps([...seen.values()]);
   await loadExtraCities();
   lastRefresh = Date.now();
   renderShell();
@@ -1983,6 +2006,7 @@ function renderShell(extra = '') {
     <div class="shell"><aside class="side">
       <div class="side-h">ניווט</div>
         <div class="tabs">
+          ${userDept === 'hotmt' ? `<div class="dept-tag">🛠️ מחלקת תחזוקת HOT</div>` : `<button class="btn dept-btn${deptOf() === 'hotmt' ? ' on' : ''}" id="tdept">${deptOf() === 'hotmt' ? '↩ חזרה לאופטיקה' : '🛠️ תחזוקת HOT'}</button>`}
           <button class="btn" id="tt">${ic("check")} טיפול <span class="nbadge" id="ttn" style="display:none"></span></button>
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
@@ -2003,6 +2027,7 @@ function renderShell(extra = '') {
     </aside>
     <main>
       ${extra}
+      ${deptOf() === 'hotmt' ? `<div class="mt-banner">🛠️ מחלקת תחזוקת HOT – מוצגים רק דיווחי תחזוקה</div>` : ''}
       <div class="stats" id="stats"></div>
       <div class="controls-card">
         <div class="search-wrap">
@@ -2054,6 +2079,7 @@ function renderShell(extra = '') {
   $('#qd-30').onclick = () => setQuickDate(30);
   $('#fx').onclick = () => { query = ''; fCompany = fProject = fContractor = fCity = fFrom = fTo = fStatus = fSaved = ''; renderShell(extra); };
   $('#tl').onclick = () => { view = 'list'; fStatus = ''; fSaved = ''; refresh(); };
+  if ($('#tdept')) $('#tdept').onclick = () => switchDept(deptOf() === 'hotmt' ? 'optics' : 'hotmt');
   $('#tw').onclick = () => { view = 'list'; fStatus = fStatus === 'pending' ? '' : 'pending'; refresh(); };
   $('#tns').onclick = () => { view = 'list'; fSaved = fSaved === 'no' ? '' : 'no'; refresh(); };
   $('#tg').onclick = () => { view = 'gallery'; refresh(); };
@@ -2102,6 +2128,7 @@ function refresh() {
   try { _refreshInner(); } finally { if (_keepY != null && view === 'list') restoreY(_keepY); }
 }
 function _refreshInner() {
+  try { document.body.classList.toggle('dept-mt', deptOf() === 'hotmt'); } catch (e) {}
   const rows = filtered();
   const contractors = new Set(rows.map(r => r.contractor_name).filter(Boolean)).size;
   const projectsCount = new Set(rows.map(r => r.project).filter(Boolean)).size;
@@ -2508,7 +2535,9 @@ async function renderUsers() {
   try { const rq = await api(`${SB}/rest/v1/password_requests?select=*&handled=eq.false&order=created_at.desc`); if (rq.ok) reqs = await rq.json(); } catch (e) {}
   const matchU = ident => { const q = String(ident || '').trim().toLowerCase(); return users.find(u => (u.email || '').toLowerCase() === q || (u.full_name || '').toLowerCase() === q || (u.contractor_name || '').toLowerCase() === q); };
   const hasLang = users.some(u => 'lang' in u);   // עמודת שפה קיימת (אחרי הרצת supabase_user_lang.sql)
-  const hasHot = users.some(u => 'hot_mt' in u);   // 14.12 פיילוט תחזוקת HOT (אחרי הרצת supabase_hot_pilot.sql)
+  const hasHot = users.some(u => 'hot_mt' in u);
+  const hasDept = users.some(u => 'dept' in u);   // 14.12 מנהל מחלקת תחזוקה (אחרי הרצת supabase_hot_dept.sql)
+  const deptSel = u => `<select data-dept="${esc(u.id)}"${u.id === userId ? ' disabled title="לא ניתן לשנות לעצמך"' : ''}><option value="">הכל</option><option value="hotmt"${u.dept === 'hotmt' ? ' selected' : ''}>תחזוקת HOT בלבד</option></select>`;   // 14.12 פיילוט תחזוקת HOT (אחרי הרצת supabase_hot_pilot.sql)
   const langSel = u => `<select data-lang="${esc(u.id)}"><option value="he"${u.lang !== 'ru' ? ' selected' : ''}>עברית</option><option value="ru"${u.lang === 'ru' ? ' selected' : ''}>Русский</option></select>`;
   const opts = cur => Object.entries(ROLE_LABELS).map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
   $('#list').innerHTML = `
@@ -2530,7 +2559,7 @@ async function renderUsers() {
       <small style="color:var(--mut)">המשתמש נוצר כ"קבלן" וללא גישה לדיווחים עד שתגדיר לו תפקיד / שם קבלן כאן למטה.</small>
     </div>
     <div style="overflow-x:auto"><table class="work-table">
-      <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>תפקיד</th><th>שם קבלן (כפי שמופיע בדיווחים)</th>${hasLang ? '<th>שפת אפליקציה</th>' : ''}${hasHot ? '<th>פיילוט תחזוקת HOT</th>' : ''}<th></th></tr></thead>
+      <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>תפקיד</th><th>שם קבלן (כפי שמופיע בדיווחים)</th>${hasLang ? '<th>שפת אפליקציה</th>' : ''}${hasHot ? '<th>פיילוט תחזוקת HOT</th>' : ''}${hasDept ? '<th>אתר ניהול – מחלקה</th>' : ''}<th></th></tr></thead>
       <tbody>${users.map(u => `<tr>
         <td style="direction:ltr;text-align:right">${esc(u.email || '')}${u.id === userId ? ' <span class="role-pill">אתה</span>' : ''}</td>
         <td><input data-fn="${esc(u.id)}" value="${esc(u.full_name || '')}" placeholder="שם להצגה בברכה"></td>
@@ -2538,6 +2567,7 @@ async function renderUsers() {
         <td><input data-cn="${esc(u.id)}" value="${esc(u.contractor_name || '')}" placeholder="רק לתפקיד קבלן"></td>
         ${hasLang ? `<td>${langSel(u)}</td>` : ''}
         ${hasHot ? `<td style="text-align:center"><input type="checkbox" data-hot="${esc(u.id)}"${u.hot_mt ? ' checked' : ''} style="width:20px;height:20px"></td>` : ''}
+        ${hasDept ? `<td>${deptSel(u)}</td>` : ''}
         <td style="white-space:nowrap"><button class="btn sm pri" data-save="${esc(u.id)}">שמירה</button> <button class="btn sm" data-pw="${esc(u.id)}" data-em="${esc(u.email || '')}" title="קביעת סיסמה חדשה ואימות המשתמש">איפוס סיסמה</button>${u.id !== userId && u.role !== 'admin' ? ` <button class="btn sm bad" style="background:var(--bad);color:#fff;border-color:var(--bad)" data-del="${esc(u.id)}" data-em="${esc(u.email || '')}" title="מחיקת המשתמש (הדיווחים שלו נשארים)">מחיקה</button>` : ''}</td>
       </tr>`).join('')}</tbody>
     </table></div>`;
@@ -2552,7 +2582,9 @@ async function renderUsers() {
     const lgEl = document.querySelector(`[data-lang="${id}"]`);
     if (lgEl) body.lang = lgEl.value === 'ru' ? 'ru' : 'he';
     const hotEl = document.querySelector(`[data-hot="${id}"]`);
-    if (hotEl) body.hot_mt = !!hotEl.checked;   // 14.12 פיילוט תחזוקת HOT – רואה את הכפתור באפליקציה   // שפת הממשק באפליקציית השטח בלבד – הדיווחים נשארים בעברית
+    if (hotEl) body.hot_mt = !!hotEl.checked;
+    const dpEl = document.querySelector(`[data-dept="${id}"]`);
+    if (dpEl && !dpEl.disabled) body.dept = dpEl.value === 'hotmt' ? 'hotmt' : null;   // 14.12 מנהל שרואה רק תחזוקת HOT   // 14.12 פיילוט תחזוקת HOT – רואה את הכפתור באפליקציה   // שפת הממשק באפליקציית השטח בלבד – הדיווחים נשארים בעברית
     const d = await api(`${SB}/rest/v1/profiles?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
     const j = d.ok ? await d.json() : [];
     if (j.length && id === userId && fnEl) { userName = fnEl.value.trim(); paintGreet(); }
@@ -2934,7 +2966,7 @@ function bulkDeleteBtn(btn) {
       try { const nm = await listPhotos(id); if (nm.length) await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: nm.map(n => `${id}/${n}`) }) }); } catch (e) {}
     }
     const goneSet = new Set(goneIds);
-    reports = reports.filter(x => !goneSet.has(x.report_id));
+    reports = reports.filter(x => !goneSet.has(x.report_id)); allReports = allReports.filter(x => !goneSet.has(x.report_id));
     goneIds.forEach(id => sel.delete(id));
     renderShell();
     const fail = ids.length - goneIds.length;
@@ -4669,7 +4701,7 @@ async function openDetail(id, part) {
       if (!d.ok || !gone.length) { delBtn.disabled = false; disarm(); showToast('המחיקה נכשלה – ייתכן שחסרה הרשאת מחיקה'); return; }
       const inBin = await binAvailable();   // אם סל המחזור פעיל – התמונות נשארות עד מחיקה סופית (כדי שאפשר יהיה לשחזר)
       if (!inBin && names.length) await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: names.map(n => `${id}/${n}`) }) }).catch(() => {});
-      reports = reports.filter(x => x.report_id !== id);
+      reports = reports.filter(x => x.report_id !== id); allReports = allReports.filter(x => x.report_id !== id);
       closeModal();
       renderShell();
       showToast((inBin ? 'הדיווח הועבר לסל המחזור (אפשר לשחזר)' : 'הדיווח נמחק מהמערכת') + (locTableOk && rr && gpsOf(rr) ? ' · המיקום נשמר' : ''));
@@ -4728,7 +4760,7 @@ async function softRefresh() {
     _refTxt = txt;
     const rows = JSON.parse(txt), seenIds = new Map();
     rows.forEach(x => { if (!seenIds.has(x.report_id)) seenIds.set(x.report_id, x); });
-    reports = [...seenIds.values()];
+    setReps([...seenIds.values()]);
     refresh();
   } catch (e) {}
 }
