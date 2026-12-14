@@ -2508,6 +2508,7 @@ async function renderUsers() {
   try { const rq = await api(`${SB}/rest/v1/password_requests?select=*&handled=eq.false&order=created_at.desc`); if (rq.ok) reqs = await rq.json(); } catch (e) {}
   const matchU = ident => { const q = String(ident || '').trim().toLowerCase(); return users.find(u => (u.email || '').toLowerCase() === q || (u.full_name || '').toLowerCase() === q || (u.contractor_name || '').toLowerCase() === q); };
   const hasLang = users.some(u => 'lang' in u);   // עמודת שפה קיימת (אחרי הרצת supabase_user_lang.sql)
+  const hasHot = users.some(u => 'hot_mt' in u);   // 14.12 פיילוט תחזוקת HOT (אחרי הרצת supabase_hot_pilot.sql)
   const langSel = u => `<select data-lang="${esc(u.id)}"><option value="he"${u.lang !== 'ru' ? ' selected' : ''}>עברית</option><option value="ru"${u.lang === 'ru' ? ' selected' : ''}>Русский</option></select>`;
   const opts = cur => Object.entries(ROLE_LABELS).map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
   $('#list').innerHTML = `
@@ -2529,13 +2530,14 @@ async function renderUsers() {
       <small style="color:var(--mut)">המשתמש נוצר כ"קבלן" וללא גישה לדיווחים עד שתגדיר לו תפקיד / שם קבלן כאן למטה.</small>
     </div>
     <div style="overflow-x:auto"><table class="work-table">
-      <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>תפקיד</th><th>שם קבלן (כפי שמופיע בדיווחים)</th>${hasLang ? '<th>שפת אפליקציה</th>' : ''}<th></th></tr></thead>
+      <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>תפקיד</th><th>שם קבלן (כפי שמופיע בדיווחים)</th>${hasLang ? '<th>שפת אפליקציה</th>' : ''}${hasHot ? '<th>פיילוט תחזוקת HOT</th>' : ''}<th></th></tr></thead>
       <tbody>${users.map(u => `<tr>
         <td style="direction:ltr;text-align:right">${esc(u.email || '')}${u.id === userId ? ' <span class="role-pill">אתה</span>' : ''}</td>
         <td><input data-fn="${esc(u.id)}" value="${esc(u.full_name || '')}" placeholder="שם להצגה בברכה"></td>
         <td><select data-role="${esc(u.id)}"${u.id === userId ? ' disabled title="לא ניתן לשנות את התפקיד של עצמך"' : ''}>${opts(u.role)}</select></td>
         <td><input data-cn="${esc(u.id)}" value="${esc(u.contractor_name || '')}" placeholder="רק לתפקיד קבלן"></td>
         ${hasLang ? `<td>${langSel(u)}</td>` : ''}
+        ${hasHot ? `<td style="text-align:center"><input type="checkbox" data-hot="${esc(u.id)}"${u.hot_mt ? ' checked' : ''} style="width:20px;height:20px"></td>` : ''}
         <td style="white-space:nowrap"><button class="btn sm pri" data-save="${esc(u.id)}">שמירה</button> <button class="btn sm" data-pw="${esc(u.id)}" data-em="${esc(u.email || '')}" title="קביעת סיסמה חדשה ואימות המשתמש">איפוס סיסמה</button>${u.id !== userId && u.role !== 'admin' ? ` <button class="btn sm bad" style="background:var(--bad);color:#fff;border-color:var(--bad)" data-del="${esc(u.id)}" data-em="${esc(u.email || '')}" title="מחיקת המשתמש (הדיווחים שלו נשארים)">מחיקה</button>` : ''}</td>
       </tr>`).join('')}</tbody>
     </table></div>`;
@@ -2548,7 +2550,9 @@ async function renderUsers() {
     const body = { role, contractor_name: cn || null };
     if (fnEl) body.full_name = fnEl.value.trim() || null;
     const lgEl = document.querySelector(`[data-lang="${id}"]`);
-    if (lgEl) body.lang = lgEl.value === 'ru' ? 'ru' : 'he';   // שפת הממשק באפליקציית השטח בלבד – הדיווחים נשארים בעברית
+    if (lgEl) body.lang = lgEl.value === 'ru' ? 'ru' : 'he';
+    const hotEl = document.querySelector(`[data-hot="${id}"]`);
+    if (hotEl) body.hot_mt = !!hotEl.checked;   // 14.12 פיילוט תחזוקת HOT – רואה את הכפתור באפליקציה   // שפת הממשק באפליקציית השטח בלבד – הדיווחים נשארים בעברית
     const d = await api(`${SB}/rest/v1/profiles?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
     const j = d.ok ? await d.json() : [];
     if (j.length && id === userId && fnEl) { userName = fnEl.value.trim(); paintGreet(); }
