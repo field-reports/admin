@@ -2558,15 +2558,23 @@ async function renderMtUsers() {
         <td><input data-mfn="${esc(u.id)}" value="${esc(u.full_name || '')}" placeholder="שם להצגה בברכה"></td>
         <td><input data-mcn="${esc(u.id)}" value="${esc(u.contractor_name || '')}"></td>
         <td>${langSel(u)}</td>
-        <td style="white-space:nowrap"><button class="btn sm pri" data-msave="${esc(u.id)}">שמירה</button> <button class="btn sm" data-mrm="${esc(u.id)}" data-em="${esc(u.email || '')}">הוצאה מהתחזוקה</button></td>
-      </tr>` : `<tr><td style="direction:ltr;text-align:right">${esc(u.email || '')}${u.id === userId ? ' <span class="role-pill">אתה</span>' : ''}</td><td>${esc(u.full_name || '')}</td><td colspan="3"><span class="role-pill">${esc(ROLE_LABELS[u.role] || u.role || '')}</span></td></tr>`).join('') || '<tr><td colspan="5" class="msg">אין עדיין טכנאים בתחזוקה.</td></tr>'}</tbody>
+        <td style="white-space:nowrap"><button class="btn sm pri" data-msave="${esc(u.id)}">שמירה</button> <button class="btn sm" data-mpw="${esc(u.id)}" data-em="${esc(u.email || '')}">איפוס סיסמה</button> <button class="btn sm" data-mrm="${esc(u.id)}" data-em="${esc(u.email || '')}">הוצאה מהתחזוקה</button></td>
+      </tr>` : `<tr><td style="direction:ltr;text-align:right">${esc(u.email || '')}${u.id === userId ? ' <span class="role-pill">אתה</span>' : ''}</td><td>${esc(u.full_name || '')}</td><td colspan="2"><span class="role-pill">${esc(ROLE_LABELS[u.role] || u.role || '')}</span></td><td>${u.id === userId ? `<button class="btn sm" data-mpw="${esc(u.id)}" data-em="${esc(u.email || '')}">שינוי הסיסמה שלי</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="msg">אין עדיין טכנאים בתחזוקה.</td></tr>'}</tbody>
     </table></div>
-    <small style="color:var(--mut);display:block;margin-top:8px">איפוס סיסמה ושינוי תפקידים – דרך מנהל המערכת.</small>`;
+    <small style="color:var(--mut);display:block;margin-top:8px">איפוס סיסמה – לטכנאי התחזוקה ולעצמך. שינוי תפקידים ומנהלים – דרך מנהל המערכת.</small>`;
   const errOf = async x => { try { const j = await x.json(); return j.message || j.error || ''; } catch (e) { return ''; } };
   document.querySelectorAll('[data-msave]').forEach(b => b.onclick = async () => {
     const id = b.dataset.msave, v = a => (document.querySelector(`[data-${a}="${id}"]`) || {}).value || '';
     const x = await rpc('mt_update_user', { target: id, p_full_name: v('mfn'), p_contractor_name: v('mcn'), p_lang: v('mlang') });
     showToast(x.ok ? 'נשמר' : 'השמירה נכשלה ' + (await errOf(x)));
+  });
+  document.querySelectorAll('[data-mpw]').forEach(b => b.onclick = async () => {
+    const v = await dlg({ title: 'איפוס סיסמה', text: 'סיסמה חדשה עבור ' + b.dataset.em + ' (לפחות 8 תווים). אפשר להתחבר איתה מיד.', input: true, ok: 'עדכן סיסמה', cancel: 'ביטול' });
+    if (v === null || v === undefined || v === false) return;
+    const pw = String(v).trim();
+    if (pw.length < 8) { showToast('הסיסמה חייבת להכיל לפחות 8 תווים'); return; }
+    const x = await rpc('mt_set_password', { target: b.dataset.mpw, new_password: pw });
+    showToast(x.ok ? 'הסיסמה עודכנה – אפשר להתחבר' : 'העדכון נכשל ' + (await errOf(x)));
   });
   document.querySelectorAll('[data-mrm]').forEach(b => b.onclick = async () => {
     if (!(await dlg({ title: 'הוצאה מהתחזוקה', text: b.dataset.em + ' לא יראה יותר את "תחזוקת HOT" באפליקציה. החשבון עצמו לא נמחק. להמשיך?', ok: 'הוצא', danger: true }))) return;
