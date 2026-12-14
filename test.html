@@ -1708,7 +1708,7 @@ function matchF(r) {
       (!fProject || r.project === fProject) &&
       (!fCity || r.city === fCity) &&
       (!fStatus || (fStatus === 'pending' ? !r.approval_status : r.approval_status === fStatus)) &&
-      (!fSaved || (fSaved === 'no' ? !isSaved(r) : isSaved(r))) &&
+      (!fSaved || (fSaved === 'no' ? !isSaved(r) : (isSaved(r) || (isCabAct(r) && (partSaved(r, 'cab') || partSaved(r, 'act')))))) &&
       (!fFrom || (r.date && r.date >= fFrom)) &&
       (!fTo || (r.date && r.date <= fTo));
   }
@@ -2140,7 +2140,7 @@ function _refreshInner() {
   const pendN = reports.filter(r => !r.approval_status).length, twn = $('#twn');
   if (twn) { twn.textContent = pendN; twn.style.display = pendN ? '' : 'none'; }
   $('#tw').classList.toggle('pri', view === 'list' && fStatus === 'pending');
-  { const nsN = reports.filter(r => !isSaved(r)).length, tn = $('#tnsn'); if (tn) { tn.textContent = nsN; tn.style.display = nsN ? '' : 'none'; } $('#tns').classList.toggle('pri', view === 'list' && fSaved === 'no'); }
+  { const nsN = reports.reduce((n, r) => n + (isSaved(r) ? 0 : isCabAct(r) ? ['cab', 'act'].filter(p => !partSaved(r, p)).length : 1), 0), tn = $('#tnsn'); if (tn) { tn.textContent = nsN; tn.style.display = nsN ? '' : 'none'; } $('#tns').classList.toggle('pri', view === 'list' && fSaved === 'no'); }
   $('#tl').classList.toggle('pri', view === 'list');
   $('#tg').classList.toggle('pri', view === 'gallery');
   $('#tm').classList.toggle('pri', view === 'map' || view === 'places');
@@ -3023,8 +3023,10 @@ function renderList(rows) {
       <button type="button" data-sort="company">חברה ופרטים${arrow('company')}</button></div><span class="lh-side">פעולות</span></div>`;
   const anyFilter = query || fCompany || fProject || fContractor || fCity || fFrom || fTo;
   const items = [];
-  rows.forEach(r => { if (isCabAct(r)) items.push([r, 'cab'], [r, 'act']); else items.push([r, '']); });
-  $('#list').innerHTML = rows.length ? head + items.map(([r, part]) => {
+  // סינון "טרם נשמרו" / "נשמרו": בארונית + הפעלה כל שורה לפי הקובץ שלה (ארון / הפעלה)
+  const partOk = (r, p) => !fSaved || isSaved(r) ? true : (fSaved === 'no' ? !partSaved(r, p) : partSaved(r, p));
+  rows.forEach(r => { if (isCabAct(r)) ['cab', 'act'].forEach(p => { if (partOk(r, p)) items.push([r, p]); }); else items.push([r, '']); });
+  $('#list').innerHTML = items.length ? head + items.map(([r, part]) => {
     const phCount = photosOf(r).length;
     const locStr = [r.city, r.address].filter(Boolean).join(', ');
     const id = esc(r.report_id);
