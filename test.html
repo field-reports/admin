@@ -4448,6 +4448,8 @@ async function openDetail(id, part) {
   if (!r) return;
   if (part !== undefined) _detPart = { id, part }; else if (_detPart.id !== id) _detPart = { id, part: '' };
   const dPart = isCabAct(r) ? _detPart.part : '';
+  // ארונית + הפעלה: רק קובץ אחד נשמר (השורה ירוקה) – גם אז אפשר לבטל את הסימון שלו
+  const partOn = isCabAct(r) && !isSaved(r) && (dPart ? partSaved(r, dPart) : (partSaved(r, 'cab') || partSaved(r, 'act')));
   const _wasOpen = $('#modal').classList.contains('open');
   const _sheetY = _wasOpen ? [$('#modal').scrollTop, $('#detail').scrollTop] : null;
   if (!_wasOpen) LIST_POS = { y: window.scrollY, id };
@@ -4544,7 +4546,7 @@ async function openDetail(id, part) {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn pri" id="pr">🖨️ הפקת PDF / הדפסה נקייה</button>
         ${isCabAct(r) && dPart ? `<button class="btn" id="${dPart === 'cab' ? 'svc' : 'sva'}">${partSaved(r, dPart) ? '✅ PDF ' + (dPart === 'cab' ? 'ארון' : 'הפעלה') + ' נשמר – שוב' : '💾 שמירה בשם – PDF ' + (dPart === 'cab' ? 'ארון' : 'הפעלה') + '…'}</button>` : isCabAct(r) ? `<button class="btn" id="svc">${partSaved(r, 'cab') ? '✅ PDF ארון נשמר – שוב' : '💾 שמירה בשם – PDF ארון…'}</button><button class="btn" id="sva">${partSaved(r, 'act') ? '✅ PDF הפעלה נשמר – שוב' : '💾 שמירה בשם – PDF הפעלה…'}</button>` : `<button class="btn" id="sv">${isSaved(r) ? '✅ נשמר – שמירה בשם שוב' : '💾 שמירה בשם (PDF)…'}</button>`}
-        ${canApprove() ? `<button class="btn" id="sm">${isSaved(r) ? '↩️ בטל סימון "נשמר בשרת"' : '☑️ סמן כנשמר בשרת החברה'}</button>` : ''}
+        ${canApprove() ? `<button class="btn" id="sm">${isSaved(r) || partOn ? '↩️ בטל סימון "נשמר בשרת"' + (partOn ? (dPart ? (dPart === 'cab' ? ' – ארון' : ' – הפעלה') : '') : '') : '☑️ סמן כנשמר בשרת החברה'}</button>` : ''}
         ${isSaved(r) ? `<span style="align-self:center;font-size:12.5px;color:#166534;font-weight:700">💾 נשמר בשרת ${esc(savedInfo(r))}</span>` : ''}
         <button class="btn" id="cl">סגירה</button>
       </div>
@@ -4632,7 +4634,12 @@ async function openDetail(id, part) {
   if ($('#sv')) $('#sv').onclick = () => { const btn = $('#sv'); savePdfFor(id, { btn, label: btn.textContent }); };
   if ($('#svc')) $('#svc').onclick = () => { const btn = $('#svc'); savePdfFor(id, { btn, label: btn.textContent, part: 'cab' }); };
   if ($('#sva')) $('#sva').onclick = () => { const btn = $('#sva'); savePdfFor(id, { btn, label: btn.textContent, part: 'act' }); };
-  if ($('#sm')) $('#sm').onclick = async () => { const on = !isSaved(r); if (!on && !(await dlg({ title: 'לבטל את הסימון "נשמר בשרת"?', text: 'הדיווח יחזור לרשימת "טרם נשמרו".', ok: 'בטל סימון' }))) return; await setSavedFlag(r, on); showToast(on ? 'סומן כנשמר בשרת החברה' : 'הסימון בוטל'); closeModal(); refresh(); };
+  if ($('#sm') && partOn) $('#sm').onclick = async () => {
+    if (!(await dlg({ title: 'לבטל את הסימון "נשמר"?', text: 'השורה תחזור לרשימת "טרם נשמרו".', ok: 'בטל סימון' }))) return;
+    try { const m = JSON.parse(localStorage.getItem('dash-part-saved') || '{}'); (dPart ? [dPart] : ['cab', 'act']).forEach(p => delete m[r.report_id + ':' + p]); localStorage.setItem('dash-part-saved', JSON.stringify(m)); } catch (e) {}
+    showToast('הסימון בוטל'); closeModal(); refresh();
+  };
+  else if ($('#sm')) $('#sm').onclick = async () => { const on = !isSaved(r); if (!on && !(await dlg({ title: 'לבטל את הסימון "נשמר בשרת"?', text: 'הדיווח יחזור לרשימת "טרם נשמרו".', ok: 'בטל סימון' }))) return; await setSavedFlag(r, on); showToast(on ? 'סומן כנשמר בשרת החברה' : 'הסימון בוטל'); closeModal(); refresh(); };
 
   // מחיקה: לחיצה ראשונה הופכת את הכפתור ל"מחק? בטוח", לחיצה שנייה על אותו כפתור מוחקת
   if ($('#del')) {
