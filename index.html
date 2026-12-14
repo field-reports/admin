@@ -3319,7 +3319,7 @@ function fieldOf(r, kind) {
 var safeName = t => String(t || '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'ללא שם';
 function placesTree(rows) {
   const tree = new Map();
-  rows.map(r => ({ r, g: gpsOf(r) })).filter(x => x.g).forEach(x => {
+  rows.map(r => ({ r, g: gpsOf(r) })).filter(x => x.g && !isTestRep(x.r)).forEach(x => {   // 14.12 בלי דיווחי בדיקה
     const c = fieldOf(x.r, 'city') || 'ללא עיר', p = fieldOf(x.r, 'project') || 'ללא פרויקט';
     if (!tree.has(c)) tree.set(c, new Map());
     const pm = tree.get(c); if (!pm.has(p)) pm.set(p, []); pm.get(p).push(x);
@@ -3395,7 +3395,10 @@ async function syncLocations(only) {
   if (!locTableOk) return { ok: true, skipped: true };
   try {
     const have = new Map(savedLocs.map(x => [x.report_id, x]));
-    const todo = (only || reports).map(locRowOf).filter(Boolean).filter(x => {
+    // 14.12 דיווחי בדיקה לא נשמרים במיקומים, ומיקום ששמור כבר לדיווח בדיקה נמחק
+    const tst = (only || reports).filter(r => isTestRep(r) && have.has(r.report_id)).map(r => r.report_id);
+    for (const id of tst) { try { const d = await api(`${SB}/rest/v1/saved_locations?report_id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }); if (d.ok) { savedLocs = savedLocs.filter(x => x.report_id !== id); have.delete(id); } } catch (e) {} }
+    const todo = (only || reports).filter(r => !isTestRep(r)).map(locRowOf).filter(Boolean).filter(x => {
       const h = have.get(x.report_id);
       return !h || (h.approval_status || null) !== x.approval_status || (h.unit_text || null) !== x.unit_text || (h.city || null) !== x.city || (h.project || null) !== x.project;
     });
@@ -3433,7 +3436,7 @@ function startLocSync() {
 
 function renderPlaces(rows) {
   rows = placeRows(rows);
-  const pts = rows.map(r => ({ r, g: gpsOf(r) })).filter(x => x.g);
+  const pts = rows.map(r => ({ r, g: gpsOf(r) })).filter(x => x.g && !isTestRep(x.r));   // 14.12 דיווחי בדיקה לא ננעצים
   const byCity = new Map();
   pts.forEach(x => {
     const c = fieldOf(x.r, 'city') || 'ללא עיר', p = fieldOf(x.r, 'project') || 'ללא פרויקט';
@@ -3487,7 +3490,7 @@ async function renderMap(rows) {
     const t = u.text.toLowerCase();
     return /^\d+$/.test(uq) ? t.split(/[^0-9a-z\u0590-\u05ff-]+/i).some(w => w === uq || w.replace(/^[^\d]*/, '') === uq) : t.includes(uq);
   };
-  const pts = rows.map(r => ({ r, g: gpsOf(r) })).filter(x => x.g && unitHit(x.r));
+  const pts = rows.map(r => ({ r, g: gpsOf(r) })).filter(x => x.g && !isTestRep(x.r) && unitHit(x.r));   // 14.12 דיווחי בדיקה לא ננעצים במפה
   killMaps();
   $('#list').innerHTML = `
     <div class="map-bar">
