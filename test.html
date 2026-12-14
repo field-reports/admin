@@ -2610,7 +2610,7 @@ async function renderUsers() {
 let sel = new Set();
 const savePill = (r, part = '') => {
   // ארונית + הפעלה: כל שורה נצבעת בירוק ברגע שהקובץ שלה (ארון / הפעלה) נשמר; הסימון בשרת – אחרי ששניהם נשמרו
-  if (part && !isSaved(r) && partSaved(r, part)) return `<span class="sv-pill on" title="${part === 'cab' ? 'PDF ארון נשמר' : 'PDF הפעלה נשמר'} – נשאר לשמור ${part === 'cab' ? 'PDF הפעלה' : 'PDF ארון'}">💾 נשמר · ${part === 'cab' ? 'ארון' : 'הפעלה'}</span>`;
+  if (part && !isSaved(r) && partSaved(r, part)) { const pi = partInfo(r, part); return `<span class="sv-pill on" title="${part === 'cab' ? 'PDF ארון נשמר' : 'PDF הפעלה נשמר'}${pi.by ? ' ע״י ' + esc(pi.by) : ''} – נשאר לשמור ${part === 'cab' ? 'PDF הפעלה' : 'PDF ארון'}">💾 נשמר · ${part === 'cab' ? 'ארון' : 'הפעלה'}${pi.by ? ' · ' + esc(pi.by) : ''}${pi.at ? ' · ' + esc(new Date(pi.at).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })) : ''}</span>`; }
   const on = isSaved(r), info = savedInfo(r);
   return `<span class="sv-pill ${on ? 'on' : 'off'}" title="${on ? 'נשמר בשרת החברה ' + esc(info) : 'טרם נשמר בשרת החברה'}">${on ? '💾 נשמר' + (r.exported_by ? ' · ' + esc(r.exported_by) : '') + (r.exported_at ? ' · ' + esc(new Date(r.exported_at).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })) : '') : 'טרם נשמר'}</span>`;
 };
@@ -2809,9 +2809,11 @@ async function savePdfFor(id, o = {}) {
 }
 /* מעקב מקומי: איזה מבין שני הקבצים (ארון / הפעלה) כבר נשמר במחשב הזה */
 const PART_KEY = 'dash-part-saved';
-function _partSet() { try { return new Set(JSON.parse(localStorage.getItem(PART_KEY) || '[]')); } catch (e) { return new Set(); } }
-function partSaved(r, part) { return _partSet().has(r.report_id + ':' + part); }
-function setPartSaved(r, part) { try { const st = _partSet(); st.add(r.report_id + ':' + part); localStorage.setItem(PART_KEY, JSON.stringify([...st].slice(-3000))); } catch (e) {} }
+// נשמר כ: { "<מספר דיווח>:cab": { by: "גל", at: "..." } } – מי שמר ומתי, לכל קובץ
+function _partMap() { try { const v = JSON.parse(localStorage.getItem(PART_KEY) || '{}'); return Array.isArray(v) ? Object.fromEntries(v.map(k => [k, {}])) : (v || {}); } catch (e) { return {}; } }
+function partInfo(r, part) { return _partMap()[r.report_id + ':' + part] || null; }
+function partSaved(r, part) { return !!partInfo(r, part); }
+function setPartSaved(r, part) { try { const m = _partMap(); m[r.report_id + ':' + part] = { by: savedBy() || '', at: new Date().toISOString() }; const ks = Object.keys(m); ks.slice(0, Math.max(0, ks.length - 3000)).forEach(k => delete m[k]); localStorage.setItem(PART_KEY, JSON.stringify(m)); } catch (e) {} }
 async function savePdfPairFor(r, o = {}) {
   let dir = null;
   if (window.showDirectoryPicker) {
