@@ -2608,14 +2608,16 @@ async function renderUsers() {
 
 /* ===== שורת דיווח קומפקטית + לחצני פעולה בצד, ובחירה מרובה ===== */
 let sel = new Set();
-const savePill = r => {
+const savePill = (r, part = '') => {
+  // ארונית + הפעלה: כל שורה נצבעת בירוק ברגע שהקובץ שלה (ארון / הפעלה) נשמר; הסימון בשרת – אחרי ששניהם נשמרו
+  if (part && !isSaved(r) && partSaved(r, part)) return `<span class="sv-pill on" title="${part === 'cab' ? 'PDF ארון נשמר' : 'PDF הפעלה נשמר'} – נשאר לשמור ${part === 'cab' ? 'PDF הפעלה' : 'PDF ארון'}">💾 נשמר · ${part === 'cab' ? 'ארון' : 'הפעלה'}</span>`;
   const on = isSaved(r), info = savedInfo(r);
   return `<span class="sv-pill ${on ? 'on' : 'off'}" title="${on ? 'נשמר בשרת החברה ' + esc(info) : 'טרם נשמר בשרת החברה'}">${on ? '💾 נשמר' + (r.exported_by ? ' · ' + esc(r.exported_by) : '') + (r.exported_at ? ' · ' + esc(new Date(r.exported_at).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })) : '') : 'טרם נשמר'}</span>`;
 };
 const sideActions = (r, part = '') => {
   const id = esc(r.report_id), g = gpsOf(r);
   return `<div class="row-side" onclick="event.stopPropagation()">
-    <div class="side-top">${apprBadge(r)}${savePill(r)}</div>
+    <div class="side-top">${apprBadge(r)}${savePill(r, part)}</div>
     ${canApprove() ? `<div class="side-appr">
       <button type="button" class="appr-btn ok" onclick="apprSet('${id}','approved',event)">✓ אשר</button>
       <button type="button" class="appr-btn bad" onclick="apprSet('${id}','rejected',event)">✕ לא אשר</button>
