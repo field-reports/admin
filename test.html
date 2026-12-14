@@ -1269,7 +1269,7 @@ function isMtRep(r) {
 }
 const deptOf = () => userDept === 'hotmt' ? 'hotmt' : dept;
 function setReps(arr) { allReports = arr; reports = arr.filter(r => isMtRep(r) === (deptOf() === 'hotmt')); }
-function switchDept(d) { dept = d; try { localStorage.setItem('dash_dept', d); } catch (e) {} setReps(allReports); view = 'list'; renderShell(); }
+function switchDept(d) { uSel = ''; dept = d; try { localStorage.setItem('dash_dept', d); } catch (e) {} setReps(allReports); view = 'list'; renderShell(); }
 const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', contractor: 'קבלן' };
 
 function showToast(msg) {
@@ -2526,6 +2526,7 @@ async function renderStorage() {
       + row('צריכה ממוצעת ליום', fmtB(perDay)) + row('צפי להגעה למגבלה בקצב הזה', '<span style="color:' + col(pF) + '">' + eta + '</span>')) +
     `<small style="color:var(--mut)">מנוי Pro: 100 GB קבצים · 8 GB בסיס נתונים · 250 GB תעבורה בחודש · גיבוי יומי (7 ימים) · הפרויקט לא נעצר. ה-PDF נוצר במכשיר ואינו תופס מקום.</small>`;
 }
+var uSel = '';   // 14.12 סינון משתמשים לפי מחלקה: '' = הכל, 'mt' = תחזוקת HOT, 'opt' = אופטיקה
 async function renderUsers() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(4) + '</div>';
   const r = await api(`${SB}/rest/v1/profiles?select=*&order=created_at.asc`);
@@ -2536,7 +2537,11 @@ async function renderUsers() {
   const matchU = ident => { const q = String(ident || '').trim().toLowerCase(); return users.find(u => (u.email || '').toLowerCase() === q || (u.full_name || '').toLowerCase() === q || (u.contractor_name || '').toLowerCase() === q); };
   const hasLang = users.some(u => 'lang' in u);   // עמודת שפה קיימת (אחרי הרצת supabase_user_lang.sql)
   const hasHot = users.some(u => 'hot_mt' in u);
-  const hasDept = users.some(u => 'dept' in u);   // 14.12 מנהל מחלקת תחזוקה (אחרי הרצת supabase_hot_dept.sql)
+  const hasDept = users.some(u => 'dept' in u);
+  const isMtU = u => !!u.hot_mt || u.dept === 'hotmt';
+  if (!uSel) uSel = deptOf() === 'hotmt' ? 'mt' : 'all';
+  const shownU = uSel === 'mt' ? users.filter(isMtU) : uSel === 'opt' ? users.filter(u => u.dept !== 'hotmt') : users;
+  const uTabs = (hasHot || hasDept) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><b style="margin-inline-end:6px">הצגת משתמשים:</b>${[['all', 'כולם', users.length], ['opt', 'אופטיקה', users.filter(u => u.dept !== 'hotmt').length], ['mt', '🛠️ תחזוקת HOT', users.filter(isMtU).length]].map(([k, l, n]) => `<button type="button" class="btn sm${uSel === k ? ' pri' : ''}" data-usel="${k}">${l} (${n})</button>`).join('')}<small style="color:var(--mut)">תחזוקת HOT = מסומני פיילוט + מנהלי תחזוקה. טכנאי חדש לפיילוט – מסמנים אותו מתוך "כולם"</small></div>` : '';   // 14.12 מנהל מחלקת תחזוקה (אחרי הרצת supabase_hot_dept.sql)
   const deptSel = u => `<select data-dept="${esc(u.id)}"${u.id === userId ? ' disabled title="לא ניתן לשנות לעצמך"' : ''}><option value="">הכל</option><option value="hotmt"${u.dept === 'hotmt' ? ' selected' : ''}>תחזוקת HOT בלבד</option></select>`;   // 14.12 פיילוט תחזוקת HOT (אחרי הרצת supabase_hot_pilot.sql)
   const langSel = u => `<select data-lang="${esc(u.id)}"><option value="he"${u.lang !== 'ru' ? ' selected' : ''}>עברית</option><option value="ru"${u.lang === 'ru' ? ' selected' : ''}>Русский</option></select>`;
   const opts = cur => Object.entries(ROLE_LABELS).map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
@@ -2558,9 +2563,9 @@ async function renderUsers() {
       </div>
       <small style="color:var(--mut)">המשתמש נוצר כ"קבלן" וללא גישה לדיווחים עד שתגדיר לו תפקיד / שם קבלן כאן למטה.</small>
     </div>
-    <div style="overflow-x:auto"><table class="work-table">
+    ${uTabs}<div style="overflow-x:auto"><table class="work-table">
       <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>תפקיד</th><th>שם קבלן (כפי שמופיע בדיווחים)</th>${hasLang ? '<th>שפת אפליקציה</th>' : ''}${hasHot ? '<th>פיילוט תחזוקת HOT</th>' : ''}${hasDept ? '<th>אתר ניהול – מחלקה</th>' : ''}<th></th></tr></thead>
-      <tbody>${users.map(u => `<tr>
+      <tbody>${shownU.map(u => `<tr>
         <td style="direction:ltr;text-align:right">${esc(u.email || '')}${u.id === userId ? ' <span class="role-pill">אתה</span>' : ''}</td>
         <td><input data-fn="${esc(u.id)}" value="${esc(u.full_name || '')}" placeholder="שם להצגה בברכה"></td>
         <td><select data-role="${esc(u.id)}"${u.id === userId ? ' disabled title="לא ניתן לשנות את התפקיד של עצמך"' : ''}>${opts(u.role)}</select></td>
@@ -2592,6 +2597,7 @@ async function renderUsers() {
   });
 
   document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => resetPw(b.dataset.pw, b.dataset.em));
+  document.querySelectorAll('[data-usel]').forEach(b => b.onclick = () => { uSel = b.dataset.usel; renderUsers(); });
   $('#nu-export').onclick = () => {
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const head = ['אימייל', 'שם מלא', 'תפקיד', 'שם קבלן', 'נוצר בתאריך'];
