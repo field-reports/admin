@@ -2799,7 +2799,7 @@ function pdfShort(r) {
   const cls = out.filter(l => /^קלוז׳ר \d+$/.test(l[0])).map(l => ((l[1] || '').match(/מספר קלוז׳ר: ([^·]+)/) || [])[1]).filter(Boolean).map(x => x.trim());
   const act = out.some(l => /הפעלה/.test(l[0]) && /^כולל/.test(l[1]) && !/^צילום|תמונ/.test(l[0])) || /הפעלה בלבד|הפעלות/.test(String(g(/^סוג עבודה$/) || r.work_type || ''));
   const locT = loc ? (/\(הוט\)/.test(loc[0]) ? 'קלוז׳ר ' : loc[0].replace('מספר ', '') + ' ') + loc[1] : '';
-  const parts = [r.project || g(/^שם פרויקט(\/מפה)?$/), r.city || g(/^עיר$/), [g(/^כתובת$/) || r.address, hn].filter(Boolean).join(' '),
+  const parts = [r.project || g(/^(שם פרויקט(\/מפה)?|מתחם)$/), r.city || g(/^עיר$/), [g(/^כתובת$/) || r.address, hn].filter(Boolean).join(' '),
     cab ? 'ארונית ' + cab : '', locT, cls.length ? 'קלוז׳ר ' + cls.join(',') : '', act ? 'הפעלה' : '', dmy(r.date).replace(/\//g, '.')]
     .map(x => String(x || '').trim()).filter(Boolean);
   return parts.join(' - ').replace(/"/g, '״').replace(/[^\u0590-\u05FFA-Za-z0-9 \-_.,()'׳״]/g, '').replace(/\s+/g, ' ').trim().slice(0, 110);
@@ -3418,7 +3418,7 @@ const popupHtml = (r, g) => `<div dir="rtl" style="font-family:Heebo,Arial,sans-
     <a target="_blank" rel="noopener" href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes" style="padding:6px 10px;background:#f1f5f9;border-radius:7px;text-decoration:none;color:#0f172a;font-weight:700">Waze ↗</a>
   </div></div>`;
 
-const FIELD_RE = { city: /^(עיר|ישוב|יישוב|שם עיר)$/, project: /^(שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר)$/ };
+const FIELD_RE = { city: /^(עיר|ישוב|יישוב|שם עיר)$/, project: /^(שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר|מתחם)$/ };
 function fieldOf(r, kind) {
   const v = r[kind]; if (v != null && String(v).trim() !== '') return String(v).trim();
   for (const [k, val] of linesOf(r)) if (FIELD_RE[kind].test(String(k).replace(/[:׳']/g, '').trim())) { const x = String(joinV(val)).trim(); if (x) return x; }
@@ -3708,7 +3708,7 @@ function buildWorkbook(rows, title, subtitle) {
   const canonOf = name => {
     const t = String(name).replace(/[:׳']/g, '').trim();
     if (/^(תאריך|תאריך ביצוע)$/.test(t)) return 'date';
-    if (/^(שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר)$/.test(t)) return 'project';
+    if (/^(שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר|מתחם)$/.test(t)) return 'project';
     if (/^(עיר|ישוב|יישוב|שם עיר)$/.test(t)) return 'city';
     if (/^(כתובת|כתובת מדויקת)$/.test(t)) return 'address';
     return null;
@@ -3847,7 +3847,7 @@ var mSel = { month: '', scope: 'all' };
 var M_ID_RE = /מספר|מס['׳]|#|טלפון|קוד|מזהה|צב[״"]?ד/;
 var M_NOTE_RE = /טקסט|הערות|הערה|תיאור|פירוט|נ\.?צ|קואורד|gps/i;
 var M_PHOTO_RE = /תמונ|צילום|photo|image|img|pic/i;
-var M_BASE_RE = /^(תאריך|תאריך ביצוע|שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר|עיר|ישוב|יישוב|שם עיר|כתובת|כתובת מדויקת)$/;
+var M_BASE_RE = /^(תאריך|תאריך ביצוע|שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר|מתחם|עיר|ישוב|יישוב|שם עיר|כתובת|כתובת מדויקת)$/;
 function mLines(r) {
   const out = [];
   linesOf(r).forEach(l => {
