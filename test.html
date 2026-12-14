@@ -2089,6 +2089,7 @@ function flashRow(id) {
 }
 function closeDetailModal() {
   const m = $('#modal'); if (!m || !m.classList.contains('open')) return;
+  try { _detPart = { id: null, part: '' }; } catch (e) {}
   m.classList.remove('open');
   const p = LIST_POS; LIST_POS = null;
   if (p && view === 'list') { restoreY(p.y); setTimeout(() => flashRow(p.id), 80); }
@@ -3032,7 +3033,7 @@ function renderList(rows) {
     const phCount = photosOf(r).length;
     const locStr = [r.city, r.address].filter(Boolean).join(', ');
     const id = esc(r.report_id);
-    return `<div class="row${sel.has(r.report_id) ? ' sel-on' : ''}" data-id="${id}" data-st="${esc(r.approval_status || 'pending')}">
+    return `<div class="row${sel.has(r.report_id) ? ' sel-on' : ''}" data-id="${id}" data-part="${part}" data-st="${esc(r.approval_status || 'pending')}">
       <label class="sel-cb" onclick="event.stopPropagation()" title="בחירה לפעולה מרובה"><input type="checkbox" data-sel="${id}"${sel.has(r.report_id) ? ' checked' : ''}></label>
       <div class="row-main">
         <div class="row-info">
@@ -3061,7 +3062,7 @@ function renderList(rows) {
   if ($('#emptyClr')) $('#emptyClr').onclick = () => $('#fx').click();
   document.querySelectorAll('[data-sort]').forEach(bt => bt.onclick = () => { const k = bt.dataset.sort; if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'date' ? -1 : 1; } refresh(); });
 
-  document.querySelectorAll('.row').forEach(el => el.onclick = () => openDetail(el.dataset.id));
+  document.querySelectorAll('.row').forEach(el => el.onclick = () => openDetail(el.dataset.id, el.dataset.part || ''));
   document.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => {
     cb.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel);
     // ארונית + הפעלה: שתי השורות של אותו דיווח נבחרות יחד
@@ -4438,9 +4439,13 @@ async function editCompany(id) {
   refresh();
   if ($('#modal') && $('#modal').classList.contains('open')) openDetail(id);
 }
-async function openDetail(id) {
+// ארונית + הפעלה: נפתח משורת הארונית – כפתור שמירה ל-PDF ארון בלבד; משורת ההפעלה – ל-PDF הפעלה בלבד
+let _detPart = { id: null, part: '' };
+async function openDetail(id, part) {
   const r = reports.find(x => x.report_id === id);
   if (!r) return;
+  if (part !== undefined) _detPart = { id, part }; else if (_detPart.id !== id) _detPart = { id, part: '' };
+  const dPart = isCabAct(r) ? _detPart.part : '';
   const _wasOpen = $('#modal').classList.contains('open');
   const _sheetY = _wasOpen ? [$('#modal').scrollTop, $('#detail').scrollTop] : null;
   if (!_wasOpen) LIST_POS = { y: window.scrollY, id };
@@ -4536,7 +4541,7 @@ async function openDetail(id) {
     <div class="actions-footer">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn pri" id="pr">🖨️ הפקת PDF / הדפסה נקייה</button>
-        ${isCabAct(r) ? `<button class="btn" id="svc">${partSaved(r, 'cab') ? '✅ PDF ארון נשמר – שוב' : '💾 שמירה בשם – PDF ארון…'}</button><button class="btn" id="sva">${partSaved(r, 'act') ? '✅ PDF הפעלה נשמר – שוב' : '💾 שמירה בשם – PDF הפעלה…'}</button>` : `<button class="btn" id="sv">${isSaved(r) ? '✅ נשמר – שמירה בשם שוב' : '💾 שמירה בשם (PDF)…'}</button>`}
+        ${isCabAct(r) && dPart ? `<button class="btn" id="${dPart === 'cab' ? 'svc' : 'sva'}">${partSaved(r, dPart) ? '✅ PDF ' + (dPart === 'cab' ? 'ארון' : 'הפעלה') + ' נשמר – שוב' : '💾 שמירה בשם – PDF ' + (dPart === 'cab' ? 'ארון' : 'הפעלה') + '…'}</button>` : isCabAct(r) ? `<button class="btn" id="svc">${partSaved(r, 'cab') ? '✅ PDF ארון נשמר – שוב' : '💾 שמירה בשם – PDF ארון…'}</button><button class="btn" id="sva">${partSaved(r, 'act') ? '✅ PDF הפעלה נשמר – שוב' : '💾 שמירה בשם – PDF הפעלה…'}</button>` : `<button class="btn" id="sv">${isSaved(r) ? '✅ נשמר – שמירה בשם שוב' : '💾 שמירה בשם (PDF)…'}</button>`}
         ${canApprove() ? `<button class="btn" id="sm">${isSaved(r) ? '↩️ בטל סימון "נשמר בשרת"' : '☑️ סמן כנשמר בשרת החברה'}</button>` : ''}
         ${isSaved(r) ? `<span style="align-self:center;font-size:12.5px;color:#166534;font-weight:700">💾 נשמר בשרת ${esc(savedInfo(r))}</span>` : ''}
         <button class="btn" id="cl">סגירה</button>
