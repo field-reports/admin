@@ -5197,6 +5197,8 @@ start();
       const since = new Date(Date.now() - 7 * 864e5).toISOString();
       const r = await api(`${SB}/rest/v1/app_errors?select=*&created_at=gte.${encodeURIComponent(since)}&order=id.desc&limit=200`);
       errCache = r.ok ? await r.json() : (r.status === 404 ? 'missing' : []);
+      // 14.12: בלי רעש – שגיאות שהדפדפן Firefox מזריק, ושגיאות הבדיקה הידנית של מסך השגיאות
+      if (Array.isArray(errCache)) errCache = errCache.filter(x => !/__firefox__|^שגיאת בדיקה ידנית/.test(String(x && x.message || '')));
     } catch (e) { errCache = []; }
     return errCache;
   }
