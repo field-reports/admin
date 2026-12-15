@@ -5839,5 +5839,58 @@ window.addEventListener('load', () => {
   };
 })();
 </script>
+<script>
+/* ===== בניסיון (15.12): תמונות נפתחות מהר יותר =====
+   התמונות עצמן לא משתנות (אותו קובץ, אותה איכות) – רק הסדר שבו האתר מבקש אותן:
+   1) חלון דיווח: כשהתמונות כבר רשומות בדיווח – לא שואלים שוב את השרת "אילו קבצים יש בתיקייה" (בקשה מיותרת אחת פחות).
+   2) קישורי הגישה לתמונות מוכנים מראש: לדיווחים הראשונים ברשימה ברקע, ולכל דיווח ברגע שהעכבר/האצבע עליו – כך בלחיצה אין המתנה.
+   3) גלריה ומסכים עם הרבה תמונות: קודם מוכנות התמונות שעל המסך, ורק אחר כך השאר. */
+(() => {
+  const urlsOf = r => { const p = parseJ(r && r.photos); return Array.isArray(p) ? p.filter(x => x && x.url).map(x => x.url) : []; };
+  const byId = id => reports.find(x => x.report_id === id);
+
+  // 1) בלי רשימת תיקייה מיותרת. הדגל חי רק בחלק הסינכרוני של openDetail (עד הקריאה הראשונה ל-listPhotos שבתוכה),
+  //    ולכן לא משפיע לעולם על מחיקת תמונות / דיווחים שמשתמשות ב-listPhotos.
+  let skipList = null;
+  const _list = listPhotos;
+  listPhotos = function (id) { if (skipList && skipList === id) { skipList = null; return Promise.resolve([]); } return _list.apply(this, arguments); };
+  const _open = openDetail;
+  openDetail = function (id) {
+    skipList = urlsOf(byId(id)).length ? id : null;
+    try { return _open.apply(this, arguments); } finally { skipList = null; }
+  };
+
+  // 2) הכנה מראש
+  const warmed = new Set();
+  const warm = ids => {
+    const u = [];
+    ids.forEach(id => { if (id && !warmed.has(id)) { warmed.add(id); u.push(...urlsOf(byId(id))); } });
+    if (u.length) signUrls(u).catch(() => {});
+  };
+  const onHover = e => { const row = e.target && e.target.closest && e.target.closest('.row[data-id]'); if (row) warm([row.dataset.id]); };
+  document.addEventListener('pointerover', onHover, { passive: true });
+  document.addEventListener('pointerdown', onHover, { passive: true, capture: true });
+  let tl = null;
+  const warmList = () => { tl = null; warm([...document.querySelectorAll('.row[data-id]')].slice(0, 40).map(el => el.dataset.id)); };
+
+  // 3) קודם התמונות שעל המסך
+  let tv = null;
+  const visFirst = async () => {
+    tv = null;
+    const h = innerHeight + 600;
+    const imgs = [...document.querySelectorAll('img[data-pub]')].filter(i => { if (i.getAttribute('src') === su(i.dataset.pub) && /token=/.test(i.src)) return false; const b = i.getBoundingClientRect(); return b.bottom > -300 && b.top < h && (b.width || b.height); }).slice(0, 150);
+    if (!imgs.length) return;
+    await signUrls(imgs.map(i => i.dataset.pub));
+    imgs.forEach(i => { const v = su(i.dataset.pub); if (i.getAttribute('src') !== v) i.src = v; });
+  };
+  try {
+    new MutationObserver(m => {
+      if (!m.some(x => x.addedNodes.length)) return;
+      if (!tl) tl = setTimeout(warmList, 400);
+      if (!tv) tv = setTimeout(visFirst, 0);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>
