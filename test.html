@@ -2504,6 +2504,11 @@ async function renderAuditLog() {
       `</tbody></table></div>` : '<div class="msg">אין פעולות ביומן במחלקה הזו.</div>') + '</div>';
   document.querySelectorAll('[data-logsel]').forEach(b => b.onclick = () => { logSel = b.dataset.logsel; renderAuditLog(); });
 }
+/* 15.12: מחיקה סופית מהסל מוחקת את תיקיית התמונות של מספר הפק"ע – רק אם אין דיווח פעיל עם אותו מספר.
+   (עותקים ישנים של דיווחים שנערכו נמצאים בסל עם אותו מספר – התמונות שלהם הן גם של הדיווח הפעיל) */
+async function ridLive(rid) {
+  try { const r = await api(`${SB}/rest/v1/reports?select=id&report_id=eq.${encodeURIComponent(rid)}&limit=1`); if (!r.ok) return true; return (await r.json()).length > 0; } catch (e) { return true; }
+}
 async function renderBin() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
   let rows = null;
@@ -2530,7 +2535,7 @@ async function renderBin() {
       const r = await api(`${SB}/rest/v1/rpc/admin_purge_deleted`, { method: 'POST', body: JSON.stringify({ p_id: +c.dataset.bid }) });
       if (!r.ok) { fail++; continue; }
       ok++;
-      if (rid) { try { const nm = await listPhotos(rid); if (nm.length) await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: nm.map(n => `${rid}/${n}`) }) }); } catch (e) {} }
+      if (rid && !(await ridLive(rid))) { try { const nm = await listPhotos(rid); if (nm.length) await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: nm.map(n => `${rid}/${n}`) }) }); } catch (e) {} }
     }
     showToast(fail ? `נמחקו ${ok}, נכשלו ${fail}` : `נמחקו סופית ${ok} דיווחים`); renderBin();
   };
@@ -2546,7 +2551,7 @@ async function renderBin() {
     const rid = b.dataset.rid;
     const r = await api(`${SB}/rest/v1/rpc/admin_purge_deleted`, { method: 'POST', body: JSON.stringify({ p_id: +b.dataset.purge }) });
     if (!r.ok) { b.disabled = false; showToast('המחיקה נכשלה'); return; }
-    if (rid) { try { const nm = await listPhotos(rid); if (nm.length) await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: nm.map(n => `${rid}/${n}`) }) }); } catch (e) {} }
+    if (rid && !(await ridLive(rid))) { try { const nm = await listPhotos(rid); if (nm.length) await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: nm.map(n => `${rid}/${n}`) }) }); } catch (e) {} }
     showToast('נמחק סופית'); renderBin();
   });
 }
