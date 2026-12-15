@@ -1989,10 +1989,8 @@ function sortRows(rows) {
 }
 
 function renderShell(extra = '') {
-  const names = [...new Set(reports.map(r => r.contractor_name).filter(Boolean))].sort();
   const companies = [...new Set(reports.map(r => r.company).filter(Boolean))].sort();
-  const projects = [...new Set(reports.map(r => r.project).filter(Boolean))].sort();
-  const cities = [...new Set(reports.map(r => r.city).filter(Boolean))].sort();
+  const { names, projects, cities } = coOpts();
 
   $('#app').innerHTML = `
     <header>
@@ -2077,7 +2075,7 @@ function renderShell(extra = '') {
   $('#rf').onclick = load;
   $('#lo').onclick = () => { saveSession(null); renderLogin(); };
   $('#q').oninput = e => { query = e.target.value; refresh(); };
-  $('#fk').onchange = e => { fCompany = e.target.value; refresh(); };
+  $('#fk').onchange = e => { fCompany = e.target.value; syncCoOpts(); refresh(); };
   $('#fp').onchange = e => { fProject = e.target.value; refresh(); };
   $('#fc').onchange = e => { fContractor = e.target.value; refresh(); };
   $('#fct').onchange = e => { fCity = e.target.value; refresh(); };
@@ -2134,6 +2132,22 @@ function closeDetailModal() {
   m.classList.remove('open');
   const p = LIST_POS; LIST_POS = null;
   if (p && view === 'list') { restoreY(p.y); setTimeout(() => flashRow(p.id), 80); }
+}
+/* 15.12 אחרי בחירת חברה – ברשימות קבלן / פרויקט / עיר מופיעים רק מי ששלחו דיווח לאותה חברה */
+function coOpts() {
+  const base = fCompany ? reports.filter(r => r.company === fCompany) : reports;
+  const u = k => [...new Set(base.map(r => r[k]).filter(Boolean))].sort();
+  return { names: u('contractor_name'), projects: u('project'), cities: u('city') };
+}
+function syncCoOpts() {
+  const o = coOpts();
+  if (fContractor && !o.names.includes(fContractor)) fContractor = '';
+  if (fProject && !o.projects.includes(fProject)) fProject = '';
+  if (fCity && !o.cities.includes(fCity)) fCity = '';
+  const fill = (sel, all, list, cur) => { const el = $(sel); if (el) el.innerHTML = `<option value="">${all}</option>` + list.map(n => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join(''); };
+  fill('#fc', 'כל הקבלנים', o.names, fContractor);
+  fill('#fp', isMtView() ? 'כל המתחמים' : 'כל הפרויקטים', o.projects, fProject);
+  fill('#fct', 'כל הערים', o.cities, fCity);
 }
 function refresh() {
   const _keepY = view === 'list' && _refLastView === 'list' ? window.scrollY : null;
