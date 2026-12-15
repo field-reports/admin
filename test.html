@@ -2016,6 +2016,7 @@ function renderShell(extra = '') {
           ${userDept === 'hotmt' ? `<div class="dept-tag">🛠️ מחלקת תחזוקת HOT</div>` : `<button class="btn dept-btn${deptOf() === 'hotmt' ? ' on' : ''}" id="tdept">${deptOf() === 'hotmt' ? '↩ חזרה לאופטיקה' : '🛠️ תחזוקת HOT'}</button>`}
           <button class="btn" id="tt">${ic("check")} טיפול <span class="nbadge" id="ttn" style="display:none"></span></button>
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
+          <button class="btn" id="trs" style="color:#dc2626;font-weight:700">✕ לא אושרו <span class="nbadge" id="trsn" style="display:none;background:#dc2626"></span></button>
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
           <button class="btn" id="tgrp">${ic("wrench")} ניהול <span class="nbadge" id="tgn" style="display:none"></span> <span id="tgar" style="margin-inline-start:auto;font-size:11px">${admOpen ? '▲' : '▼'}</span></button>
@@ -2089,7 +2090,10 @@ function renderShell(extra = '') {
   $('#tl').onclick = () => { view = 'list'; fStatus = ''; fSaved = ''; refresh(); };
   if ($('#tdept')) $('#tdept').onclick = () => switchDept(deptOf() === 'hotmt' ? 'optics' : 'hotmt');
   $('#tw').onclick = () => { view = 'list'; fStatus = fStatus === 'pending' ? '' : 'pending'; refresh(); };
-  if ($('#trj')) $('#trj').onclick = () => { view = 'list'; fStatus = fStatus === 'rejected' ? '' : 'rejected'; refresh(); };   // 15.12 כל מה שסומן "לא אושר"
+  /* 15.12 "לא אושרו" – לחיצה אחת מציגה את כל מה שלא אושר, בלי חיפוש: מנקה חיפוש וסינונים ומסננת רק "לא אושר" */
+  const showRejected = () => { query = ''; fCompany = fProject = fContractor = fCity = fFrom = fTo = fSaved = ''; view = 'list'; fStatus = 'rejected'; renderShell(); };
+  if ($('#trs')) $('#trs').onclick = showRejected;
+  if ($('#trj')) $('#trj').onclick = () => { if (fStatus === 'rejected') { fStatus = ''; view = 'list'; refresh(); } else showRejected(); };   // 15.12 כל מה שסומן "לא אושר"
   $('#tns').onclick = () => { view = 'list'; fSaved = fSaved === 'no' ? '' : 'no'; refresh(); };
   $('#tg').onclick = () => { view = 'gallery'; refresh(); };
   $('#tm').onclick = () => { view = 'map'; refresh(); if (canApprove()) startLocSync(); };
@@ -2179,9 +2183,10 @@ function _refreshInner() {
   const pendN = reports.filter(r => !r.approval_status).length, twn = $('#twn');
   if (twn) { twn.textContent = pendN; twn.style.display = pendN ? '' : 'none'; }
   $('#tw').classList.toggle('pri', view === 'list' && fStatus === 'pending');
-  { const rjN = reports.filter(r => r.approval_status === 'rejected').length, rn = $('#trjn'); if (rn) { rn.textContent = rjN; rn.style.display = rjN ? '' : 'none'; } if ($('#trj')) $('#trj').classList.toggle('pri', view === 'list' && fStatus === 'rejected'); }
+  { const rjN = reports.filter(r => r.approval_status === 'rejected').length, rn = $('#trjn'); if (rn) { rn.textContent = rjN; rn.style.display = rjN ? '' : 'none'; } if ($('#trj')) $('#trj').classList.toggle('pri', view === 'list' && fStatus === 'rejected'); const sn = $('#trsn'); if (sn) { sn.textContent = rjN; sn.style.display = rjN ? '' : 'none'; } }
   { const nsN = reports.reduce((n, r) => n + (isSaved(r) ? 0 : isCabAct(r) ? ['cab', 'act'].filter(p => !partSaved(r, p)).length : 1), 0), tn = $('#tnsn'); if (tn) { tn.textContent = nsN; tn.style.display = nsN ? '' : 'none'; } $('#tns').classList.toggle('pri', view === 'list' && fSaved === 'no'); }
-  $('#tl').classList.toggle('pri', view === 'list');
+  $('#tl').classList.toggle('pri', view === 'list' && fStatus !== 'rejected');
+  if ($('#trs')) $('#trs').classList.toggle('pri', view === 'list' && fStatus === 'rejected');
   $('#tg').classList.toggle('pri', view === 'gallery');
   $('#tm').classList.toggle('pri', view === 'map' || view === 'places');
   $('#ta').classList.toggle('pri', view === 'analytics');
