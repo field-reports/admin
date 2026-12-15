@@ -4054,7 +4054,7 @@ function wtRowText(r) {
   let act = L.filter(l => l[1] === 'כולל הפעלה').length; if (wk === 'הפעלה בלבד' && !act) act = 1;
   // פנל
   const pnl = get(/^גודל פנל$/);
-  const notes = [get(/^טקסט חופשי$/), pnl && !WT_PNL.includes(pnl) ? `פנל ${pnl} סיב` : '', get(/^פתיחה סגירה עבור$/) ? 'פתיחה סגירה עבור: ' + get(/^פתיחה סגירה עבור$/) : '', get(/^סוג מיקום$/) === 'PPC' && get(/^כמות יח״ד$/) ? 'יח״ד: ' + get(/^כמות יח״ד$/) : ''].filter(Boolean).join(' · ');
+  const notes = [get(/^טקסט חופשי$/), pnl && !WT_PNL.includes(pnl) ? `פנל ${pnl} סיב` : '', get(/^פתיחה סגירה עבור$/) ? 'פתיחה סגירה עבור: ' + get(/^פתיחה סגירה עבור$/) : '', get(/^סוג מיקום$/) === 'PPC' && get(/^כמות יח״ד( שהארונית משחררת)?$/) ? 'יח״ד: ' + get(/^כמות יח״ד( שהארונית משחררת)?$/) : ''].filter(Boolean).join(' · ');
   const z = n => n || '';
   const addr = r.address || '';   // הכתובת כבר כוללת מספר בית
   return [dmy(r.date), r.contractor_name || '', r.company || '', type, r.project || '', r.city || '', addr, locs.filter(Boolean).join(' · '), z(small), z(med), z(big), z(open), z(fusion), z(cabIn), z(cabOut), z(act), ...WT_PNL.map(n => z(pnl === n ? 1 : 0)), notes];
@@ -5778,7 +5778,7 @@ window.addEventListener('load', () => {
   const isHot = r => /hot|הוט/i.test(String(r.company || ''));
   const unitsOf = r => {
     const d = rawOf(r); if (d && d.units != null && String(d.units).trim() !== '') return Number(d.units) || 0;
-    const h = linesOf(r).find(l => /^כמות יח״ד$/.test(String(l[0] || '').trim())); return h ? (Number(String(joinV(h[1])).trim()) || 0) : 0;
+    const h = linesOf(r).find(l => /^כמות יח״ד( שהארונית משחררת)?$/.test(String(l[0] || '').trim())); return h ? (Number(String(joinV(h[1])).trim()) || 0) : 0;
   };
   const actOf = r => { try { return +wtRow(r)[15] || 0; } catch (e) { return 0; } };
   const dayKey = r => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(r.date || '')) || /^(\d{4}-\d{2}-\d{2})/.exec(String(r.created_at || '')); return m ? m[1] : ''; };
