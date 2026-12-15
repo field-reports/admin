@@ -1274,7 +1274,7 @@ function isMtRep(r) {
 const deptOf = () => userDept === 'hotmt' ? 'hotmt' : dept;
 const isMtMgr = () => userRole === 'manager' && userDept === 'hotmt';   // מנהל מחלקת תחזוקה – מנהל רק את הטכנאים שלו
 function setReps(arr) { allReports = arr; reports = arr.filter(r => isMtRep(r) === (deptOf() === 'hotmt')); }
-function switchDept(d) { uSel = ''; dept = d; try { localStorage.setItem('dash_dept', d); } catch (e) {} setReps(allReports); view = 'list'; renderShell(); }
+function switchDept(d) { uSel = ''; logSel = ''; dept = d; try { localStorage.setItem('dash_dept', d); } catch (e) {} setReps(allReports); view = 'list'; renderShell(); }
 const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', contractor: 'קבלן' };
 
 function showToast(msg) {
@@ -2437,15 +2437,50 @@ function actDetails(a) {
   if (a.action === 'report_status') return `${esc(d.project || a.target_id || '')}: ${esc(d.from || '—')} ← ${esc(d.to || '—')}`;
   return esc([d.project, d.contractor].filter(Boolean).join(' · ') || a.target_id || '');
 }
+/* 15.12 יומן פעולות מופרד לפי מחלקה: אופטיקה / תחזוקת HOT / כללי. הסיווג נעשה באתר בלבד (בלי שינוי בטבלה):
+   דיווח – לפי הדיווח עצמו (קיים / בסל המחזור), משתמש – לפי המחלקה של המשתמש, אחרת לפי מי שביצע. מה שאי אפשר לשייך → "כללי". */
+var logSel = '';
 async function renderAuditLog() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
-  let rows = null;
+  let rows = null, bin = [], users = [];
   try { const r = await api(`${SB}/rest/v1/audit_log?select=*&order=id.desc&limit=300`); if (r.ok) rows = await r.json(); } catch (e) {}
   if (!rows) { $('#list').innerHTML = AUD_SQL_HINT; return; }
-  $('#list').innerHTML = `<div class="card" style="padding:16px"><h3 style="margin:0 0 4px">📋 יומן פעולות</h3><div class="msg" style="margin-bottom:10px">300 הפעולות האחרונות. נרשם אוטומטית ע"י המערכת ואי אפשר לערוך או למחוק.</div>` +
-    (rows.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:right"><th style="padding:6px">מתי</th><th>מי</th><th>פעולה</th><th>פרטים</th></tr></thead><tbody>` +
-      rows.map(a => `<tr style="border-top:1px solid var(--line)"><td style="padding:7px 6px;white-space:nowrap">${fdtH(a.at)}</td><td dir="ltr" style="text-align:right">${esc(a.actor_email || '—')}</td><td style="white-space:nowrap">${esc(ACT_LABELS[a.action] || a.action)}</td><td>${actDetails(a)}</td></tr>`).join('') +
-      `</tbody></table></div>` : '<div class="msg">עוד אין פעולות ביומן.</div>') + '</div>';
+  try { const b = await api(`${SB}/rest/v1/deleted_reports?select=report_id,report&order=id.desc&limit=500`); if (b.ok) bin = await b.json(); } catch (e) {}
+  try { const u = await api(`${SB}/rest/v1/profiles?select=*`); if (u.ok) users = await u.json(); } catch (e) {}
+  const repById = new Map();
+  bin.forEach(x => { if (x && x.report_id && x.report) repById.set(String(x.report_id), x.report); });
+  (allReports || []).forEach(r => { if (r && r.report_id) repById.set(String(r.report_id), r); });
+  const uByMail = new Map(users.filter(u => u.email).map(u => [String(u.email).toLowerCase(), u]));
+  const uById = new Map(users.filter(u => u.id).map(u => [String(u.id), u]));
+  const isMtU = u => !!u && u.dept === 'hotmt';
+  const deptOfRow = a => {
+    const d = a.details || {};
+    if (d.dept === 'hotmt') return 'mt';
+    const rep = repById.get(String(a.target_id || d.report_id || ''));
+    if (rep) return isMtRep(rep) ? 'mt' : 'opt';
+    if (d.raw && MT_CATS.includes(d.raw.hm1)) return 'mt';
+    if (a.action === 'role_change' || a.action === 'delete_user') {
+      const tu = uByMail.get(String(d.email || '').toLowerCase()) || uById.get(String(a.target_id || ''));
+      if (tu) return isMtU(tu) ? 'mt' : 'opt';
+    }
+    const actor = uByMail.get(String(a.actor_email || '').toLowerCase()) || uById.get(String(a.actor_id || ''));
+    if (isMtU(actor)) return 'mt';
+    return 'gen';
+  };
+  rows.forEach(a => { a._dp = deptOfRow(a); });
+  const cnt = k => k === 'all' ? rows.length : rows.filter(a => a._dp === k).length;
+  if (!logSel) logSel = deptOf() === 'hotmt' ? 'mt' : 'opt';
+  const shown = logSel === 'all' ? rows : rows.filter(a => a._dp === logSel);
+  const DP = { opt: ['אופטיקה', '#2563eb'], mt: ['🛠️ תחזוקת HOT', '#ea580c'], gen: ['כללי', '#64748b'] };
+  const tag = k => `<span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;color:#fff;background:${DP[k][1]};white-space:nowrap">${DP[k][0]}</span>`;
+  const tabs = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><b style="margin-inline-end:6px">מחלקה:</b>` +
+    [['opt', 'אופטיקה'], ['mt', '🛠️ תחזוקת HOT'], ['gen', 'כללי'], ['all', 'הכל']].map(([k, l]) => `<button type="button" class="btn sm${logSel === k ? ' pri' : ''}" data-logsel="${k}">${l} (${cnt(k)})</button>`).join('') +
+    `<small style="color:var(--mut)">"כללי" = פעולות שלא שייכות לדיווח או למשתמש של מחלקה מסוימת</small></div>`;
+  $('#list').innerHTML = `<div class="card" style="padding:16px"><h3 style="margin:0 0 4px">📋 יומן פעולות</h3><div class="msg" style="margin-bottom:10px">300 הפעולות האחרונות. נרשם אוטומטית ע"י המערכת ואי אפשר לערוך או למחוק.</div>` + tabs +
+    (shown.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:right"><th style="padding:6px">מתי</th><th>מי</th><th>פעולה</th><th>פרטים</th>${logSel === 'all' ? '<th>מחלקה</th>' : ''}</tr></thead><tbody>` +
+      shown.map(a => `<tr style="border-top:1px solid var(--line)"><td style="padding:7px 6px;white-space:nowrap">${fdtH(a.at)}</td><td dir="ltr" style="text-align:right">${esc(a.actor_email || '—')}</td><td style="white-space:nowrap">${esc(ACT_LABELS[a.action] || a.action)}</td><td>${actDetails(a)}</td>${logSel === 'all' ? `<td>${tag(a._dp)}</td>` : ''}</tr>`).join('') +
+      `</tbody></table></div>` : '<div class="msg">אין פעולות ביומן במחלקה הזו.</div>') + '</div>';
+  document.querySelectorAll('[data-logsel]').forEach(b => b.onclick = () => { logSel = b.dataset.logsel; renderAuditLog(); });
 }
 async function renderBin() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
