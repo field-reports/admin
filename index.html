@@ -1958,10 +1958,8 @@ function sortRows(rows) {
 }
 
 function renderShell(extra = '') {
-  const names = [...new Set(reports.map(r => r.contractor_name).filter(Boolean))].sort();
   const companies = [...new Set(reports.map(r => r.company).filter(Boolean))].sort();
-  const projects = [...new Set(reports.map(r => r.project).filter(Boolean))].sort();
-  const cities = [...new Set(reports.map(r => r.city).filter(Boolean))].sort();
+  const { names, projects, cities } = coOpts();
 
   $('#app').innerHTML = `
     <header>
@@ -1984,6 +1982,7 @@ function renderShell(extra = '') {
         <div class="tabs">
           <button class="btn" id="tt">${ic("check")} טיפול <span class="nbadge" id="ttn" style="display:none"></span></button>
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
+          <button class="btn" id="trs" style="color:#dc2626;font-weight:700">✕ לא אושרו <span class="nbadge" id="trsn" style="display:none;background:#dc2626"></span></button>
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
           <button class="btn" id="tgrp">${ic("wrench")} ניהול <span class="nbadge" id="tgn" style="display:none"></span> <span id="tgar" style="margin-inline-start:auto;font-size:11px">${admOpen ? '▲' : '▼'}</span></button>
@@ -2023,6 +2022,7 @@ function renderShell(extra = '') {
         </div>
         <div class="quick-dates view-chips">
           <button type="button" class="btn sm" id="tw">${ic("clock")} ממתינים לאישור <span class="nbadge" id="twn"></span></button>
+          <button type="button" class="btn sm" id="trj">✕ לא אושרו <span class="nbadge" id="trjn"></span></button>
           <button type="button" class="btn sm" id="tns">💾 טרם נשמרו בשרת <span class="nbadge" id="tnsn"></span></button>
           <button type="button" class="btn sm" id="tg">${ic("image")} תצוגת תמונות</button>
         </div>
@@ -2042,7 +2042,7 @@ function renderShell(extra = '') {
   $('#rf').onclick = load;
   $('#lo').onclick = () => { saveSession(null); renderLogin(); };
   $('#q').oninput = e => { query = e.target.value; refresh(); };
-  $('#fk').onchange = e => { fCompany = e.target.value; refresh(); };
+  $('#fk').onchange = e => { fCompany = e.target.value; syncCoOpts(); refresh(); };
   $('#fp').onchange = e => { fProject = e.target.value; refresh(); };
   $('#fc').onchange = e => { fContractor = e.target.value; refresh(); };
   $('#fct').onchange = e => { fCity = e.target.value; refresh(); };
@@ -2054,6 +2054,10 @@ function renderShell(extra = '') {
   $('#fx').onclick = () => { query = ''; fCompany = fProject = fContractor = fCity = fFrom = fTo = fStatus = fSaved = ''; renderShell(extra); };
   $('#tl').onclick = () => { view = 'list'; fStatus = ''; fSaved = ''; refresh(); };
   $('#tw').onclick = () => { view = 'list'; fStatus = fStatus === 'pending' ? '' : 'pending'; refresh(); };
+  /* 15.12 "לא אושרו" – לחיצה אחת מציגה את כל מה שלא אושר, בלי חיפוש: מנקה חיפוש וסינונים ומסננת רק "לא אושר" */
+  const showRejected = () => { query = ''; fCompany = fProject = fContractor = fCity = fFrom = fTo = fSaved = ''; view = 'list'; fStatus = 'rejected'; renderShell(); };
+  if ($('#trs')) $('#trs').onclick = showRejected;
+  if ($('#trj')) $('#trj').onclick = () => { if (fStatus === 'rejected') { fStatus = ''; view = 'list'; refresh(); } else showRejected(); };   // 15.12 כל מה שסומן "לא אושר"
   $('#tns').onclick = () => { view = 'list'; fSaved = fSaved === 'no' ? '' : 'no'; refresh(); };
   $('#tg').onclick = () => { view = 'gallery'; refresh(); };
   $('#tm').onclick = () => { view = 'map'; refresh(); if (canApprove()) startLocSync(); };
@@ -2094,6 +2098,22 @@ function closeDetailModal() {
   m.classList.remove('open');
   const p = LIST_POS; LIST_POS = null;
   if (p && view === 'list') { restoreY(p.y); setTimeout(() => flashRow(p.id), 80); }
+}
+/* 15.12 אחרי בחירת חברה – ברשימות קבלן / פרויקט / עיר מופיעים רק מי ששלחו דיווח לאותה חברה */
+function coOpts() {
+  const base = fCompany ? reports.filter(r => r.company === fCompany) : reports;
+  const u = k => [...new Set(base.map(r => r[k]).filter(Boolean))].sort();
+  return { names: u('contractor_name'), projects: u('project'), cities: u('city') };
+}
+function syncCoOpts() {
+  const o = coOpts();
+  if (fContractor && !o.names.includes(fContractor)) fContractor = '';
+  if (fProject && !o.projects.includes(fProject)) fProject = '';
+  if (fCity && !o.cities.includes(fCity)) fCity = '';
+  const fill = (sel, all, list, cur) => { const el = $(sel); if (el) el.innerHTML = `<option value="">${all}</option>` + list.map(n => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join(''); };
+  fill('#fc', 'כל הקבלנים', o.names, fContractor);
+  fill('#fp', 'כל הפרויקטים', o.projects, fProject);
+  fill('#fct', 'כל הערים', o.cities, fCity);
 }
 function refresh() {
   const _keepY = view === 'list' && _refLastView === 'list' ? window.scrollY : null;
@@ -2142,8 +2162,10 @@ function _refreshInner() {
   const pendN = reports.filter(r => !r.approval_status).length, twn = $('#twn');
   if (twn) { twn.textContent = pendN; twn.style.display = pendN ? '' : 'none'; }
   $('#tw').classList.toggle('pri', view === 'list' && fStatus === 'pending');
+  { const rjN = reports.filter(r => r.approval_status === 'rejected').length, rn = $('#trjn'); if (rn) { rn.textContent = rjN; rn.style.display = rjN ? '' : 'none'; } if ($('#trj')) $('#trj').classList.toggle('pri', view === 'list' && fStatus === 'rejected'); const sn = $('#trsn'); if (sn) { sn.textContent = rjN; sn.style.display = rjN ? '' : 'none'; } }
   { const nsN = reports.reduce((n, r) => n + (isSaved(r) ? 0 : isCabAct(r) ? ['cab', 'act'].filter(p => !partSaved(r, p)).length : 1), 0), tn = $('#tnsn'); if (tn) { tn.textContent = nsN; tn.style.display = nsN ? '' : 'none'; } $('#tns').classList.toggle('pri', view === 'list' && fSaved === 'no'); }
-  $('#tl').classList.toggle('pri', view === 'list');
+  $('#tl').classList.toggle('pri', view === 'list' && fStatus !== 'rejected');
+  if ($('#trs')) $('#trs').classList.toggle('pri', view === 'list' && fStatus === 'rejected');
   $('#tg').classList.toggle('pri', view === 'gallery');
   $('#tm').classList.toggle('pri', view === 'map' || view === 'places');
   $('#ta').classList.toggle('pri', view === 'analytics');
@@ -5481,6 +5503,162 @@ start();
     byKey.forEach(ids => { const u = [...new Set(ids)]; if (u.length > 1) u.forEach(id => u.forEach(o => { if (o !== id && same(id, o)) { if (!map.has(id)) map.set(id, new Set()); map.get(id).add(o); } })); });
     C = { src: reports, len: reports.length, map };
     return map;
+  };
+})();
+</script>
+<script>
+/* ===== 15.12: תמונות נפתחות מהר יותר =====
+   התמונות עצמן לא משתנות (אותו קובץ, אותה איכות) – רק הסדר שבו האתר מבקש אותן:
+   1) חלון דיווח: כשהתמונות כבר רשומות בדיווח – לא שואלים שוב את השרת "אילו קבצים יש בתיקייה" (בקשה מיותרת אחת פחות).
+   2) קישורי הגישה לתמונות מוכנים מראש: לדיווחים הראשונים ברשימה ברקע, ולכל דיווח ברגע שהעכבר/האצבע עליו – כך בלחיצה אין המתנה.
+   3) גלריה ומסכים עם הרבה תמונות: קודם מוכנות התמונות שעל המסך, ורק אחר כך השאר. */
+(() => {
+  const urlsOf = r => { const p = parseJ(r && r.photos); return Array.isArray(p) ? p.filter(x => x && x.url).map(x => x.url) : []; };
+  const byId = id => reports.find(x => x.report_id === id);
+
+  // 1) בלי רשימת תיקייה מיותרת. הדגל חי רק בחלק הסינכרוני של openDetail (עד הקריאה הראשונה ל-listPhotos שבתוכה),
+  //    ולכן לא משפיע לעולם על מחיקת תמונות / דיווחים שמשתמשות ב-listPhotos.
+  let skipList = null;
+  const _list = listPhotos;
+  listPhotos = function (id) { if (skipList && skipList === id) { skipList = null; return Promise.resolve([]); } return _list.apply(this, arguments); };
+  const _open = openDetail;
+  openDetail = function (id) {
+    skipList = urlsOf(byId(id)).length ? id : null;
+    try { return _open.apply(this, arguments); } finally { skipList = null; }
+  };
+
+  // 2) הכנה מראש
+  const warmed = new Set();
+  const warm = ids => {
+    const u = [];
+    ids.forEach(id => { if (id && !warmed.has(id)) { warmed.add(id); u.push(...urlsOf(byId(id))); } });
+    if (u.length) signUrls(u).catch(() => {});
+  };
+  const onHover = e => { const row = e.target && e.target.closest && e.target.closest('.row[data-id]'); if (row) warm([row.dataset.id]); };
+  document.addEventListener('pointerover', onHover, { passive: true });
+  document.addEventListener('pointerdown', onHover, { passive: true, capture: true });
+  let tl = null;
+  const warmList = () => { tl = null; warm([...document.querySelectorAll('.row[data-id]')].slice(0, 40).map(el => el.dataset.id)); };
+
+  // 3) קודם התמונות שעל המסך
+  let tv = null;
+  const visFirst = async () => {
+    tv = null;
+    const h = innerHeight + 600;
+    const imgs = [...document.querySelectorAll('img[data-pub]')].filter(i => { if (i.getAttribute('src') === su(i.dataset.pub) && /token=/.test(i.src)) return false; const b = i.getBoundingClientRect(); return b.bottom > -300 && b.top < h && (b.width || b.height); }).slice(0, 150);
+    if (!imgs.length) return;
+    await signUrls(imgs.map(i => i.dataset.pub));
+    imgs.forEach(i => { const v = su(i.dataset.pub); if (i.getAttribute('src') !== v) i.src = v; });
+  };
+  try {
+    new MutationObserver(m => {
+      if (!m.some(x => x.addedNodes.length)) return;
+      if (!tl) tl = setTimeout(warmList, 400);
+      if (!tv) tv = setTimeout(visFirst, 0);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+})();
+</script>
+<style>
+.ed-tag{background:linear-gradient(135deg,#f59e0b,#ea580c)!important;color:#fff!important;font-weight:800}
+.ed-tag.old{background:#fef3c7!important;color:#92400e!important;font-weight:700}
+.row.ed-on{box-shadow:inset -4px 0 0 #f59e0b}
+.ed-box{border:1px solid #fbbf24;background:#fffbeb;border-radius:12px;padding:12px 14px;margin-bottom:14px;color:#78350f}
+.ed-box h4{margin:0 0 6px;font-size:15px}.ed-box ul{margin:6px 0 0;padding-inline-start:18px}.ed-box li{margin:3px 0}
+.ed-box s{color:#b45309;opacity:.75}.ed-box .ed-when{font-size:12px;color:#92400e;opacity:.85}
+html.dark .ed-box,.dark .ed-box{background:#3a2604;border-color:#b45309;color:#fde68a}
+</style>
+<script>
+/* ===== 15.12: "פק"ע שנערכה" =====
+   קבלן ערך פק"ע שכבר נשלחה (supabase_report_edit.sql): הדיווח מתעדכן, חוזר ל"ממתין לאישור", סימון "נשמר בשרת" יורד,
+   וכאן: הדיווח קופץ לראש הרשימה עם תג כתום עד שמנהל מאשר / דוחה אותו, ובחלון הדיווח – רשימת מה שהשתנה. */
+(() => {
+  const editsOf = r => { const e = detOf(r).edits; return Array.isArray(e) ? e : []; };
+  const lastEdit = r => { const e = editsOf(r); return e.length ? e[e.length - 1] : null; };
+  const editHot = r => !!lastEdit(r) && !r.approval_status;   // נערכה ועוד לא טופלה
+  const vs = v => String(Array.isArray(v) ? v.join(', ') : (v ?? '')).trim();
+  const fdate = v => { try { return fdt(v); } catch (e) { return String(v || ''); } };
+
+  // סימוני "נשמר" מקומיים (במחשב) שנעשו לפני העריכה – לא תקפים יותר
+  const _set = renderShell;
+  renderShell = function () {
+    const arr = reports;
+    try {
+      const loc = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]'), m = _partMap();
+      let ch1 = false, ch2 = false;
+      (arr || []).forEach(r => {
+        const le = lastEdit(r); if (!le) return;
+        const t = Date.parse(le.at) || 0;
+        const i = loc.indexOf(r.report_id); if (i >= 0) { loc.splice(i, 1); ch1 = true; }
+        ['cab', 'act'].forEach(p => { const k = r.report_id + ':' + p, v = m[k]; if (v && (!v.at || Date.parse(v.at) < t)) { delete m[k]; ch2 = true; } });
+      });
+      if (ch1) localStorage.setItem(SAVED_KEY, JSON.stringify(loc));
+      if (ch2) localStorage.setItem(PART_KEY, JSON.stringify(m));
+    } catch (e) {}
+    return _set.apply(this, arguments);
+  };
+
+  // ברירת המחדל של הרשימה: פק"עות שנערכו ועוד לא טופלו – ראשונות (האחרונה שנערכה למעלה)
+  const _sort = sortRows;
+  sortRows = function (rows) {
+    if (sortKey) return _sort.apply(this, arguments);
+    const hot = rows.filter(editHot).sort((a, b) => String(lastEdit(b).at).localeCompare(String(lastEdit(a).at)));
+    if (!hot.length) return rows;
+    const hs = new Set(hot);
+    return [...hot, ...rows.filter(r => !hs.has(r))];
+  };
+
+  // תג ברשימה
+  const tagRows = () => {
+    document.querySelectorAll('.row[data-id]').forEach(el => {
+      if (el.querySelector('.ed-tag')) return;
+      const r = reports.find(x => x.report_id === el.dataset.id), le = r && lastEdit(r);
+      if (!le) return;
+      const hot = editHot(r), box = el.querySelector('.meta-end') || el.querySelector('.row-main');
+      if (!box) return;
+      const t = document.createElement('span');
+      t.className = 'badge ed-tag' + (hot ? '' : ' old');
+      t.title = 'נערכה ע"י הקבלן ב-' + fdate(le.at);
+      t.textContent = hot ? '✏️ פק״ע שנערכה' : '✏️ נערכה';
+      box.prepend(t);
+      if (hot) el.classList.add('ed-on');
+    });
+  };
+  let tt = null;
+  try { new MutationObserver(m => { if (!tt && m.some(x => x.addedNodes.length)) tt = setTimeout(() => { tt = null; tagRows(); }, 0); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+
+  // חלון הדיווח: מה השתנה
+  function diffOf(r, le) {
+    const o = le.old || {}, out = [];
+    const F = [['date', 'תאריך ביצוע'], ['company', 'חברה'], ['project', typeof pjLbl === 'function' ? pjLbl() : 'פרויקט'], ['city', 'עיר'], ['address', 'כתובת']];
+    F.forEach(([k, l]) => { const a = vs(o[k]), b = vs(r[k]); if (a !== b && (a || b)) out.push([l, k === 'date' ? vs(dmy(a)) : a, k === 'date' ? vs(dmy(b)) : b]); });
+    const ol = Array.isArray(o.lines) ? o.lines : [], nl = Array.isArray(detOf(r).lines) ? detOf(r).lines : [];
+    const om = new Map(), nm = new Map();
+    const put = (mp, L) => L.forEach(l => { if (!l) return; let k = vs(l[0]), j = 2; while (mp.has(k)) k = vs(l[0]) + ' (' + j++ + ')'; mp.set(k, vs(l[1])); });
+    put(om, ol); put(nm, nl);
+    nm.forEach((v, k) => { const a = om.get(k); if (a === undefined) out.push([k, '', v]); else if (a !== v) out.push([k, a, v]); });
+    om.forEach((v, k) => { if (!nm.has(k)) out.push([k, v, '']); });
+    const np = (Array.isArray(parseJ(r.photos)) ? parseJ(r.photos) : []).length;
+    if (o.n_photos != null && +o.n_photos !== np) out.push(['תמונות', String(o.n_photos), String(np)]);
+    return out;
+  }
+  const edBox = r => {
+    const E = editsOf(r); if (!E.length) return '';
+    const le = E[E.length - 1], d = diffOf(r, le);
+    const st = { approved: 'מאושרת', null: 'ממתינה לאישור' }[String(le.was_status)] || 'ממתינה לאישור';
+    return `<div class="ed-box"><h4>✏️ פק״ע שנערכה ע״י הקבלן${E.length > 1 ? ` (${E.length} עריכות)` : ''}</h4>
+      <div class="ed-when">עריכה אחרונה: <bdi dir="ltr">${esc(fdate(le.at))}</bdi>${le.by ? ' · ' + esc(le.by) : ''} · לפני העריכה הייתה ${st}</div>
+      ${d.length ? `<ul>${d.map(([k, a, b]) => `<li><b>${esc(k)}:</b> ${a ? `<s>${esc(a)}</s>` : '<i>(לא היה)</i>'} ← ${b ? esc(b) : '<i>(הוסר)</i>'}</li>`).join('')}</ul>` : '<div style="margin-top:6px">לא נמצאו שינויים בפרטים (ייתכן שהוחלפו תמונות בלבד).</div>'}
+    </div>`;
+  };
+  const _open = openDetail;
+  openDetail = function (id) {
+    const p = _open.apply(this, arguments);
+    try {
+      const r = reports.find(x => x.report_id === id), sb = document.querySelector('#modal .sheet-body');
+      if (r && sb && !sb.querySelector('.ed-box')) { const h = edBox(r); if (h) sb.insertAdjacentHTML('afterbegin', h); }
+    } catch (e) {}
+    return p;
   };
 })();
 </script>
