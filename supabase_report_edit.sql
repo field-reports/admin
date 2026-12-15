@@ -2,6 +2,7 @@
 -- ונשמר מה היה לפני העריכה (details.edits) כדי להציג באתר "מה השתנה".
 -- מריצים פעם אחת ב-Supabase: SQL Editor → מדביקים → Run. מותר להריץ שוב – בטוח. לא משנה שום דיווח קיים.
 -- דיווח שסומן "לא אושר" ממשיך לעבור דרך contractor_resubmit_report (סבב 1) – כאן רק דיווחים אחרים.
+-- גרסה 2 (15.12): גם מנהל שמדווח מהאפליקציה; שליחה חוזרת בלי שינוי בפרטים (השלמת תמונות) – לא נחשבת עריכה.
 
 do $outer$
 declare t_ph text; t_det text; t_proj text; t_city text; t_addr text; t_date text; t_co text;
@@ -22,12 +23,13 @@ begin
       p_report_id text, p_photos text, p_details text,
       p_project text, p_city text, p_address text, p_date text, p_company text)
     returns integer language plpgsql security definer set search_path = public as $b$
-    declare n integer; old_det jsonb; new_det jsonb; ent jsonb; o record;
+    declare n integer; old_det jsonb; new_det jsonb; ent jsonb; o record; changed boolean; mgr boolean;
     begin
+      mgr := exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('admin', 'manager'));
       select * into o from public.reports
        where report_id::text = p_report_id
          and approval_status is distinct from 'rejected'
-         and (user_id = auth.uid() or contractor_name = public.my_contractor())
+         and (mgr or user_id = auth.uid() or contractor_name = public.my_contractor())
        limit 1;
       if not found then return 0; end if;
 
@@ -35,6 +37,20 @@ begin
       if jsonb_typeof(old_det) <> 'object' then old_det := '{}'::jsonb; end if;
       new_det := p_details::jsonb;
       if jsonb_typeof(new_det) <> 'object' then return 0; end if;
+
+      -- האם באמת השתנה משהו בפרטים? (אם לא – זו רק השלמת שליחה / תמונות: מעדכנים תמונות ופרטים, בלי "נערכה" ובלי לשנות אישור)
+      changed := coalesce(old_det->'lines', '[]'::jsonb) is distinct from coalesce(new_det->'lines', '[]'::jsonb)
+        or coalesce(nullif(p_project, ''), o.project::text) is distinct from o.project::text
+        or coalesce(nullif(p_city, ''), o.city::text) is distinct from o.city::text
+        or coalesce(nullif(p_address, ''), o.address::text) is distinct from o.address::text
+        or coalesce(nullif(p_date, ''), o.date::text) is distinct from o.date::text
+        or coalesce(nullif(p_company, ''), o.company::text) is distinct from o.company::text;
+      if not changed then
+        new_det := new_det || jsonb_build_object('edits', coalesce(old_det->'edits', '[]'::jsonb));
+        update public.reports set photos = p_photos::%1$s, details = new_det::text::%2$s where id = o.id;
+        get diagnostics n = row_count;
+        return n;
+      end if;
 
       -- מה היה לפני העריכה (נשמרות 10 העריכות האחרונות)
       ent := jsonb_build_object(
@@ -58,9 +74,7 @@ begin
              company = coalesce(nullif(p_company, ''), company::text)::%7$s,
              approval_status = null, approved_at = null, approved_by = null, approval_note = null
              %8$s %9$s
-       where report_id::text = p_report_id
-         and approval_status is distinct from 'rejected'
-         and (user_id = auth.uid() or contractor_name = public.my_contractor());
+       where id = o.id;
       get diagnostics n = row_count;
       return n;
     end $b$;
