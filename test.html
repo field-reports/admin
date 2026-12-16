@@ -2013,6 +2013,7 @@ function renderShell(extra = '') {
         <div class="tabs">
           ${userDept === 'hotmt' ? `<div class="dept-tag">🛠️ מחלקת תחזוקת HOT</div>` : `<button class="btn dept-btn${deptOf() === 'hotmt' ? ' on' : ''}" id="tdept">${deptOf() === 'hotmt' ? '↩ חזרה לאופטיקה' : '🛠️ תחזוקת HOT'}</button>`}
           <button class="btn" id="tt">${ic("check")} טיפול <span class="nbadge" id="ttn" style="display:none"></span></button>
+          ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">📥 תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
           <button class="btn" id="trs" style="color:#dc2626;font-weight:700">✕ לא אושרו <span class="nbadge" id="trsn" style="display:none;background:#dc2626"></span></button>
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
@@ -2105,6 +2106,7 @@ function renderShell(extra = '') {
   if ($('#ts')) $('#ts').onclick = () => { admOpen = true; view = 'storage'; refresh(); };
   if ($('#tb')) $('#tb').onclick = enableAdminPush;
   if ($('#tt')) $('#tt').onclick = () => { view = 'todo'; refresh(); };
+  if ($('#ttk')) $('#ttk').onclick = () => { view = 'tasks'; refresh(); };   // 16.12 תקלות מוקצות לטכנאי תחזוקה
   if ($('#tmo')) $('#tmo').onclick = () => { view = 'monthly'; refresh(); };
   if ($('#tgrp')) $('#tgrp').onclick = () => { admOpen = !admOpen; document.querySelectorAll('.adm-sub').forEach(b => { b.hidden = !admOpen; }); const ar = document.getElementById('tgar'); if (ar) ar.textContent = admOpen ? '▲' : '▼'; };
   $('#e2').onclick = exportExcelStyled;
@@ -2212,6 +2214,7 @@ function _refreshInner() {
   if ($('#tn')) $('#tn').classList.toggle('pri', view === 'msgs');
   if ($('#ts')) $('#ts').classList.toggle('pri', view === 'storage');
   if ($('#tmo')) $('#tmo').classList.toggle('pri', view === 'monthly');
+  if ($('#ttk')) $('#ttk').classList.toggle('pri', view === 'tasks');
   if ($('#tgrp')) $('#tgrp').classList.toggle('pri', view === 'storage' || view === 'users' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'msgs' || view === 'analytics');
   if ($('#tt')) { $('#tt').classList.toggle('pri', view === 'todo'); const _n = reports.filter(r => !r.approval_status).length, _e = $('#ttn'); if (_e) { _e.textContent = _n; _e.style.display = _n ? '' : 'none'; } }
 
@@ -2231,6 +2234,7 @@ function _refreshInner() {
   else if (view === 'msgs' && userRole === 'admin') renderMsgs();
   else if (view === 'storage' && userRole === 'admin') renderStorage();
   else if (view === 'todo') renderTodo();
+  else if (view === 'tasks' && deptOf() === 'hotmt' && typeof renderHotTasks === 'function') renderHotTasks();
   else if (view === 'monthly') renderMonthly();
   else if (view === 'gallery') renderGalleryHub(rows);
   else if (view === 'analytics') renderAnalytics(rows);
@@ -4909,7 +4913,7 @@ let lastRefresh = Date.now();
 async function softRefresh() {
   if (!session || !$('#list') || document.visibilityState !== 'visible') return;
   if ($('#modal') && $('#modal').classList.contains('open')) return;        // חלון דיווח פתוח
-  if (view === 'users' || view === 'map' || view === 'msgs' || view === 'mfa' || view === 'log' || view === 'bin') return;                           // מסכים שלא כדאי להפריע בהם
+  if (view === 'users' || view === 'map' || view === 'msgs' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'tasks') return;                           // מסכים שלא כדאי להפריע בהם
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;             // באמצע הקלדה
   try {
@@ -5998,6 +6002,208 @@ html.dark .ed-box,.dark .ed-box{background:#3a2604;border-color:#b45309;color:#f
     return p;
   };
 })();
+</script>
+<style>
+/* ===== 16.12 תקלות לטכנאים – תחזוקת HOT (בניסיון) ===== */
+.htk-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)}
+.htk-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.htk-head b{font-size:16px}
+.htk-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:22px 14px;border:2px dashed #f97316;border-radius:14px;
+  background:linear-gradient(135deg,rgba(249,115,22,.07),rgba(234,88,12,.12));color:var(--tx);cursor:pointer;text-align:center;transition:background .15s}
+.htk-drop:hover,.htk-drop.over{background:linear-gradient(135deg,rgba(249,115,22,.14),rgba(234,88,12,.22))}
+.htk-drop big{font-size:30px;line-height:1}
+.htk-drop small{color:var(--mut)}
+.htk-map{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.htk-map span{font-size:12px;padding:3px 10px;border-radius:999px;background:rgba(22,163,74,.12);color:#15803d;font-weight:700}
+.htk-map span.miss{background:rgba(220,38,38,.1);color:#b91c1c}
+.htk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.htk-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut);font-weight:700}
+.htk-grid input,.htk-grid select{width:100%;box-sizing:border-box}
+.htk-tbl td,.htk-tbl th{white-space:nowrap}
+.htk-tbl tr.bad td{background:rgba(220,38,38,.06)}
+.htk-tbl tr.dup td{background:rgba(234,179,8,.10)}
+.htk-st{font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;display:inline-block}
+.htk-st.open{background:rgba(249,115,22,.15);color:#c2410c}
+.htk-st.done{background:rgba(22,163,74,.14);color:#15803d}
+.htk-st.cancelled{background:rgba(100,116,139,.15);color:#475569}
+.htk-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.htk-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+</style>
+<script>
+/* ===== 16.12 תקלות לטכנאים – תחזוקת HOT (בניסיון) =====
+   מי שמקבל את התקלות מ-HOT מעלה את הקובץ הקבוע (אקסל / CSV) – או מקליד תקלה אחת – ומשייך לטכנאי.
+   אצל הטכנאי (אפליקציית הניסיון) נפתחת משימה עם טיקט, מתחם, עיר, כתובת, מספר בית וארונית ממולאים מראש.
+   כשהדיווח נשלח – המשימה נסגרת לבד בשרת (supabase_hot_tasks.sql). */
+var htkTab = 'open', htkPrev = null, htkTechs = null;
+const HTK_COLS = [
+  ['ticket', 'טיקט', /טיקט|ticket|קריאה/i],
+  ['mitcham', 'מתחם', /מתחם|פרויקט/],
+  ['city', 'עיר', /עיר|יישוב|ישוב/],
+  ['house', 'מספר בית', /מספר\s*בית|מס['׳"]?\s*בית|^\s*בית\s*$/],
+  ['address', 'כתובת', /כתובת|רחוב/],
+  ['cabinet', 'ארונית', /ארונית|ארון/],
+  ['bezeq_order', "הזמנה בזק", /בזק|הזמנה/],
+  ['category', 'סוג', /סוג|קטגוריה/],
+  ['notes', 'הערות', /הערות|תיאור|תאור/]
+];
+const HTK_CATS = ['תקלות', 'הרחבות', 'צירי הזנה'];
+const htkCat = v => { v = String(v || ''); return /ציר/.test(v) ? 'צירי הזנה' : /הרחב/.test(v) ? 'הרחבות' : /תקל/.test(v) ? 'תקלות' : ''; };
+const htkName = u => (u && (u.full_name || u.contractor_name || u.email)) || '—';
+
+async function htkLoadTechs() {
+  if (htkTechs) return htkTechs;
+  let list = [];
+  try { const r = await api(`${SB}/rest/v1/rpc/mt_list_users`, { method: 'POST', body: '{}' }); if (r.ok) list = await r.json(); } catch (e) {}
+  if (!list.length) { try { const r = await api(`${SB}/rest/v1/profiles?select=id,email,full_name,contractor_name,role,hot_mt&hot_mt=eq.true`); if (r.ok) list = await r.json(); } catch (e) {} }
+  list = list.filter(u => u.hot_mt);
+  // מנהל מערכת יכול לשייך גם לעצמו – לבדיקה באפליקציית הניסיון
+  if (userId && !list.some(u => u.id === userId)) list.push({ id: userId, email: (session && session.email) || '', full_name: 'אני (לבדיקה)', hot_mt: true });
+  return (htkTechs = list);
+}
+const htkOpts = (sel, withEmpty) => (withEmpty ? `<option value="">— בחר טכנאי —</option>` : '') + (htkTechs || []).map(u => `<option value="${esc(u.id)}"${u.id === sel ? ' selected' : ''}>${esc(htkName(u))}</option>`).join('');
+
+async function htkParse(file) {
+  if (!(await needLibs())) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array', raw: false });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+    // שורת הכותרות: הראשונה (מתוך 15) שיש בה לפחות 2 עמודות מוכרות
+    let hi = -1, map = {};
+    for (let r = 0; r < Math.min(15, aoa.length) && hi < 0; r++) {
+      const m = {}, used = new Set();
+      HTK_COLS.forEach(([k, , re]) => { const c = aoa[r].findIndex((h, j) => !used.has(j) && re.test(String(h).trim())); if (c >= 0) { m[k] = c; used.add(c); } });
+      if (Object.keys(m).length >= 2) { hi = r; map = m; }
+    }
+    if (hi < 0) { dlg({ title: 'לא זוהו עמודות', text: 'לא נמצאה שורת כותרות עם עמודות כמו "טיקט", "מתחם", "עיר", "כתובת". שלח לי דוגמה של הקובץ ואתאים את הזיהוי.', ok: 'הבנתי', noCancel: true }); return; }
+    const rows = aoa.slice(hi + 1).map(r => {
+      const o = {}; Object.entries(map).forEach(([k, c]) => { o[k] = String(r[c] ?? '').trim(); });
+      if (o.category) o.category = htkCat(o.category);
+      return o;
+    }).filter(o => Object.values(o).some(Boolean));
+    htkPrev = { name: file.name, map, rows: rows.map(o => ({ ...o, _on: !!o.ticket, _to: '' })) };
+    renderHotTasks();
+  } catch (e) { console.error(e); showToast('לא ניתן לקרוא את הקובץ – ודא שזה אקסל או CSV'); }
+}
+
+async function htkInsert(items) {
+  const r = await api(`${SB}/rest/v1/hot_tasks`, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(items) });
+  if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/hot_tasks/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_hot_tasks.sql ב-Supabase' : 'השליחה נכשלה' + (m ? ': ' + m : '')); return false; }
+  return true;
+}
+
+async function renderHotTasks() {
+  const L = $('#list'); if (!L) return;
+  if (!htkTechs) L.innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
+  await htkLoadTechs();
+  let tasks = [], err = '';
+  try {
+    const r = await api(`${SB}/rest/v1/hot_tasks?select=*&order=created_at.desc&limit=500`);
+    if (r.ok) tasks = await r.json(); else err = r.status === 404 || r.status === 400 ? 'need-sql' : 'load';
+  } catch (e) { err = 'load'; }
+  if (view !== 'tasks') return;
+  const techBy = Object.fromEntries((htkTechs || []).map(u => [u.id, u]));
+  const openTk = new Set(tasks.filter(t => t.status === 'open' && t.ticket).map(t => String(t.ticket).trim()));
+  const nOpen = tasks.filter(t => t.status === 'open').length;
+  { const b = $('#ttkn'); if (b) { b.textContent = nOpen; b.style.display = nOpen ? '' : 'none'; } }
+  const P = htkPrev;
+  const prevHtml = !P ? '' : (() => {
+    const lab = Object.fromEntries(HTK_COLS.map(c => [c[0], c[1]]));
+    const shown = HTK_COLS.filter(c => P.map[c[0]] !== undefined);
+    const nSel = P.rows.filter(o => o._on).length;
+    return `<div class="htk-card">
+      <div class="htk-head"><b>📄 ${esc(P.name)}</b><span class="role-pill">${P.rows.length} שורות</span><span style="margin-inline-start:auto"><button class="btn sm" id="htk-x">✕ ביטול</button></span></div>
+      <div class="htk-map">${HTK_COLS.slice(0, 6).map(c => `<span class="${P.map[c[0]] === undefined ? 'miss' : ''}">${P.map[c[0]] === undefined ? '✕' : '✓'} ${c[1]}</span>`).join('')}</div>
+      <div class="htk-bar"><label style="display:flex;gap:6px;align-items:center;font-weight:700">שייך את כל המסומנות ל: <select id="htk-all">${htkOpts('', true)}</select></label>
+        <small style="color:var(--mut)">שורה בלי טיקט לא מסומנת. צהוב = הטיקט כבר פתוח אצל טכנאי.</small></div>
+      <div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th><input type="checkbox" id="htk-ck" ${nSel && nSel === P.rows.length ? 'checked' : ''}></th>${shown.map(c => `<th>${c[1]}</th>`).join('')}<th>טכנאי</th></tr></thead><tbody>
+      ${P.rows.map((o, k) => `<tr class="${!o.ticket ? 'bad' : openTk.has(o.ticket) ? 'dup' : ''}"><td><input type="checkbox" data-hon="${k}" ${o._on ? 'checked' : ''}></td>${shown.map(c => `<td>${esc(o[c[0]] || '')}</td>`).join('')}<td><select data-hto="${k}">${htkOpts(o._to, true)}</select></td></tr>`).join('')}
+      </tbody></table></div>
+      <div style="margin-top:12px"><button class="btn pri" id="htk-send">📤 שליחה לטכנאים (${nSel})</button></div>
+    </div>`;
+  })();
+  const list = tasks.filter(t => t.status === htkTab);
+  L.innerHTML = `
+    ${err === 'need-sql' ? `<div class="err">כדי להפעיל את המסך צריך להריץ פעם אחת את <b>supabase_hot_tasks.sql</b> ב-Supabase → SQL Editor.</div>` : err ? `<div class="err">לא ניתן לטעון את התקלות – נסה רענון.</div>` : ''}
+    <div class="htk-card">
+      <div class="htk-head"><b>📥 העלאת קובץ תקלות</b><small style="color:var(--mut)">כל שורה בקובץ = משימה פתוחה אצל הטכנאי, עם הפרטים ממולאים</small></div>
+      <label class="htk-drop" id="htk-drop"><big>📂</big><b>בחר קובץ או גרור לכאן</b><small>אקסל או CSV · זיהוי לפי כותרות: טיקט, מתחם, עיר, כתובת, מספר בית, ארונית</small>
+        <input type="file" id="htk-file" accept=".xlsx,.xls,.csv" hidden></label>
+    </div>
+    ${prevHtml}
+    <details class="htk-card"><summary style="cursor:pointer;font-weight:800;font-size:15px">✍️ תקלה בודדת (הקלדה ידנית)</summary>
+      <div class="htk-grid" style="margin-top:12px">
+        <label>מס' טיקט *<input id="hm-ticket" inputmode="numeric"></label>
+        <label>סוג<select id="hm-category"><option value="">—</option>${HTK_CATS.map(c => `<option>${c}</option>`).join('')}</select></label>
+        <label>מתחם<input id="hm-mitcham"></label>
+        <label>עיר<input id="hm-city"></label>
+        <label>כתובת (רחוב)<input id="hm-address"></label>
+        <label>מספר בית<input id="hm-house"></label>
+        <label>מספר ארונית<input id="hm-cabinet"></label>
+        <label>מס' הזמנה בזק<input id="hm-bezeq_order"></label>
+        <label>הערות<input id="hm-notes"></label>
+        <label>טכנאי *<select id="hm-to">${htkOpts('', true)}</select></label>
+      </div>
+      <div style="margin-top:10px"><button class="btn pri" id="hm-add">📤 שליחה לטכנאי</button></div>
+    </details>
+    <div class="htk-card">
+      <div class="htk-head"><b>📋 תקלות שנשלחו</b>
+        <div class="htk-tabs">${[['open', 'פתוחות'], ['done', 'בוצעו'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${htkTab === k ? ' pri' : ''}" data-htab="${k}">${l} (${tasks.filter(t => t.status === k).length})</button>`).join('')}</div></div>
+      ${list.length ? `<div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th>טיקט</th><th>סוג</th><th>מתחם</th><th>עיר</th><th>כתובת</th><th>ארונית</th><th>טכנאי</th><th>נשלח</th><th>סטטוס</th><th></th></tr></thead><tbody>
+        ${list.map(t => `<tr><td><b>${esc(t.ticket || '—')}</b></td><td>${esc(t.category || '')}</td><td>${esc(t.mitcham || '')}</td><td>${esc(t.city || '')}</td><td>${esc([t.address, t.house].filter(Boolean).join(' '))}</td><td>${esc(t.cabinet || '')}</td>
+          <td>${t.status === 'open' ? `<select data-hre="${esc(t.id)}">${htkOpts(t.assigned_to, !techBy[t.assigned_to])}</select>` : esc(htkName(techBy[t.assigned_to]))}</td>
+          <td>${dtl(t.created_at)}</td>
+          <td><span class="htk-st ${t.status}">${t.status === 'open' ? 'פתוחה' : t.status === 'done' ? '✓ בוצעה' : 'בוטלה'}</span>${t.status === 'done' && t.report_id ? `<div style="font-size:11px;color:var(--mut)">דיווח ${esc(t.report_id)}</div>` : ''}</td>
+          <td>${t.status === 'open' ? `<button class="btn sm bad" data-hcan="${esc(t.id)}">ביטול</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>` : `<div class="empty">${htkTab === 'open' ? 'אין תקלות פתוחות' : htkTab === 'done' ? 'עוד לא בוצעו תקלות' : 'אין תקלות שבוטלו'}</div>`}
+    </div>`;
+
+  // העלאה
+  const fi = $('#htk-file'), dr = $('#htk-drop');
+  fi.onchange = () => { if (fi.files[0]) htkParse(fi.files[0]); };
+  dr.ondragover = e => { e.preventDefault(); dr.classList.add('over'); };
+  dr.ondragleave = () => dr.classList.remove('over');
+  dr.ondrop = e => { e.preventDefault(); dr.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) htkParse(f); };
+  if (P) {
+    $('#htk-x').onclick = () => { htkPrev = null; renderHotTasks(); };
+    $('#htk-ck').onchange = e => { P.rows.forEach(o => { o._on = e.target.checked; }); renderHotTasks(); };
+    document.querySelectorAll('[data-hon]').forEach(c => c.onchange = () => { P.rows[+c.dataset.hon]._on = c.checked; renderHotTasks(); });
+    document.querySelectorAll('[data-hto]').forEach(c => c.onchange = () => { P.rows[+c.dataset.hto]._to = c.value; });
+    $('#htk-all').onchange = e => { if (!e.target.value) return; P.rows.forEach(o => { if (o._on) o._to = e.target.value; }); renderHotTasks(); };
+    $('#htk-send').onclick = async () => {
+      const sel = P.rows.filter(o => o._on);
+      if (!sel.length) { showToast('לא סומנו תקלות'); return; }
+      if (sel.some(o => !o._to)) { showToast('יש תקלה מסומנת בלי טכנאי'); return; }
+      if (sel.some(o => !o.ticket)) { showToast('יש תקלה מסומנת בלי מספר טיקט'); return; }
+      const dups = sel.filter(o => openTk.has(o.ticket)).length;
+      if (!(await dlg({ title: 'שליחה לטכנאים', text: `לשלוח ${sel.length} תקלות?` + (dups ? `\n${dups} מהן כבר פתוחות אצל טכנאי (אותו טיקט).` : ''), ok: 'שלח' }))) return;
+      const items = sel.map(o => { const x = { assigned_to: o._to }; HTK_COLS.forEach(([k]) => { x[k] = o[k] || null; }); return x; });
+      if (await htkInsert(items)) { showToast(`${items.length} תקלות נשלחו לטכנאים`); htkPrev = null; htkTab = 'open'; renderHotTasks(); }
+    };
+  }
+  // ידני
+  $('#hm-add').onclick = async () => {
+    const x = {}; HTK_COLS.forEach(([k]) => { const el = document.getElementById('hm-' + k); x[k] = el ? el.value.trim() || null : null; });
+    x.assigned_to = $('#hm-to').value;
+    if (!x.ticket) { showToast("חסר מס' טיקט"); return; }
+    if (!x.assigned_to) { showToast('בחר טכנאי'); return; }
+    if (openTk.has(x.ticket) && !(await dlg({ title: 'טיקט כבר פתוח', text: 'הטיקט הזה כבר פתוח אצל טכנאי. לשלוח שוב?', ok: 'שלח בכל זאת' }))) return;
+    if (await htkInsert([x])) { showToast('התקלה נשלחה לטכנאי'); htkTab = 'open'; renderHotTasks(); }
+  };
+  // רשימה
+  document.querySelectorAll('[data-htab]').forEach(b => b.onclick = () => { htkTab = b.dataset.htab; renderHotTasks(); });
+  document.querySelectorAll('[data-hre]').forEach(s => s.onchange = async () => {
+    if (!s.value) return;
+    const r = await api(`${SB}/rest/v1/hot_tasks?id=eq.${encodeURIComponent(s.dataset.hre)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ assigned_to: s.value }) });
+    showToast(r.ok ? 'הועבר לטכנאי ' + htkName((htkTechs || []).find(u => u.id === s.value)) : 'העדכון נכשל');
+  });
+  document.querySelectorAll('[data-hcan]').forEach(b => b.onclick = async () => {
+    if (!(await dlg({ title: 'ביטול תקלה', text: 'התקלה תיעלם מהאפליקציה של הטכנאי. להמשיך?', ok: 'בטל תקלה', danger: true }))) return;
+    const r = await api(`${SB}/rest/v1/hot_tasks?id=eq.${encodeURIComponent(b.dataset.hcan)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) });
+    showToast(r.ok ? 'התקלה בוטלה' : 'הביטול נכשל'); if (r.ok) renderHotTasks();
+  });
+}
 </script>
 </body>
 </html>
