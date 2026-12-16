@@ -68,3 +68,6 @@ end $$;
 drop trigger if exists hot_tasks_close_on_report on public.reports;
 create trigger hot_tasks_close_on_report after insert or update of details on public.reports
   for each row execute function public.hot_tasks_close_on_report();
+
+-- 16.12 (ערב): בתקלות – בחירה Optical Issue / SP (לא חובה)
+alter table public.hot_tasks add column if not exists fault_type text;

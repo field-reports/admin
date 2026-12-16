@@ -236,11 +236,15 @@ const HTK_COLS = [
   ['address', 'כתובת', /כתובת|רחוב/],
   ['cabinet', 'ארונית', /ארונית|ארון/],
   ['bezeq_order', "הזמנה בזק", /בזק|הזמנה/],
+  ['fault_type', 'Optical Issue / SP', /סוג\s*תקלה|optical|^\s*sp\s*$/i],   // 16.12 (ערב) – רק בתקלות
   ['category', 'סוג', /סוג|קטגוריה/],
   ['notes', 'הערות', /הערות|תיאור|תאור/]
 ];
 const HTK_CATS = ['תקלות', 'הרחבות', 'צירי הזנה'];
 const htkCat = v => { v = String(v || ''); return /ציר/.test(v) ? 'צירי הזנה' : /הרחב/.test(v) ? 'הרחבות' : /תקל/.test(v) ? 'תקלות' : ''; };
+const HTK_FT = ['Optical Issue', 'SP'];
+const htkFt = v => { v = String(v || ''); return /optical/i.test(v) ? 'Optical Issue' : /(^|[^a-z])sp([^a-z]|$)/i.test(v) ? 'SP' : ''; };
+const htkFtOpts = sel => `<option value="">—</option>` + HTK_FT.map(x => `<option${x === sel ? ' selected' : ''}>${x}</option>`).join('');
 const htkName = u => (u && (u.full_name || u.contractor_name || u.email)) || '—';
 
 async function htkLoadTechs() {
@@ -273,6 +277,7 @@ async function htkParse(file) {
     const rows = aoa.slice(hi + 1).map(r => {
       const o = {}; Object.entries(map).forEach(([k, c]) => { o[k] = String(r[c] ?? '').trim(); });
       if (o.category) o.category = htkCat(o.category);
+      o.fault_type = htkFt(o.fault_type);
       return o;
     }).filter(o => Object.values(o).some(Boolean));
     htkPrev = { name: file.name, map, rows: rows.map(o => ({ ...o, _on: !!o.ticket, _to: '' })) };
@@ -280,8 +285,11 @@ async function htkParse(file) {
   } catch (e) { console.error(e); showToast('לא ניתן לקרוא את הקובץ – ודא שזה אקסל או CSV'); }
 }
 
+var htkHasFt = true;   // אם עמודת fault_type עוד לא נוספה ב-Supabase – שולחים בלעדיה
 async function htkInsert(items) {
-  const r = await api(`${SB}/rest/v1/hot_tasks`, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(items) });
+  if (!htkHasFt) items = items.map(({ fault_type, ...x }) => x);
+  let r = await api(`${SB}/rest/v1/hot_tasks`, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(items) });
+  if (!r.ok && htkHasFt) { let t = ''; try { t = await r.clone().text(); } catch (e) {} if (/fault_type/.test(t)) { htkHasFt = false; return htkInsert(items); } }
   if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/hot_tasks/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_hot_tasks.sql ב-Supabase' : 'השליחה נכשלה' + (m ? ': ' + m : '')); return false; }
   return true;
 }
@@ -293,7 +301,7 @@ async function renderHotTasks() {
   let tasks = [], err = '';
   try {
     const r = await api(`${SB}/rest/v1/hot_tasks?select=*&order=created_at.desc&limit=500`);
-    if (r.ok) tasks = await r.json(); else err = r.status === 404 || r.status === 400 ? 'need-sql' : 'load';
+    if (r.ok) { tasks = await r.json(); htkHasFt = !tasks.length || 'fault_type' in tasks[0]; } else err = r.status === 404 || r.status === 400 ? 'need-sql' : 'load';
   } catch (e) { err = 'load'; }
   if (view !== 'tasks') return;
   const techBy = Object.fromEntries((htkTechs || []).map(u => [u.id, u]));
@@ -303,15 +311,15 @@ async function renderHotTasks() {
   const P = htkPrev;
   const prevHtml = !P ? '' : (() => {
     const lab = Object.fromEntries(HTK_COLS.map(c => [c[0], c[1]]));
-    const shown = HTK_COLS.filter(c => P.map[c[0]] !== undefined);
+    const shown = HTK_COLS.filter(c => P.map[c[0]] !== undefined && c[0] !== 'fault_type');
     const nSel = P.rows.filter(o => o._on).length;
     return `<div class="htk-card">
       <div class="htk-head"><b>📄 ${esc(P.name)}</b><span class="role-pill">${P.rows.length} שורות</span><span style="margin-inline-start:auto"><button class="btn sm" id="htk-x">✕ ביטול</button></span></div>
       <div class="htk-map">${HTK_COLS.slice(0, 6).map(c => `<span class="${P.map[c[0]] === undefined ? 'miss' : ''}">${P.map[c[0]] === undefined ? '✕' : '✓'} ${c[1]}</span>`).join('')}</div>
       <div class="htk-bar"><label style="display:flex;gap:6px;align-items:center;font-weight:700">שייך את כל המסומנות ל: <select id="htk-all">${htkOpts('', true)}</select></label>
         <small style="color:var(--mut)">שורה בלי טיקט לא מסומנת. צהוב = הטיקט כבר פתוח אצל טכנאי.</small></div>
-      <div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th><input type="checkbox" id="htk-ck" ${nSel && nSel === P.rows.length ? 'checked' : ''}></th>${shown.map(c => `<th>${c[1]}</th>`).join('')}<th>טכנאי</th></tr></thead><tbody>
-      ${P.rows.map((o, k) => `<tr class="${!o.ticket ? 'bad' : openTk.has(o.ticket) ? 'dup' : ''}"><td><input type="checkbox" data-hon="${k}" ${o._on ? 'checked' : ''}></td>${shown.map(c => `<td>${esc(o[c[0]] || '')}</td>`).join('')}<td><select data-hto="${k}">${htkOpts(o._to, true)}</select></td></tr>`).join('')}
+      <div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th><input type="checkbox" id="htk-ck" ${nSel && nSel === P.rows.length ? 'checked' : ''}></th>${shown.map(c => `<th>${c[1]}</th>`).join('')}<th>Optical Issue / SP</th><th>טכנאי</th></tr></thead><tbody>
+      ${P.rows.map((o, k) => `<tr class="${!o.ticket ? 'bad' : openTk.has(o.ticket) ? 'dup' : ''}"><td><input type="checkbox" data-hon="${k}" ${o._on ? 'checked' : ''}></td>${shown.map(c => `<td>${esc(o[c[0]] || '')}</td>`).join('')}<td>${o.category && o.category !== 'תקלות' ? '<span style="color:var(--mut)">—</span>' : `<select data-hft="${k}">${htkFtOpts(o.fault_type)}</select>`}</td><td><select data-hto="${k}">${htkOpts(o._to, true)}</select></td></tr>`).join('')}
       </tbody></table></div>
       <div style="margin-top:12px"><button class="btn pri" id="htk-send">📤 שליחה לטכנאים (${nSel})</button></div>
     </div>`;
@@ -329,6 +337,7 @@ async function renderHotTasks() {
       <div class="htk-grid" style="margin-top:12px">
         <label>מס' טיקט *<input id="hm-ticket" inputmode="numeric"></label>
         <label>סוג<select id="hm-category"><option value="">—</option>${HTK_CATS.map(c => `<option>${c}</option>`).join('')}</select></label>
+        <label id="hm-ft-l" style="display:none">Optical Issue / SP<select id="hm-fault_type">${htkFtOpts('')}</select></label>
         <label>מתחם<input id="hm-mitcham"></label>
         <label>עיר<input id="hm-city"></label>
         <label>כתובת (רחוב)<input id="hm-address"></label>
@@ -343,8 +352,8 @@ async function renderHotTasks() {
     <div class="htk-card">
       <div class="htk-head"><b>📋 תקלות שנשלחו</b>
         <div class="htk-tabs">${[['open', 'פתוחות'], ['done', 'בוצעו'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${htkTab === k ? ' pri' : ''}" data-htab="${k}">${l} (${tasks.filter(t => t.status === k).length})</button>`).join('')}</div></div>
-      ${list.length ? `<div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th>טיקט</th><th>סוג</th><th>מתחם</th><th>עיר</th><th>כתובת</th><th>ארונית</th><th>טכנאי</th><th>נשלח</th><th>סטטוס</th><th></th></tr></thead><tbody>
-        ${list.map(t => `<tr><td><b>${esc(t.ticket || '—')}</b></td><td>${esc(t.category || '')}</td><td>${esc(t.mitcham || '')}</td><td>${esc(t.city || '')}</td><td>${esc([t.address, t.house].filter(Boolean).join(' '))}</td><td>${esc(t.cabinet || '')}</td>
+      ${list.length ? `<div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th>טיקט</th><th>סוג</th><th>Optical / SP</th><th>מתחם</th><th>עיר</th><th>כתובת</th><th>ארונית</th><th>טכנאי</th><th>נשלח</th><th>סטטוס</th><th></th></tr></thead><tbody>
+        ${list.map(t => `<tr><td><b>${esc(t.ticket || '—')}</b></td><td>${esc(t.category || '')}</td><td>${esc(t.fault_type || '')}</td><td>${esc(t.mitcham || '')}</td><td>${esc(t.city || '')}</td><td>${esc([t.address, t.house].filter(Boolean).join(' '))}</td><td>${esc(t.cabinet || '')}</td>
           <td>${t.status === 'open' ? `<select data-hre="${esc(t.id)}">${htkOpts(t.assigned_to, !techBy[t.assigned_to])}</select>` : esc(htkName(techBy[t.assigned_to]))}</td>
           <td>${dtl(t.created_at)}</td>
           <td><span class="htk-st ${t.status}">${t.status === 'open' ? 'פתוחה' : t.status === 'done' ? '✓ בוצעה' : 'בוטלה'}</span>${t.status === 'done' && t.report_id ? `<div style="font-size:11px;color:var(--mut)">דיווח ${esc(t.report_id)}</div>` : ''}</td>
@@ -363,6 +372,7 @@ async function renderHotTasks() {
     $('#htk-ck').onchange = e => { P.rows.forEach(o => { o._on = e.target.checked; }); renderHotTasks(); };
     document.querySelectorAll('[data-hon]').forEach(c => c.onchange = () => { P.rows[+c.dataset.hon]._on = c.checked; renderHotTasks(); });
     document.querySelectorAll('[data-hto]').forEach(c => c.onchange = () => { P.rows[+c.dataset.hto]._to = c.value; });
+    document.querySelectorAll('[data-hft]').forEach(c => c.onchange = () => { P.rows[+c.dataset.hft].fault_type = c.value; });
     $('#htk-all').onchange = e => { if (!e.target.value) return; P.rows.forEach(o => { if (o._on) o._to = e.target.value; }); renderHotTasks(); };
     $('#htk-send').onclick = async () => {
       const sel = P.rows.filter(o => o._on);
@@ -371,11 +381,13 @@ async function renderHotTasks() {
       if (sel.some(o => !o.ticket)) { showToast('יש תקלה מסומנת בלי מספר טיקט'); return; }
       const dups = sel.filter(o => openTk.has(o.ticket)).length;
       if (!(await dlg({ title: 'שליחה לטכנאים', text: `לשלוח ${sel.length} תקלות?` + (dups ? `\n${dups} מהן כבר פתוחות אצל טכנאי (אותו טיקט).` : ''), ok: 'שלח' }))) return;
-      const items = sel.map(o => { const x = { assigned_to: o._to }; HTK_COLS.forEach(([k]) => { x[k] = o[k] || null; }); return x; });
+      const items = sel.map(o => { const x = { assigned_to: o._to }; HTK_COLS.forEach(([k]) => { x[k] = o[k] || null; }); if (x.category && x.category !== 'תקלות') x.fault_type = null; return x; });
       if (await htkInsert(items)) { showToast(`${items.length} תקלות נשלחו לטכנאים`); htkPrev = null; htkTab = 'open'; renderHotTasks(); }
     };
   }
-  // ידני
+  // ידני – Optical Issue / SP מופיע רק כשנבחר "תקלות" (או כשלא נבחר סוג)
+  const ftSync = () => { const c = $('#hm-category').value; $('#hm-ft-l').style.display = !c || c === 'תקלות' ? '' : 'none'; if (c && c !== 'תקלות') $('#hm-fault_type').value = ''; };
+  $('#hm-category').onchange = ftSync; ftSync();
   $('#hm-add').onclick = async () => {
     const x = {}; HTK_COLS.forEach(([k]) => { const el = document.getElementById('hm-' + k); x[k] = el ? el.value.trim() || null : null; });
     x.assigned_to = $('#hm-to').value;
