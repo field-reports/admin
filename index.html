@@ -2805,10 +2805,22 @@ async function loadShares() {
   } catch (e) { SHARES = null; }
 }
 const shVer = v => { const m = /^(\d+)\.(\d+)\.(\d+)-(\d+)$/.exec(String(v || '')); return m ? ((+m[1] * 100 + +m[2]) * 100 + +m[3]) * 10000 + +m[4] : 0; };
+// 17.12 (ערב): זמן הקליטה – created_at, ואם אין עמודה כזו בטבלה – updated_at (אחרת התווית לא הופיעה לעולם)
+const shSig = () => { try { return (reports || []).filter(r => shareMissing(r)).map(r => r.report_id).join(','); } catch (e) { return ''; } };   // משתנה גם כשעוברות 15 דק'
+const shTime = r => Date.parse(r.created_at || r.inserted_at || r.updated_at || '') || 0;
+function shareWhy(r, part = '') {   // למה כן / לא מסומן – מוצג בחלון הדיווח לבדיקה
+  if (!SHARES) return 'לא נבדק – אין גישה לטבלת השיתופים (report_shares)';
+  const raw = rawOf(r); if (!raw || shVer(raw.appv) < shVer('2026.12.17-2')) return 'לא נבדק – נשלח מגרסת אפליקציה ישנה';
+  const got = SHARES.get(String(r.report_id));
+  if (got && got.size) return 'שותף: ' + [...got.values()].map(x => (x.part || '') + ' ' + (x.via === 'copy' ? '(העתקה)' : '') + ' ' + (x.shared_at ? fdt(x.shared_at) : '')).join(' · ');
+  const t = shTime(r); if (!t) return 'לא נבדק – אין זמן קליטה לדיווח';
+  if (Date.now() - t < 15 * 60000) return 'עוד לא שותף (התווית תופיע 15 דקות אחרי הקליטה)';
+  return 'לא שותף';
+}
 function shareMissing(r, part = '') {
   if (!SHARES) return false;                                            // הטבלה עוד לא קיימת – לא מסמנים כלום
   const raw = rawOf(r); if (!raw || shVer(raw.appv) < shVer('2026.12.17-2')) return false;
-  const t = Date.parse(r.created_at || ''); if (!t || Date.now() - t < 15 * 60000) return false;
+  const t = shTime(r); if (!t || Date.now() - t < 15 * 60000) return false;
   const got = SHARES.get(String(r.report_id)); if (!got || !got.size) return true;
   if (part === 'cab') return !got.has('ארון');
   if (part === 'act') return !got.has('הפעלה');
@@ -4726,6 +4738,10 @@ async function openDetail(id, part) {
     <div class="meta-box">
       <div class="lbl">גרסת אפליקציה</div>
       <div class="val" dir="ltr" style="text-align:right">${esc(rawOf(r).appv)}</div>
+    </div>
+    <div class="meta-box">
+      <div class="lbl">📤 שיתוף בוואטסאפ</div>
+      <div class="val">${esc(shareWhy(r))}</div>
     </div>` : '') + (gps ? `
     <div class="meta-box" style="border-color:${gpsUnver(r) ? 'var(--warn,#d97706)' : 'var(--ok)'};grid-column:1/-1">
       <div class="lbl">🧭 נ.צ – נקודת ציון (${esc(gpsSrcLbl(gps))})</div>
@@ -4950,13 +4966,14 @@ async function softRefresh() {
       const h = await api(`${SB}/rest/v1/reports?select=id&order=id.desc&limit=1`, { headers: { Prefer: 'count=exact' } });
       if (h.ok) { const top = await h.json(); fp = (top[0] ? top[0].id : 0) + '/' + (h.headers.get('content-range') || ''); }
     } catch (e) {}
-    if (fp && fp === _refFp && Date.now() - _lastFull < FULL_MS) { lastRefresh = Date.now(); return; }
+    if (fp && fp === _refFp && Date.now() - _lastFull < FULL_MS) { lastRefresh = Date.now(); try { const b = shSig(); await loadShares(); if (shSig() !== b) refresh(); } catch (e) {} return; }   // 17.12: תוויות "לא שותף" מתעדכנות בלי לרענן
     let r = await api(`${SB}/rest/v1/reports?select=*&order=id.desc&limit=2000`);
     if (r.status === 400) r = await api(`${SB}/rest/v1/reports?select=*&limit=2000`);
     if (!r.ok) return;
     const txt = await r.text();
     _refFp = fp; _lastFull = lastRefresh = Date.now();
-    if (txt === _refTxt) return;                                             // שום דבר לא השתנה – לא בונים את המסך מחדש
+    const _sb = shSig(); try { await loadShares(); } catch (e) {}
+    if (txt === _refTxt) { try { if (shSig() !== _sb) refresh(); } catch (e) {} return; }         // 17.12: הדיווחים לא השתנו – רק מעדכנים תוויות שיתוף
     _refTxt = txt;
     const rows = JSON.parse(txt), seenIds = new Map();
     rows.forEach(x => { if (!seenIds.has(x.report_id)) seenIds.set(x.report_id, x); });
