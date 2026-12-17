@@ -80,7 +80,7 @@ begin
   if n_err > 0 then lines := lines || ('🐞 ' || n_err || ' שגיאות באפליקציה היום'); end if;
   -- 17.12: דיווחים שנשלחו מגרסת אפליקציה שיודעת לסמן שיתוף, לפני יותר משעה, ולא שותפו בכלל
   begin
-    select count(*) into n_unsh
+    select count(distinct e.rid) into n_unsh
       from es_live e join public.reports r0 on r0.report_id::text = e.rid
      where public.share_ver_ok(e.d -> 'raw' ->> 'appv')
        and r0.created_at < now() - interval '1 hour'
