@@ -92,6 +92,7 @@ Deno.serve(async (req) => {
     const roleOf = new Map((profs || []).map((p: any) => [p.id, p.role]));
     const wanted = (uid: string) => {
       const r = roleOf.get(uid);
+      if (ann.audience === "user") return uid === ann.target_user;   // 17.12 הודעה אישית – רק לטכנאי/משתמש שנבחר
       return ann.audience === "all" || (ann.audience === "contractor" && r === "contractor") ||
         (ann.audience === "staff" && (r === "admin" || r === "manager"));
     };

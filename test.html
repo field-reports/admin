@@ -4969,7 +4969,7 @@ setInterval(() => { if (document.visibilityState === 'visible') { checkMsgs(); u
 })();
 
 /* ===== הודעות: מסך שליחה (מנהל) + חלון קופץ למקבלים ===== */
-var AUD_LABELS = { all: 'כולם', contractor: 'טכנאי שטח (קבלנים)', staff: 'משתמשי ניהול' };
+var AUD_LABELS = { all: 'כולם', contractor: 'טכנאי שטח (קבלנים)', staff: 'משתמשי ניהול', user: 'טכנאי / משתמש מסוים' };
 function nl2br(t) { return esc(t).replace(/\n/g, '<br>'); }
 async function renderMsgs() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
@@ -4981,13 +4981,17 @@ async function renderMsgs() {
   if (!ra.ok) { $('#list').innerHTML = '<div class="err">לא ניתן לטעון הודעות. ודא שהרצת את supabase_announcements.sql.</div>'; return; }
   const anns = await ra.json(), reads = rr.ok ? await rr.json() : [], profs = rp.ok ? await rp.json() : [];
   const nameOf = u => u.full_name || u.contractor_name || u.email || '';
-  const inAud = (a, u) => (a.audience === 'all' || (a.audience === 'contractor' && u.role === 'contractor') || (a.audience === 'staff' && (u.role === 'admin' || u.role === 'manager')));
+  const inAud = (a, u) => a.audience === 'user' ? u.id === a.target_user : (a.audience === 'all' || (a.audience === 'contractor' && u.role === 'contractor') || (a.audience === 'staff' && (u.role === 'admin' || u.role === 'manager')));
   $('#list').innerHTML = `
     <div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)">
       <b>📣 שליחת הודעה</b>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <input id="mg-t" placeholder="כותרת (לא חובה)" style="flex:2 1 200px" maxlength="80">
         <select id="mg-a" style="flex:1 1 180px">${Object.entries(AUD_LABELS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+        <select id="mg-u" style="flex:1 1 200px;display:none"><option value="">— בחר למי לשלוח —</option>
+          <optgroup label="טכנאי שטח">${profs.filter(u => u.role === 'contractor').sort((x, y) => nameOf(x).localeCompare(nameOf(y), 'he')).map(u => `<option value="${esc(u.id)}">${esc(nameOf(u))}</option>`).join('')}</optgroup>
+          <optgroup label="משתמשי ניהול">${profs.filter(u => u.role !== 'contractor' && u.id !== userId).sort((x, y) => nameOf(x).localeCompare(nameOf(y), 'he')).map(u => `<option value="${esc(u.id)}">${esc(nameOf(u))}</option>`).join('')}</optgroup>
+        </select>
       </div>
       <textarea id="mg-b" rows="3" placeholder="תוכן ההודעה…" style="width:100%;margin-top:8px" maxlength="1000"></textarea>
       <div style="margin-top:8px"><button class="btn pri" id="mg-send">שלח הודעה</button></div>
@@ -4997,19 +5001,23 @@ async function renderMsgs() {
       const aud = profs.filter(u => inAud(a, u)), rd = new Set(reads.filter(x => x.announcement_id === a.id).map(x => x.user_id));
       const got = aud.filter(u => rd.has(u.id)), not = aud.filter(u => !rd.has(u.id));
       return `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:10px;box-shadow:var(--shadow-sm)">
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(a.title || 'הודעה')}</b><span class="role-pill">${esc(AUD_LABELS[a.audience] || a.audience)}</span><span style="color:var(--mut);font-size:12px">${dtl(a.created_at)}</span><span style="margin-inline-start:auto"><button class="btn sm bad" data-delmsg="${esc(a.id)}">מחק</button></span></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(a.title || 'הודעה')}</b><span class="role-pill">${a.audience === 'user' ? '👤 אישית: ' + esc(nameOf(profs.find(u => u.id === a.target_user) || {}) || '—') : esc(AUD_LABELS[a.audience] || a.audience)}</span><span style="color:var(--mut);font-size:12px">${dtl(a.created_at)}</span><span style="margin-inline-start:auto"><button class="btn sm bad" data-delmsg="${esc(a.id)}">מחק</button></span></div>
         <div style="margin:8px 0">${nl2br(a.body)}</div>
         <details><summary style="cursor:pointer;color:var(--mut);font-size:13px">נקראה ע״י ${got.length} מתוך ${aud.length}</summary>
           <div style="font-size:13px;margin-top:6px"><b>קראו:</b> ${got.length ? got.map(u => esc(nameOf(u))).join(', ') : '—'}<br><b>עדיין לא:</b> ${not.length ? not.map(u => esc(nameOf(u))).join(', ') : '—'}</div></details>
       </div>`;
     }).join('') : '<div class="empty">עדיין לא נשלחו הודעות</div>'}`;
+  $('#mg-a').onchange = () => { $('#mg-u').style.display = $('#mg-a').value === 'user' ? '' : 'none'; };
   $('#mg-send').onclick = async () => {
     const body = $('#mg-b').value.trim(), title = $('#mg-t').value.trim(), audience = $('#mg-a').value;
+    const target = audience === 'user' ? $('#mg-u').value : '';
+    if (audience === 'user' && !target) { showToast('בחר למי לשלוח את ההודעה'); return; }
     if (!body) { showToast('כתוב את תוכן ההודעה'); return; }
-    const ok = await dlg({ title: 'שליחת הודעה', text: `לשלוח את ההודעה אל: ${AUD_LABELS[audience]}?`, ok: 'שלח' });
+    const toName = audience === 'user' ? nameOf(profs.find(u => u.id === target) || {}) : AUD_LABELS[audience];
+    const ok = await dlg({ title: 'שליחת הודעה', text: `לשלוח את ההודעה אל: ${toName}?`, ok: 'שלח' });
     if (!ok) return;
-    const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ title: title || null, body, audience }) });
-    if (!d.ok) { showToast('השליחה נכשלה – ודא שהרצת את supabase_announcements.sql'); return; }
+    const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(audience === 'user' ? { title: title || null, body, audience, target_user: target } : { title: title || null, body, audience }) });
+    if (!d.ok) { showToast(audience === 'user' ? 'השליחה נכשלה – ודא שהרצת את supabase_msg_personal.sql' : 'השליחה נכשלה – ודא שהרצת את supabase_announcements.sql'); return; }
     let note = 'ההודעה נשלחה';
     try {
       const created = (await d.json())[0];
@@ -5034,7 +5042,7 @@ async function checkMsgs() {
   try {
     const ra = await api(`${SB}/rest/v1/announcements?select=*&order=created_at.asc&limit=30`);
     if (!ra.ok) return;
-    const anns = (await ra.json()).filter(a => a.created_by !== userId);
+    const anns = (await ra.json()).filter(a => a.created_by !== userId && (a.audience !== 'user' || a.target_user === userId));
     if (!anns.length) return;
     const rr = await api(`${SB}/rest/v1/announcement_reads?select=announcement_id&user_id=eq.${encodeURIComponent(userId)}`);
     const done = new Set(rr.ok ? (await rr.json()).map(x => x.announcement_id) : []);
