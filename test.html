@@ -6013,6 +6013,12 @@ html.dark .ed-box,.dark .ed-box{background:#3a2604;border-color:#b45309;color:#f
 </script>
 <style>
 /* ===== 16.12 תקלות לטכנאים – תחזוקת HOT (בניסיון) ===== */
+.htk-ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:12px 0}
+.htk-ph>div{display:flex;flex-direction:column;gap:6px}
+.htk-ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:zoom-in;background:var(--bg)}
+.htk-pv{position:fixed;inset:0;z-index:100003;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:12px}
+.htk-pv img{max-width:96vw;max-height:92vh;border-radius:10px;object-fit:contain}
+.htk-pbtn{white-space:nowrap}
 .htk-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)}
 .htk-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .htk-head b{font-size:16px}
@@ -6101,12 +6107,88 @@ async function htkParse(file) {
 }
 
 var htkHasFt = true;   // אם עמודת fault_type עוד לא נוספה ב-Supabase – שולחים בלעדיה
-async function htkInsert(items) {
+async function htkInsert(items, rep) {
   if (!htkHasFt) items = items.map(({ fault_type, ...x }) => x);
-  let r = await api(`${SB}/rest/v1/hot_tasks`, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(items) });
-  if (!r.ok && htkHasFt) { let t = ''; try { t = await r.clone().text(); } catch (e) {} if (/fault_type/.test(t)) { htkHasFt = false; return htkInsert(items); } }
+  let r = await api(`${SB}/rest/v1/hot_tasks`, { method: 'POST', headers: { Prefer: rep ? 'return=representation' : 'return=minimal' }, body: JSON.stringify(items) });
+  if (!r.ok && htkHasFt) { let t = ''; try { t = await r.clone().text(); } catch (e) {} if (/fault_type/.test(t)) { htkHasFt = false; return htkInsert(items, rep); } }
   if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/hot_tasks/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_hot_tasks.sql ב-Supabase' : 'השליחה נכשלה' + (m ? ': ' + m : '')); return false; }
+  if (rep) { try { return await r.json(); } catch (e) { return []; } }
   return true;
+}
+
+/* ===== 17.12 תמונות לתקלה – המנהל מצרף, הטכנאי רואה באפליקציה (לצפייה בלבד) =====
+   נשמרות בתיקייה הפרטית task-photos/<מזהה התקלה>/ (supabase_hot_task_photos.sql) ורשימתן בעמודה hot_tasks.photos */
+const TPB = 'task-photos';
+async function htkShrink(f) {
+  try {
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    if (b) return b;
+  } catch (e) {}
+  return f;
+}
+async function htkUpload(taskId, files, cur) {
+  const paths = [...(cur || [])]; let bad = 0;
+  for (const f of files) {
+    const b = await htkShrink(f);
+    const ext = b.type === 'image/jpeg' ? 'jpg' : ((f.name || '').split('.').pop() || 'jpg').toLowerCase();
+    const pth = `${taskId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    try {
+      const r = await api(`${SB}/storage/v1/object/${TPB}/${pth}`, { method: 'POST', headers: { 'Content-Type': b.type || 'image/jpeg', 'x-upsert': 'false' }, body: b });
+      if (r.ok) paths.push(pth); else bad++;
+    } catch (e) { bad++; }
+  }
+  const r = await api(`${SB}/rest/v1/hot_tasks?id=eq.${encodeURIComponent(taskId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: paths }) });
+  return { ok: r.ok && !bad, bad, paths, saved: r.ok };
+}
+async function htkSign(paths) {
+  const o = {}; if (!paths.length) return o;
+  try {
+    const r = await api(`${SB}/storage/v1/object/sign/${TPB}`, { method: 'POST', body: JSON.stringify({ expiresIn: 3600, paths }) });
+    if (r.ok) (await r.json()).forEach(x => { const u = x.signedURL || x.signedUrl; if (u) o[x.path] = /^https?:/.test(u) ? u : SB + '/storage/v1' + u; });
+  } catch (e) {}
+  return o;
+}
+const htkUpMsg = res => res.ok ? 'התמונות נשמרו – הטכנאי יראה אותן בתקלה' : !res.saved ? 'שמירת התמונות נכשלה – ודא שהרצת את supabase_hot_task_photos.sql' : `${res.bad} תמונות לא עלו – נסה שוב`;
+function htkPhotos(t) {
+  const ov = document.createElement('div'); ov.className = 'dlg-ov'; ov.setAttribute('dir', 'rtl');
+  document.body.appendChild(ov);
+  const close = () => { ov.remove(); renderHotTasks(); };
+  const draw = async () => {
+    const ps = Array.isArray(t.photos) ? t.photos : [];
+    ov.innerHTML = '<div class="dlg" style="width:min(640px,100%)"><h3>📷 טוען…</h3></div>';
+    const urls = await htkSign(ps);
+    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📷 תמונות לתקלה · טיקט ${esc(t.ticket || '—')}</h3>
+      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div><img src="${esc(urls[p] || '')}" data-hpv="${k}" alt="תמונה ${k + 1}"><button class="btn sm bad" data-hpd="${k}">מחק</button></div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות לתקלה הזו</div>'}</div>
+      <small style="color:var(--mut)">הטכנאי רואה את התמונות בתקלה באפליקציה – לצפייה בלבד, הן לא נכנסות לדיווח ולא להתחשבנות.</small>
+      <div class="dlg-act">${t.status === 'open' ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונות<input type="file" accept="image/*" multiple hidden data-hpa></label>` : ''}<button class="btn" data-hpx>סגור</button></div></div>`;
+    ov.querySelector('[data-hpx]').onclick = close;
+    ov.onclick = e => { if (e.target === ov) close(); };
+    ov.querySelectorAll('[data-hpv]').forEach(im => im.onclick = () => {
+      const pv = document.createElement('div'); pv.className = 'htk-pv'; pv.innerHTML = `<img src="${esc(im.src)}" alt="">`;
+      pv.onclick = () => pv.remove(); document.body.appendChild(pv);
+    });
+    ov.querySelectorAll('[data-hpd]').forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'מחק? בטוח'; return; }
+      const pth = ps[+b.dataset.hpd], rest = ps.filter(x => x !== pth);
+      const r = await api(`${SB}/rest/v1/hot_tasks?id=eq.${encodeURIComponent(t.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: rest }) });
+      if (!r.ok) { showToast('המחיקה נכשלה'); return; }
+      try { await api(`${SB}/storage/v1/object/${TPB}`, { method: 'DELETE', body: JSON.stringify({ prefixes: [pth] }) }); } catch (e) {}
+      t.photos = rest; showToast('התמונה נמחקה'); draw();
+    });
+    const inp = ov.querySelector('[data-hpa]');
+    if (inp) inp.onchange = async () => {
+      const files = [...inp.files]; if (!files.length) return;
+      ov.querySelector('h3').textContent = `⏳ מעלה ${files.length} תמונות…`;
+      const res = await htkUpload(t.id, files, ps);
+      if (res.saved) t.photos = res.paths;
+      showToast(htkUpMsg(res)); draw();
+    };
+  };
+  draw();
 }
 
 async function renderHotTasks() {
@@ -6161,14 +6243,16 @@ async function renderHotTasks() {
         <label>מס' הזמנה בזק<input id="hm-bezeq_order"></label>
         <label>הערות<input id="hm-notes"></label>
         <label>טכנאי *<select id="hm-to">${htkOpts('', true)}</select></label>
+        <label>📷 תמונות התקלה (לא חובה)<input type="file" id="hm-photos" accept="image/*" multiple></label>
       </div>
       <div style="margin-top:10px"><button class="btn pri" id="hm-add">📤 שליחה לטכנאי</button></div>
     </details>
     <div class="htk-card">
       <div class="htk-head"><b>📋 תקלות שנשלחו</b>
         <div class="htk-tabs">${[['open', 'פתוחות'], ['done', 'בוצעו'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${htkTab === k ? ' pri' : ''}" data-htab="${k}">${l} (${tasks.filter(t => t.status === k).length})</button>`).join('')}</div></div>
-      ${list.length ? `<div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th>טיקט</th><th>סוג</th><th>Optical / SP</th><th>מתחם</th><th>עיר</th><th>כתובת</th><th>ארונית</th><th>טכנאי</th><th>נשלח</th><th>סטטוס</th><th></th></tr></thead><tbody>
+      ${list.length ? `<div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th>טיקט</th><th>סוג</th><th>Optical / SP</th><th>מתחם</th><th>עיר</th><th>כתובת</th><th>ארונית</th><th>תמונות</th><th>טכנאי</th><th>נשלח</th><th>סטטוס</th><th></th></tr></thead><tbody>
         ${list.map(t => `<tr><td><b>${esc(t.ticket || '—')}</b></td><td>${esc(t.category || '')}</td><td>${esc(t.fault_type || '')}</td><td>${esc(t.mitcham || '')}</td><td>${esc(t.city || '')}</td><td>${esc([t.address, t.house].filter(Boolean).join(' '))}</td><td>${esc(t.cabinet || '')}</td>
+          <td>${(() => { const n = Array.isArray(t.photos) ? t.photos.length : 0; return n || t.status === 'open' ? `<button class="btn sm htk-pbtn${n ? ' pri' : ''}" data-hph="${esc(t.id)}">📷 ${n ? n : '+ צרף'}</button>` : ''; })()}</td>
           <td>${t.status === 'open' ? `<select data-hre="${esc(t.id)}">${htkOpts(t.assigned_to, !techBy[t.assigned_to])}</select>` : esc(htkName(techBy[t.assigned_to]))}</td>
           <td>${dtl(t.created_at)}</td>
           <td><span class="htk-st ${t.status}">${t.status === 'open' ? 'פתוחה' : t.status === 'done' ? '✓ בוצעה' : 'בוטלה'}</span>${t.status === 'done' && t.report_id ? `<div style="font-size:11px;color:var(--mut)">דיווח ${esc(t.report_id)}</div>` : ''}</td>
@@ -6209,10 +6293,21 @@ async function renderHotTasks() {
     if (!x.ticket) { showToast("חסר מס' טיקט"); return; }
     if (!x.assigned_to) { showToast('בחר טכנאי'); return; }
     if (openTk.has(x.ticket) && !(await dlg({ title: 'טיקט כבר פתוח', text: 'הטיקט הזה כבר פתוח אצל טכנאי. לשלוח שוב?', ok: 'שלח בכל זאת' }))) return;
-    if (await htkInsert([x])) { showToast('התקלה נשלחה לטכנאי'); htkTab = 'open'; renderHotTasks(); }
+    const files = [...(($('#hm-photos') || {}).files || [])];
+    const b = $('#hm-add'); b.disabled = true; if (files.length) b.textContent = `⏳ שולח + מעלה ${files.length} תמונות…`;
+    const res = await htkInsert([x], !!files.length);
+    b.disabled = false; b.textContent = '📤 שליחה לטכנאי';
+    if (!res) return;
+    if (files.length) {
+      const row = Array.isArray(res) && res[0];
+      const up = row && row.id ? await htkUpload(row.id, files, []) : { ok: false, saved: false };
+      showToast('התקלה נשלחה לטכנאי · ' + htkUpMsg(up));
+    } else showToast('התקלה נשלחה לטכנאי');
+    htkTab = 'open'; renderHotTasks();
   };
   // רשימה
   document.querySelectorAll('[data-htab]').forEach(b => b.onclick = () => { htkTab = b.dataset.htab; renderHotTasks(); });
+  document.querySelectorAll('[data-hph]').forEach(b => b.onclick = () => { const t = tasks.find(x => x.id === b.dataset.hph); if (t) htkPhotos(t); });
   document.querySelectorAll('[data-hre]').forEach(s => s.onchange = async () => {
     if (!s.value) return;
     const r = await api(`${SB}/rest/v1/hot_tasks?id=eq.${encodeURIComponent(s.dataset.hre)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ assigned_to: s.value }) });
