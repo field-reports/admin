@@ -5299,6 +5299,18 @@ start();
       const since = new Date(Date.now() - 7 * 864e5).toISOString();
       const r = await api(`${SB}/rest/v1/app_errors?select=*&created_at=gte.${encodeURIComponent(since)}&order=id.desc&limit=200`);
       errCache = r.ok ? await r.json() : (r.status === 404 ? 'missing' : []);
+      // 17.12: שגיאה בלי שם (נרשמה כשהשם עוד לא נטען במכשיר) – משלימים את השם לפי המשתמש ששלח אותה
+      if (Array.isArray(errCache)) {
+        const ids = [...new Set(errCache.filter(x => !x.contractor_name && x.user_id).map(x => x.user_id))];
+        if (ids.length) {
+          try {
+            const q = `id=in.(${ids.map(encodeURIComponent).join(',')})`;
+            let pr = await api(`${SB}/rest/v1/profiles?select=id,contractor_name,full_name&${q}`);
+            if (!pr.ok) pr = await api(`${SB}/rest/v1/profiles?select=id,contractor_name&${q}`);
+            if (pr.ok) { const m = new Map((await pr.json()).map(u => [u.id, u.full_name || u.contractor_name || ''])); errCache.forEach(x => { if (!x.contractor_name && m.get(x.user_id)) x.contractor_name = m.get(x.user_id); }); }
+          } catch (e) {}
+        }
+      }
       // 14.12: בלי רעש – שגיאות שהדפדפן Firefox מזריק, ושגיאות הבדיקה הידנית של מסך השגיאות
       if (Array.isArray(errCache)) errCache = errCache.filter(x => !/__firefox__|^שגיאת בדיקה ידנית/.test(String(x && x.message || '')));
     } catch (e) { errCache = []; }
