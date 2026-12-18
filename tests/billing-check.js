@@ -9,7 +9,7 @@ const lineEnd = (s, a) => s.indexOf('\n', a);
 const fnEnd = (s, a) => s.indexOf('\n}\n', a) + 3;
 
 // האפליקציה: הטופס + lines()
-const A = { S: {}, getSess: () => null }; vm.createContext(A);
+const A = { S: {}, getSess: () => null }; A.window = A; vm.createContext(A);
 vm.runInContext([
   cut(app, 'const vis = ', lineEnd),
   cut(app, 'const f = (k, t, l, x = {})', (s) => s.indexOf('\n', s.indexOf('const steps = () =>'))),
