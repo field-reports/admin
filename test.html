@@ -6331,7 +6331,7 @@ async function renderHotTasks() {
           <td>${(() => { const n = Array.isArray(t.photos) ? t.photos.length : 0; return n || t.status === 'open' ? `<button class="btn sm htk-pbtn${n ? ' pri' : ''}" data-hph="${esc(t.id)}">📷 ${n ? n : '+ צרף'}</button>` : ''; })()}</td>
           <td>${t.status === 'open' ? `<select data-hre="${esc(t.id)}">${htkOpts(t.assigned_to, !techBy[t.assigned_to])}</select>` : esc(htkName(techBy[t.assigned_to]))}</td>
           <td>${dtl(t.created_at)}</td>
-          <td><span class="htk-st ${t.status}">${t.status === 'open' ? 'פתוחה' : t.status === 'done' ? '✓ בוצעה' : 'בוטלה'}</span>${t.status === 'done' && t.report_id ? `<div style="font-size:11px;color:var(--mut)">דיווח ${esc(t.report_id)}</div>` : ''}</td>
+          <td><span class="htk-st ${t.status}">${t.status === 'open' ? 'פתוחה' : t.status === 'done' ? '✓ בוצעה' : 'בוטלה'}</span>${JOBS_ON && t.status === 'open' ? (t.accepted_at ? `<div style="font-size:12px;font-weight:800;color:#15803d">✋ התקבלה ${dtl(t.accepted_at)}</div>` : `<div style="font-size:12px;font-weight:800;color:#b91c1c">⏳ טרם אושרה</div>`) : ''}${t.status === 'done' && t.report_id ? `<div style="font-size:11px;color:var(--mut)">דיווח ${esc(t.report_id)}</div>` : ''}</td>
           <td>${t.status === 'open' ? `<button class="btn sm bad" data-hcan="${esc(t.id)}">ביטול</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : `<div class="empty">${htkTab === 'open' ? 'אין תקלות פתוחות' : htkTab === 'done' ? 'עוד לא בוצעו תקלות' : 'אין תקלות שבוטלו'}</div>`}
     </div>`;
@@ -6535,10 +6535,24 @@ async function jbLoadTechs() {
 }
 const jbOpts = (sel, empty) => (empty ? `<option value="">— בחר טכנאי —</option>` : '') + (jbTechs || []).map(u => `<option value="${esc(u.id)}"${u.id === sel ? ' selected' : ''}>${esc(jbName(u))}</option>`).join('');
 
+var jbAccSeen = null;   // 19.12: מזהים של שיבוצים/תקלות שכבר ידוע שהתקבלו – כדי להודיע רק על חדשים
+function jbAccNotify(items) {
+  const now = new Set(items.map(x => x.key));
+  if (jbAccSeen) items.filter(x => !jbAccSeen.has(x.key)).forEach(x => showToast(`✋ ${jbName((jbTechs || []).find(u => u.id === x.to)) === '—' ? 'הטכנאי' : jbName((jbTechs || []).find(u => u.id === x.to))} קיבל ${x.what}`));
+  jbAccSeen = new Set([...(jbAccSeen || []), ...now]);
+}
 async function jbFetch() {
   const r = await api(`${SB}/rest/v1/jobs?select=*&order=created_at.desc&limit=500`);
   if (!r.ok) return r.status === 404 || r.status === 400 ? 'need-sql' : 'load';
-  jbJobs = await r.json(); return '';
+  jbJobs = await r.json();
+  jbAccNotify(jbJobs.filter(j => j.accepted_at && (j.status === 'accepted' || j.status === 'done')).map(j => ({ key: 'j' + j.id + j.accepted_at, to: j.assigned_to, what: `את השיבוץ ב${[j.address, j.house, j.city].filter(Boolean).join(' ')}` })));
+  return '';
+}
+async function jbHotAcc() {
+  try {
+    const r = await api(`${SB}/rest/v1/hot_tasks?select=id,ticket,assigned_to,accepted_at&status=eq.open&accepted_at=not.is.null&limit=500`);
+    if (r.ok) jbAccNotify((await r.json()).map(t => ({ key: 'h' + t.id + t.accepted_at, to: t.assigned_to, what: `את תקלת HOT טיקט ${t.ticket || '—'}` })));
+  } catch (e) {}
 }
 function jbOpenN() { return jbJobs.filter(j => j.status === 'sent' || j.status === 'accepted').length; }
 function jbsBadgeSet() { const b = $('#tjbn'); if (!b) return; const n = jbOpenN(), late = jbJobs.some(jbLate); b.textContent = n; b.style.display = n ? '' : 'none'; b.style.background = late ? '#dc2626' : ''; }
@@ -6690,7 +6704,16 @@ function jbPaintList() {
   });
 }
 // מונה בתפריט גם כשלא במסך השיבוצים (כל 2 דקות)
-if (JOBS_ON) { const jbTick = async () => { if (session && $('#tjb') && view !== 'jobs' && !document.hidden) { if (!(await jbFetch())) jbsBadgeSet(); } }; setTimeout(jbTick, 5000); setInterval(jbTick, 120000); }
+if (JOBS_ON) {
+  const jbTick = async () => {
+    if (!session || document.hidden || !(userRole === 'admin' || userRole === 'manager')) return;
+    await jbLoadTechs();
+    if (view !== 'jobs') { if (!(await jbFetch())) jbsBadgeSet(); }
+    await jbHotAcc();
+    if (view === 'tasks' && typeof renderHotTasks === 'function' && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) && !document.querySelector('.dlg-ov') && !htkPrev && !document.querySelector('details.htk-card[open]')) renderHotTasks();
+  };
+  setTimeout(jbTick, 5000); setInterval(jbTick, 45000);
+}
 </script>
 </body>
 </html>
