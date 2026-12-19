@@ -1259,6 +1259,7 @@ const LABELS = {
 };
 
 const $ = s => document.querySelector(s);
+var JOBS_ON = /test\.html$/.test(location.pathname);   // 19.12 שיבוצי עבודה – בניסיון בלבד (test.html) עד אישור
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let session = null, reports = [], query = '', userRole = 'admin', userId = '';
 /* 14.12 מחלקות: "אופטיקה" (כל מה שהיה) / "תחזוקת HOT". כל האתר (רשימה, מפה, טיפול, סיכומים) מציג רק את המחלקה הנבחרת.
@@ -2017,6 +2018,7 @@ function renderShell(extra = '') {
           ${userDept === 'hotmt' ? `<div class="dept-tag">🛠️ מחלקת תחזוקת HOT</div>` : `<button class="btn dept-btn${deptOf() === 'hotmt' ? ' on' : ''}" id="tdept">${deptOf() === 'hotmt' ? '↩ חזרה לאופטיקה' : '🛠️ תחזוקת HOT'}</button>`}
           <button class="btn" id="tt">${ic("check")} טיפול <span class="nbadge" id="ttn" style="display:none"></span></button>
           ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">📥 תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
+          ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">📍 שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
           <button class="btn" id="trs" style="color:#dc2626;font-weight:700">✕ לא אושרו <span class="nbadge" id="trsn" style="display:none;background:#dc2626"></span></button>
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
@@ -2109,7 +2111,8 @@ function renderShell(extra = '') {
   if ($('#ts')) $('#ts').onclick = () => { admOpen = true; view = 'storage'; refresh(); };
   if ($('#tb')) $('#tb').onclick = enableAdminPush;
   if ($('#tt')) $('#tt').onclick = () => { view = 'todo'; refresh(); };
-  if ($('#ttk')) $('#ttk').onclick = () => { view = 'tasks'; refresh(); };   // 16.12 תקלות מוקצות לטכנאי תחזוקה
+  if ($('#ttk')) $('#ttk').onclick = () => { view = 'tasks'; refresh(); };
+  if ($('#tjb')) $('#tjb').onclick = () => { view = 'jobs'; refresh(); };   // 19.12 שיבוצי עבודה   // 16.12 תקלות מוקצות לטכנאי תחזוקה
   if ($('#tmo')) $('#tmo').onclick = () => { view = 'monthly'; refresh(); };
   if ($('#tgrp')) $('#tgrp').onclick = () => { admOpen = !admOpen; document.querySelectorAll('.adm-sub').forEach(b => { b.hidden = !admOpen; }); const ar = document.getElementById('tgar'); if (ar) ar.textContent = admOpen ? '▲' : '▼'; };
   $('#e2').onclick = exportExcelStyled;
@@ -2218,6 +2221,7 @@ function _refreshInner() {
   if ($('#ts')) $('#ts').classList.toggle('pri', view === 'storage');
   if ($('#tmo')) $('#tmo').classList.toggle('pri', view === 'monthly');
   if ($('#ttk')) $('#ttk').classList.toggle('pri', view === 'tasks');
+  if ($('#tjb')) { $('#tjb').classList.toggle('pri', view === 'jobs'); if (typeof jobsBadge === 'function') jobsBadge(); }
   if ($('#tgrp')) $('#tgrp').classList.toggle('pri', view === 'storage' || view === 'users' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'msgs' || view === 'analytics');
   if ($('#tt')) { $('#tt').classList.toggle('pri', view === 'todo'); const _n = reports.filter(r => !r.approval_status).length, _e = $('#ttn'); if (_e) { _e.textContent = _n; _e.style.display = _n ? '' : 'none'; } }
 
@@ -2227,6 +2231,7 @@ function _refreshInner() {
   }
   if (view !== 'list') { const sb = document.getElementById('selbar'); if (sb) sb.remove(); }
 
+  { const hideTop = view === 'jobs'; const sx = $('#stats'), cc = document.querySelector('.controls-card'); if (sx) sx.style.display = hideTop ? 'none' : ''; if (cc) cc.style.display = hideTop ? 'none' : ''; }   // 19.12 מסך שיבוצים – בלי כרטיסי הסטטיסטיקה והחיפוש
   if (view === 'map') renderMap(rows);
   else if (view === 'places') renderPlaces(rows);
   else if (view === 'users' && userRole === 'admin') renderUsers();
@@ -2238,6 +2243,7 @@ function _refreshInner() {
   else if (view === 'storage' && userRole === 'admin') renderStorage();
   else if (view === 'todo') renderTodo();
   else if (view === 'tasks' && deptOf() === 'hotmt' && typeof renderHotTasks === 'function') renderHotTasks();
+  else if (view === 'jobs' && JOBS_ON && typeof renderJobs === 'function') renderJobs();
   else if (view === 'monthly') renderMonthly();
   else if (view === 'gallery') renderGalleryHub(rows);
   else if (view === 'analytics') renderAnalytics(rows);
@@ -4957,7 +4963,7 @@ let lastRefresh = Date.now();
 async function softRefresh() {
   if (!session || !$('#list') || document.visibilityState !== 'visible') return;
   if ($('#modal') && $('#modal').classList.contains('open')) return;        // חלון דיווח פתוח
-  if (view === 'users' || view === 'map' || view === 'msgs' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'tasks') return;                           // מסכים שלא כדאי להפריע בהם
+  if (view === 'users' || view === 'map' || view === 'msgs' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'tasks' || view === 'jobs') return;                           // מסכים שלא כדאי להפריע בהם
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;             // באמצע הקלדה
   try {
@@ -6401,6 +6407,202 @@ async function renderHotTasks() {
     showToast(r.ok ? 'התקלה בוטלה' : 'הביטול נכשל'); if (r.ok) renderHotTasks();
   });
 }
+</script>
+<style>
+/* ===== 19.12 שיבוצי עבודה (בניסיון) ===== */
+.jb-hero{position:relative;overflow:hidden;border-radius:var(--radius);padding:18px 20px;margin-bottom:14px;color:#fff;
+  background:radial-gradient(120% 140% at 100% 0%,#fb7185 0%,#ef4444 38%,#b91c1c 100%);box-shadow:0 14px 34px rgba(239,68,68,.28)}
+.jb-hero::after{content:"";position:absolute;inset:auto -40px -60px auto;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.12)}
+.jb-hero h2{margin:0;font-size:22px;font-weight:900;display:flex;align-items:center;gap:10px}
+.jb-hero p{margin:6px 0 0;opacity:.92;font-size:14px}
+.jb-kpis{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;position:relative;z-index:1}
+.jb-kpi{background:rgba(255,255,255,.16);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:8px 14px;min-width:96px}
+.jb-kpi b{display:block;font-size:24px;line-height:1.1}
+.jb-kpi small{font-size:12px;opacity:.9}
+.jb-kpi.warn{background:#fff;color:#b91c1c;animation:jbPulse 1.6s ease-in-out infinite}
+@keyframes jbPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.7)}50%{box-shadow:0 0 0 8px rgba(255,255,255,0)}}
+.jb-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.jb-form label{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px}
+.jb-form input,.jb-form select,.jb-form textarea{font:inherit;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg,transparent);color:inherit}
+.jb-form .wide{grid-column:1/-1}
+.jb-cos{display:flex;gap:6px;flex-wrap:wrap}
+.jb-cos button{border:1.5px solid var(--line);background:var(--card);color:inherit;border-radius:999px;padding:7px 14px;font:inherit;font-weight:800;cursor:pointer}
+.jb-cos button.on{background:#ef4444;border-color:#ef4444;color:#fff;box-shadow:0 6px 16px rgba(239,68,68,.3)}
+.jb-send{background:linear-gradient(135deg,#ef4444,#f97316)!important;color:#fff!important;border:0!important;font-weight:900!important;padding:11px 22px!important;font-size:15px!important}
+.jb-list{display:grid;gap:10px}
+.jb-it{display:grid;grid-template-columns:6px 1fr auto;gap:12px;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-sm)}
+.jb-it>i{background:#94a3b8}
+.jb-it.sent>i{background:#ef4444}.jb-it.accepted>i{background:#f59e0b}.jb-it.done>i{background:#16a34a}.jb-it.late{border-color:#ef4444;box-shadow:0 0 0 2px rgba(239,68,68,.25)}
+.jb-b{padding:10px 0;min-width:0}
+.jb-b b{font-size:15px}
+.jb-b .jb-l{color:var(--mut);font-size:13px;margin-top:3px;word-break:break-word}
+.jb-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.jb-tag{font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;background:rgba(100,116,139,.13)}
+.jb-tag.co{background:rgba(37,99,235,.12);color:#1d4ed8}
+.jb-st{font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;display:inline-block}
+.jb-st.sent{background:rgba(239,68,68,.14);color:#b91c1c}.jb-st.accepted{background:rgba(245,158,11,.16);color:#b45309}
+.jb-st.done{background:rgba(22,163,74,.14);color:#15803d}.jb-st.cancelled{background:rgba(100,116,139,.15);color:#475569}
+.jb-side{display:flex;flex-direction:column;gap:6px;align-items:flex-end;justify-content:center;padding:10px 12px}
+.jb-side select{max-width:200px;font:inherit;padding:6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit}
+@media (max-width:640px){.jb-it{grid-template-columns:6px 1fr}.jb-side{grid-column:2;align-items:flex-start;padding:0 0 10px}}
+</style>
+<script>
+/* ===== 19.12 שיבוצי עבודה – שלב 1: שיבוץ מיידי (בניסיון, test.html בלבד) =====
+   מנהל משבץ עבודה לטכנאי → הודעה קופצת + push לטכנאי, והעבודה מופיעה במסך הבית שלו.
+   הטכנאי לוחץ "קיבלתי", ואז "התחל דיווח" עם הפרטים ממולאים. כשהדיווח נשלח – השיבוץ נסגר לבד (supabase_jobs.sql).
+   שיבוץ שלא אושר תוך JB_LATE_MIN דקות מסומן באדום. */
+var jbTab = 'open', jbTechs = null, jbJobs = [], jbCo = '', jbTimer = null;
+const JB_LATE_MIN = 15;
+const JB_ST = { sent: 'נשלח – ממתין ל"קיבלתי"', accepted: 'התקבל', done: '✓ בוצע', cancelled: 'בוטל' };
+const jbName = u => (u && (u.full_name || u.contractor_name || u.email)) || '—';
+const jbWorks = co => { try { const R = CO_RULES[co]; return R.works.filter(w => !R.hideWorks.includes(w)); } catch (e) { return ['הקמות', 'תחזוקה', 'ציר הזנה', 'הפעלה בלבד']; } };
+const jbCos = () => (typeof CO_LIST !== 'undefined' ? CO_LIST : ['IBC', 'HOT', 'UNIGAEA', 'RIMON']);
+const jbMin = t => Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000));
+const jbAgo = m => m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דק׳` : m < 1440 ? `לפני ${Math.floor(m / 60)} שע׳` : `לפני ${Math.floor(m / 1440)} ימים`;
+const jbLate = j => j.status === 'sent' && jbMin(j.created_at) >= JB_LATE_MIN;
+
+async function jbLoadTechs() {
+  if (jbTechs) return jbTechs;
+  let list = [];
+  try { const r = await api(`${SB}/rest/v1/profiles?select=id,email,full_name,contractor_name,role&role=eq.contractor`); if (r.ok) list = await r.json(); } catch (e) {}
+  list.sort((a, b) => jbName(a).localeCompare(jbName(b), 'he'));
+  if (userId && !list.some(u => u.id === userId)) list.unshift({ id: userId, email: (session && session.email) || '', full_name: 'אני (לבדיקה באפליקציית הניסיון)' });
+  return (jbTechs = list);
+}
+const jbOpts = (sel, empty) => (empty ? `<option value="">— בחר טכנאי —</option>` : '') + (jbTechs || []).map(u => `<option value="${esc(u.id)}"${u.id === sel ? ' selected' : ''}>${esc(jbName(u))}</option>`).join('');
+
+async function jbFetch() {
+  const r = await api(`${SB}/rest/v1/jobs?select=*&order=created_at.desc&limit=500`);
+  if (!r.ok) return r.status === 404 || r.status === 400 ? 'need-sql' : 'load';
+  jbJobs = await r.json(); return '';
+}
+function jbOpenN() { return jbJobs.filter(j => j.status === 'sent' || j.status === 'accepted').length; }
+function jbsBadgeSet() { const b = $('#tjbn'); if (!b) return; const n = jbOpenN(), late = jbJobs.some(jbLate); b.textContent = n; b.style.display = n ? '' : 'none'; b.style.background = late ? '#dc2626' : ''; }
+var jobsBadge = () => jbsBadgeSet();
+
+// הודעה קופצת + push לטכנאי (משתמש במנגנון ההודעה האישית הקיים)
+async function jbNotify(j) {
+  const body = [
+    `${j.company || ''}${j.work_type ? ' · ' + j.work_type : ''}`,
+    [[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', '),
+    j.location ? 'מיקום: ' + j.location : '', j.contact ? 'איש קשר: ' + j.contact : '', j.notes || '',
+    'העבודה מחכה לך במסך הבית – לחץ "קיבלתי" ואז "התחל דיווח".'
+  ].filter(Boolean).join('\n');
+  try {
+    const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ title: '🚨 שיבוץ עבודה חדש', body, audience: 'user', target_user: j.assigned_to }) });
+    if (!d.ok) return 'בלי הודעה קופצת (אין הרשאה לשלוח הודעות)';
+    const a = (await d.json())[0];
+    const pr = await api(`${SB}/functions/v1/send-push`, { method: 'POST', body: JSON.stringify({ announcement_id: a.id }) });
+    if (pr.ok) { const pj = await pr.json().catch(() => ({})); return pj.sent ? 'נשלחה הודעה קופצת + התראה לטלפון' : 'נשלחה הודעה קופצת (לטכנאי אין התראות פעילות בטלפון)'; }
+    return 'נשלחה הודעה קופצת (שליחת התראה לטלפון נכשלה)';
+  } catch (e) { return 'בלי הודעה קופצת'; }
+}
+
+async function renderJobs() {
+  const L = $('#list'); if (!L) return;
+  if (!jbTechs) L.innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
+  await jbLoadTechs();
+  const err = await jbFetch();
+  if (view !== 'jobs') return;
+  jbsBadgeSet();
+  if (jbTimer) clearInterval(jbTimer);
+  jbTimer = setInterval(async () => { if (view !== 'jobs') { clearInterval(jbTimer); jbTimer = null; return; } if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; await jbFetch(); jbsBadgeSet(); jbPaintList(); }, 30000);
+  if (!jbCo) jbCo = jbCos()[0];
+  const { projects, cities } = coOpts();
+  const late = jbJobs.filter(jbLate).length, nSent = jbJobs.filter(j => j.status === 'sent').length, nAcc = jbJobs.filter(j => j.status === 'accepted').length;
+  const today = new Date().toLocaleDateString('sv-SE'), nDone = jbJobs.filter(j => j.status === 'done' && j.done_at && new Date(j.done_at).toLocaleDateString('sv-SE') === today).length;
+  L.innerHTML = `
+    ${err === 'need-sql' ? `<div class="err">כדי להפעיל את המסך צריך להריץ פעם אחת את <b>supabase_jobs.sql</b> ב-Supabase → SQL Editor.</div>` : err ? `<div class="err">לא ניתן לטעון את השיבוצים – נסה רענון.</div>` : ''}
+    <div class="jb-hero"><h2>📍 שיבוצי עבודה</h2><p>חברה התקשרה עם עבודה דחופה? משבצים לטכנאי – והוא מקבל אותה מיד בטלפון, עם הפרטים מוכנים לדיווח.</p>
+      <div class="jb-kpis">
+        <div class="jb-kpi${late ? ' warn' : ''}"><b>${late}</b><small>⏰ לא אישרו ${JB_LATE_MIN}+ דק׳</small></div>
+        <div class="jb-kpi"><b>${nSent}</b><small>ממתינים ל"קיבלתי"</small></div>
+        <div class="jb-kpi"><b>${nAcc}</b><small>בטיפול</small></div>
+        <div class="jb-kpi"><b>${nDone}</b><small>בוצעו היום</small></div>
+      </div></div>
+    <div class="htk-card">
+      <div class="htk-head"><b style="font-size:16px">⚡ שיבוץ חדש</b><small style="color:var(--mut)">* שדות חובה: טכנאי, חברה, סוג עבודה, עיר</small></div>
+      <div class="jb-form">
+        <label>טכנאי *<select id="jb-to">${jbOpts('', true)}</select></label>
+        <label class="wide">חברה *<div class="jb-cos" id="jb-cos">${jbCos().map(c => `<button type="button" data-jco="${esc(c)}" class="${c === jbCo ? 'on' : ''}">${esc(c)}</button>`).join('')}</div></label>
+        <label>סוג עבודה *<select id="jb-wk"><option value="">— בחר —</option>${jbWorks(jbCo).map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
+        <label>שם פרויקט / מפה<input id="jb-pj" list="jb-pjl"><datalist id="jb-pjl">${projects.slice(0, 300).map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+        <label>עיר *<input id="jb-city" list="jb-cl"><datalist id="jb-cl">${cities.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+        <label>כתובת (רחוב)<input id="jb-ad"></label>
+        <label>מספר בית<input id="jb-hn"></label>
+        <label>מיקום / מספר<input id="jb-loc" placeholder="גוב 12, עמוד, ארונית 305…"></label>
+        <label>איש קשר / טלפון<input id="jb-ct" inputmode="tel" placeholder="שם ומספר (לא חובה)"></label>
+        <label class="wide">הערות לטכנאי<textarea id="jb-nt" rows="2" maxlength="600" placeholder="מה צריך לעשות, דחיפות, גישה למקום…"></textarea></label>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn jb-send" id="jb-send">🚨 שבץ ושלח לטכנאי</button>
+        <small style="color:var(--mut)">הטכנאי מקבל הודעה קופצת + התראה לטלפון, והעבודה מופיעה במסך הבית שלו.</small></div>
+    </div>
+    <div class="htk-card">
+      <div class="htk-head"><b style="font-size:16px">📋 שיבוצים</b>
+        <div class="htk-tabs" id="jb-tabs"></div></div>
+      <div id="jb-list"></div>
+    </div>`;
+  jbPaintList();
+  document.querySelectorAll('[data-jco]').forEach(b => b.onclick = () => {
+    jbCo = b.dataset.jco;
+    document.querySelectorAll('[data-jco]').forEach(x => x.classList.toggle('on', x === b));
+    const wk = $('#jb-wk'), cur = wk.value, ws = jbWorks(jbCo);
+    wk.innerHTML = `<option value="">— בחר —</option>` + ws.map(w => `<option${w === cur ? ' selected' : ''}>${esc(w)}</option>`).join('');
+  });
+  $('#jb-send').onclick = async () => {
+    const v = id => ($(id).value || '').trim() || null;
+    const j = { assigned_to: v('#jb-to'), company: jbCo, work_type: v('#jb-wk'), project: v('#jb-pj'), city: v('#jb-city'), address: v('#jb-ad'), house: v('#jb-hn'), location: v('#jb-loc'), contact: v('#jb-ct'), notes: v('#jb-nt'), urgent: true };
+    if (!j.assigned_to) { showToast('בחר טכנאי'); return; }
+    if (!j.work_type) { showToast('בחר סוג עבודה'); return; }
+    if (!j.city) { showToast('חסרה עיר'); return; }
+    const who = jbName((jbTechs || []).find(u => u.id === j.assigned_to));
+    if (!(await dlg({ title: 'שיבוץ עבודה', text: `לשבץ ל${who}?\n${j.company} · ${j.work_type} · ${[j.address, j.house].filter(Boolean).join(' ')} ${j.city}`, ok: 'שבץ ושלח' }))) return;
+    const b = $('#jb-send'); b.disabled = true; b.textContent = '⏳ שולח…';
+    const r = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(j) });
+    if (!r.ok) { b.disabled = false; b.textContent = '🚨 שבץ ושלח לטכנאי'; let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/jobs/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_jobs.sql ב-Supabase' : 'השיבוץ נכשל' + (m ? ': ' + m : '')); return; }
+    const row = (await r.json())[0] || j;
+    const note = await jbNotify(row);
+    showToast(`✅ שובץ ל${who} · ${note}`);
+    jbTab = 'open'; renderJobs();
+  };
+}
+
+function jbPaintList() {
+  const box = $('#jb-list'), tabs = $('#jb-tabs'); if (!box || !tabs) return;
+  const techBy = Object.fromEntries((jbTechs || []).map(u => [u.id, u]));
+  const grp = { open: j => j.status === 'sent' || j.status === 'accepted', done: j => j.status === 'done', cancelled: j => j.status === 'cancelled' };
+  tabs.innerHTML = [['open', 'פתוחים'], ['done', 'בוצעו'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${jbTab === k ? ' pri' : ''}" data-jtab="${k}">${l} (${jbJobs.filter(grp[k]).length})</button>`).join('');
+  tabs.querySelectorAll('[data-jtab]').forEach(b => b.onclick = () => { jbTab = b.dataset.jtab; jbPaintList(); });
+  let list = jbJobs.filter(grp[jbTab]);
+  if (jbTab === 'open') list = list.sort((a, b) => (jbLate(b) - jbLate(a)) || ((a.status === 'sent' ? 0 : 1) - (b.status === 'sent' ? 0 : 1)) || (Date.parse(a.created_at) - Date.parse(b.created_at)));
+  box.innerHTML = list.length ? `<div class="jb-list">${list.map(j => {
+    const m = jbMin(j.created_at), lt = jbLate(j);
+    const st = j.status === 'sent' ? (lt ? `⏰ לא אישר ${m} דק׳` : JB_ST.sent) : j.status === 'accepted' ? `${JB_ST.accepted} ${j.accepted_at ? '· ' + jbAgo(jbMin(j.accepted_at)) : ''}` : JB_ST[j.status];
+    return `<div class="jb-it ${esc(j.status)}${lt ? ' late' : ''}"><i></i>
+      <div class="jb-b"><div class="jb-tags"><span class="jb-tag co">${esc(j.company || '—')}</span>${j.work_type ? `<span class="jb-tag">${esc(j.work_type)}</span>` : ''}${j.project ? `<span class="jb-tag">${esc(j.project)}</span>` : ''}</div>
+        <b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
+        <div class="jb-l">${esc([j.location ? '📍 ' + j.location : '', j.contact ? '📞 ' + j.contact : '', j.notes || ''].filter(Boolean).join(' · '))}</div>
+        <div class="jb-l">שובץ ${dtl(j.created_at)} · ${jbAgo(m)}${j.report_id ? ` · דיווח <b>${esc(j.report_id)}</b>` : ''}</div></div>
+      <div class="jb-side"><span class="jb-st ${esc(j.status)}">${esc(st)}</span>
+        ${grp.open(j) ? `<select data-jre="${esc(j.id)}" title="העברה לטכנאי אחר">${jbOpts(j.assigned_to, !techBy[j.assigned_to])}</select><button class="btn sm bad" data-jcan="${esc(j.id)}">ביטול</button>` : `<small style="color:var(--mut)">${esc(jbName(techBy[j.assigned_to]))}</small>`}</div></div>`;
+  }).join('')}</div>` : `<div class="empty">${jbTab === 'open' ? 'אין שיבוצים פתוחים' : jbTab === 'done' ? 'עוד לא בוצעו שיבוצים' : 'אין שיבוצים שבוטלו'}</div>`;
+  box.querySelectorAll('[data-jre]').forEach(s => s.onchange = async () => {
+    if (!s.value) return;
+    const j = jbJobs.find(x => x.id === s.dataset.jre); if (!j) return;
+    const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(j.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ assigned_to: s.value, status: 'sent', accepted_at: null, created_at: new Date().toISOString() }) });
+    if (!r.ok) { showToast('ההעברה נכשלה'); return; }
+    Object.assign(j, { assigned_to: s.value, status: 'sent', accepted_at: null });
+    const note = await jbNotify(j);
+    showToast('הועבר ל' + jbName((jbTechs || []).find(u => u.id === s.value)) + ' · ' + note); renderJobs();
+  });
+  box.querySelectorAll('[data-jcan]').forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'לבטל? בטוח'; setTimeout(() => { if (document.body.contains(b)) { b.dataset.sure = ''; b.textContent = 'ביטול'; } }, 4000); return; }
+    const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(b.dataset.jcan)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) });
+    showToast(r.ok ? 'השיבוץ בוטל – הוא נעלם מהאפליקציה של הטכנאי' : 'הביטול נכשל'); if (r.ok) renderJobs();
+  });
+}
+// מונה בתפריט גם כשלא במסך השיבוצים (כל 2 דקות)
+if (JOBS_ON) { const jbTick = async () => { if (session && $('#tjb') && view !== 'jobs' && !document.hidden) { if (!(await jbFetch())) jbsBadgeSet(); } }; setTimeout(jbTick, 5000); setInterval(jbTick, 120000); }
 </script>
 </body>
 </html>
