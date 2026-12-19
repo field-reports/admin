@@ -1231,6 +1231,12 @@ input[type=date]::-webkit-datetime-edit { direction: ltr; unicode-bidi: isolate;
   .user-badge { display: none !important; }
   .greet .g2 { display: none; }
 }
+/* 19.12 תיקון גלילה לצדדים: רשימת "כל הפרויקטים" התרחבה לפי שם הפרויקט הארוך ביותר ודחפה את שורת הסינון מעבר לרוחב המסך */
+.filters { flex-wrap: wrap; min-width: 0; }
+.filters select { max-width: 230px; min-width: 0; text-overflow: ellipsis; }
+.controls-card, .row, .row-info > div, .stats, .stat { min-width: 0; }
+.row .val, .row .id-row { overflow-wrap: anywhere; }
+.shell main { min-width: 0; overflow-x: clip; }
 /* מחשב נייד צר (961–1150): הדיווח בכרטיס – 3 עמודות פרטים במקום 2, כדי לנצל את הרוחב */
 @media (hover: hover) and (pointer: fine) and (min-width: 961px) and (max-width: 1150px) {
   .row-side { width: auto; }
