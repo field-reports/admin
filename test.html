@@ -6504,6 +6504,8 @@ const jbCos = () => (typeof CO_LIST !== 'undefined' ? CO_LIST : ['IBC', 'HOT', '
 const jbLocTypes = co => co === 'HOT' ? ['ארונית', 'קלוז׳ר'] : (() => { let pil = false; try { pil = !!CO_RULES[co].clPillar; } catch (e) {} return pil ? ['גוב', 'עמוד', 'פילר'] : ['גוב', 'עמוד']; })();
 const jbLocOpts = (co, sel) => `<option value="">—</option>` + jbLocTypes(co).map(t => `<option${t === sel ? ' selected' : ''}>${t}</option>`).join('');
 const jbLocTxt = j => j.loc_type && j.loc_num ? `${j.loc_type} ${j.loc_num}` : (j.location || '');
+// 20.12 מחיקת שיבוץ לגמרי – רק אבי רואה את הכפתור (וגם בשרת רק הוא יכול: supabase_jobs_delete.sql)
+const jbIsAvi = () => { try { let em = (session && (session.email || (session.user && session.user.email))) || ''; if (!em && session && session.access_token) em = JSON.parse(decodeURIComponent(escape(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))).email || ''; return String(em).toLowerCase() === 'avi@tiecom.co.il'; } catch (e) { return false; } };
 const jbMin = t => Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000));
 const jbAgo = m => m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דק׳` : m < 1440 ? `לפני ${Math.floor(m / 60)} שע׳` : `לפני ${Math.floor(m / 1440)} ימים`;
 const jbLate = j => j.status === 'sent' && jbMin(j.created_at) >= JB_LATE_MIN;
@@ -6739,7 +6741,8 @@ function jbPaintList() {
         <div class="jb-thumbs">${j.lat ? `<span>🎯 <a href="${jbGeoUrl(j)}" target="_blank" rel="noopener" style="color:inherit">נקודה מדויקת</a></span>` : ''}${(() => { const n = Array.isArray(j.photos) ? j.photos.length : 0; return n || grp.open(j) ? `<span><button data-jph="${esc(j.id)}">📷 ${n ? n + ' תמונות' : '+ צרף תמונות'}</button></span>` : ''; })()}</div>
         <div class="jb-l">שובץ ${dtl(j.created_at)} · ${jbAgo(m)}${j.report_id ? ` · דיווח <b>${esc(j.report_id)}</b>` : ''}</div></div>
       <div class="jb-side"><span class="jb-st ${esc(j.status)}">${esc(st)}</span>
-        ${grp.open(j) ? `<select data-jre="${esc(j.id)}" title="העברה לטכנאי אחר">${jbOpts(j.assigned_to, !techBy[j.assigned_to])}</select><button class="btn sm bad" data-jcan="${esc(j.id)}">ביטול</button>` : `<small style="color:var(--mut)">${esc(jbName(techBy[j.assigned_to]))}</small>`}</div></div>`;
+        ${grp.open(j) ? `<select data-jre="${esc(j.id)}" title="העברה לטכנאי אחר">${jbOpts(j.assigned_to, !techBy[j.assigned_to])}</select><button class="btn sm bad" data-jcan="${esc(j.id)}">ביטול</button>` : `<small style="color:var(--mut)">${esc(jbName(techBy[j.assigned_to]))}</small>`}
+        ${jbIsAvi() ? `<button class="btn sm bad" data-jdel="${esc(j.id)}" title="מחיקה לגמרי – רק אתה רואה את הכפתור">🗑️ מחק</button>` : ''}</div></div>`;
   }).join('')}</div>` : `<div class="empty">${jbTab === 'open' ? 'אין שיבוצים פתוחים' : jbTab === 'done' ? 'עוד לא בוצעו שיבוצים' : 'אין שיבוצים שבוטלו'}</div>`;
   box.querySelectorAll('[data-jph]').forEach(b => b.onclick = () => { const j = jbJobs.find(x => x.id === b.dataset.jph); if (j) jbPhotos(j); });
   box.querySelectorAll('[data-jre]').forEach(s => s.onchange = async () => {
@@ -6750,6 +6753,18 @@ function jbPaintList() {
     Object.assign(j, { assigned_to: s.value, status: 'sent', accepted_at: null });
     const note = await jbNotify(j);
     showToast('הועבר ל' + jbName((jbTechs || []).find(u => u.id === s.value)) + ' · ' + note); renderJobs();
+  });
+  box.querySelectorAll('[data-jdel]').forEach(b => b.onclick = async () => {
+    if (!jbIsAvi()) return;
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'למחוק? בטוח'; setTimeout(() => { if (document.body.contains(b)) { b.dataset.sure = ''; b.textContent = '🗑️ מחק'; } }, 4000); return; }
+    const j = jbJobs.find(x => x.id === b.dataset.jdel); if (!j) return;
+    b.disabled = true;
+    const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(j.id)}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+    const gone = r.ok ? await r.json().catch(() => []) : [];
+    if (!gone.length) { b.disabled = false; showToast(r.ok ? 'המחיקה נחסמה – צריך להריץ את supabase_jobs_delete.sql' : 'המחיקה נכשלה'); return; }
+    const ps = Array.isArray(j.photos) ? j.photos : [];
+    if (ps.length) { try { await api(`${SB}/storage/v1/object/task-photos`, { method: 'DELETE', body: JSON.stringify({ prefixes: ps }) }); } catch (e) {} }
+    jbJobs = jbJobs.filter(x => x.id !== j.id); showToast('השיבוץ נמחק לגמרי' + (ps.length ? ' (כולל התמונות)' : '')); jbsBadgeSet(); jbPaintList();
   });
   box.querySelectorAll('[data-jcan]').forEach(b => b.onclick = async () => {
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'לבטל? בטוח'; setTimeout(() => { if (document.body.contains(b)) { b.dataset.sure = ''; b.textContent = 'ביטול'; } }, 4000); return; }
