@@ -6599,7 +6599,7 @@ var jobsBadge = () => jbsBadgeSet();
 // הודעה קופצת + push לטכנאי (משתמש במנגנון ההודעה האישית הקיים)
 async function jbNotify(j) {
   const body = [
-    `${j.company || ''}${j.work_type ? ' · ' + j.work_type : ''}`,
+    `${j.company || ''}${j.work_type ? ' · ' + j.work_type : ''}${j.fault_type ? ' · ' + j.fault_type : ''}${j.ticket ? ' · טיקט ' + j.ticket : ''}`,
     [[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', '),
     j.location ? 'מיקום: ' + j.location : '', j.lat ? '🎯 יש נקודה מדויקת לניווט' : '', (j.photos || []).length ? `📷 צורפו ${(j.photos || []).length} תמונות` : '', j.contact ? 'איש קשר: ' + j.contact : '', j.notes || '',
     'העבודה מחכה לך במסך הבית – לחץ "קיבלתי" ואז "התחל דיווח".'
@@ -6642,11 +6642,13 @@ async function renderJobs() {
         <label>טכנאי *<select id="jb-to">${jbOpts('', true)}</select></label>
         <label class="wide">חברה *<div class="jb-cos" id="jb-cos">${jbCos().map(c => `<button type="button" data-jco="${esc(c)}" class="${c === jbCo ? 'on' : ''}">${esc(c)}</button>`).join('')}</div></label>
         <label>סוג עבודה *<select id="jb-wk"><option value="">— בחר —</option>${jbWorks(jbCo).map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
+        <label>מספר טיקט<input id="jb-tk" inputmode="numeric" placeholder="לא חובה"></label>
+        <label id="jb-ft-l" style="display:none">סוג תקלה<select id="jb-ft"><option value="">—</option><option>עוצמות אור</option><option>Optical issue</option></select></label>
         <label>שם פרויקט / מפה<input id="jb-pj" list="jb-pjl"><datalist id="jb-pjl">${projects.slice(0, 300).map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
         <label>עיר *<input id="jb-city" list="jb-cl"><datalist id="jb-cl">${cities.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
         <label>כתובת (רחוב)<input id="jb-ad"></label>
         <label>מספר בית<input id="jb-hn"></label>
-        <label>מיקום / מספר<input id="jb-loc" placeholder="גוב 12, עמוד, ארונית 305…"></label>
+        <label>מיקום / מספר (לעיון הטכנאי)<input id="jb-loc" placeholder="גוב 12, עמוד 7, ארונית 305…"></label>
         <label>איש קשר / טלפון<input id="jb-ct" inputmode="tel" placeholder="שם ומספר (לא חובה)"></label>
         <label class="wide">הערות לטכנאי<textarea id="jb-nt" rows="2" maxlength="600" placeholder="מה צריך לעשות, דחיפות, גישה למקום…"></textarea></label>
         <label class="wide">🎯 מיקום מדויק – נ.צ או קישור מגוגל מפות / Waze (לא חובה)<input id="jb-geo" dir="ltr" placeholder="32.7940, 34.9896  או הדבק קישור"><span class="jb-geo-st" id="jb-geo-st"></span></label>
@@ -6667,6 +6669,11 @@ async function renderJobs() {
     const wk = $('#jb-wk'), cur = wk.value, ws = jbWorks(jbCo);
     wk.innerHTML = `<option value="">— בחר —</option>` + ws.map(w => `<option${w === cur ? ' selected' : ''}>${esc(w)}</option>`).join('');
   });
+  // סוג תקלה – רק כשסוג העבודה "תחזוקה" (ב-UNIGAEA רק עוצמות אור)
+  const ftSync = () => { const on = $('#jb-wk').value === 'תחזוקה'; $('#jb-ft-l').style.display = on ? '' : 'none'; if (!on) $('#jb-ft').value = '';
+    const opt = [...$('#jb-ft').options].find(o => o.value === 'Optical issue'); if (opt) { opt.hidden = jbCo === 'UNIGAEA'; if (jbCo === 'UNIGAEA' && $('#jb-ft').value === 'Optical issue') $('#jb-ft').value = ''; } };
+  $('#jb-wk').onchange = ftSync;
+  document.querySelectorAll('[data-jco]').forEach(b => b.addEventListener('click', () => setTimeout(ftSync, 0)));
   // מיקום מדויק – בדיקה תוך כדי הקלדה
   const geoSt = () => { const g = jbGeo($('#jb-geo').value), el = $('#jb-geo-st'); el.className = 'jb-geo-st' + (g && typeof g === 'object' ? ' ok' : g ? ' bad' : '');
     el.innerHTML = !g ? '' : typeof g === 'object' ? `✓ זוהתה נקודה: <span dir="ltr">${g.lat}, ${g.lng}</span> · <a href="${jbGeoUrl(g)}" target="_blank" rel="noopener">בדוק במפה</a>` : g === 'short' ? 'קישור מקוצר – פתח אותו, ומהכתובת המלאה (או לחיצה ארוכה על הנקודה) העתק את הנ.צ' : 'לא זוהה מיקום – הדבק נ.צ (למשל 32.79, 34.98) או קישור מלא'; };
@@ -6683,7 +6690,7 @@ async function renderJobs() {
     document.onpaste = e => { if (view !== 'jobs' || document.querySelector('.dlg-ov')) return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { e.preventDefault(); pAdd(fs); } }; }
   $('#jb-send').onclick = async () => {
     const v = id => ($(id).value || '').trim() || null;
-    const j = { assigned_to: v('#jb-to'), company: jbCo, work_type: v('#jb-wk'), project: v('#jb-pj'), city: v('#jb-city'), address: v('#jb-ad'), house: v('#jb-hn'), location: v('#jb-loc'), contact: v('#jb-ct'), notes: v('#jb-nt'), urgent: true };
+    const j = { assigned_to: v('#jb-to'), company: jbCo, work_type: v('#jb-wk'), ticket: v('#jb-tk'), fault_type: v('#jb-ft'), project: v('#jb-pj'), city: v('#jb-city'), address: v('#jb-ad'), house: v('#jb-hn'), location: v('#jb-loc'), contact: v('#jb-ct'), notes: v('#jb-nt'), urgent: true };
     if (!j.assigned_to) { showToast('בחר טכנאי'); return; }
     if (!j.work_type) { showToast('בחר סוג עבודה'); return; }
     if (!j.city) { showToast('חסרה עיר'); return; }
@@ -6695,7 +6702,7 @@ async function renderJobs() {
     if (!(await dlg({ title: 'שיבוץ עבודה', text: `לשבץ ל${who}?\n${j.company} · ${j.work_type} · ${[j.address, j.house].filter(Boolean).join(' ')} ${j.city}`, ok: 'שבץ ושלח' }))) return;
     const b = $('#jb-send'); b.disabled = true; b.textContent = files.length ? `⏳ שולח + מעלה ${files.length} תמונות…` : '⏳ שולח…';
     const r = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(j) });
-    if (!r.ok) { b.disabled = false; b.textContent = '🚨 שבץ ושלח לטכנאי'; let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/lat|lng/.test(m) ? 'צריך להריץ קודם את supabase_jobs_photos.sql ב-Supabase' : /jobs/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_jobs.sql ב-Supabase' : 'השיבוץ נכשל' + (m ? ': ' + m : '')); return; }
+    if (!r.ok) { b.disabled = false; b.textContent = '🚨 שבץ ושלח לטכנאי'; let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/ticket|fault_type/.test(m) ? 'צריך להריץ קודם את supabase_jobs_ticket.sql ב-Supabase' : /lat|lng/.test(m) ? 'צריך להריץ קודם את supabase_jobs_photos.sql ב-Supabase' : /jobs/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_jobs.sql ב-Supabase' : 'השיבוץ נכשל' + (m ? ': ' + m : '')); return; }
     const row = (await r.json())[0] || j;
     let up = null;
     if (files.length && row.id) { up = await jbUpload(row.id, files, []); if (up.saved) row.photos = up.paths; }
@@ -6717,7 +6724,7 @@ function jbPaintList() {
     const m = jbMin(j.created_at), lt = jbLate(j);
     const st = j.status === 'sent' ? (lt ? `⏰ לא אישר ${m} דק׳` : JB_ST.sent) : j.status === 'accepted' ? `${JB_ST.accepted} ${j.accepted_at ? '· ' + jbAgo(jbMin(j.accepted_at)) : ''}` : JB_ST[j.status];
     return `<div class="jb-it ${esc(j.status)}${lt ? ' late' : ''}"><i></i>
-      <div class="jb-b"><div class="jb-tags"><span class="jb-tag co">${esc(j.company || '—')}</span>${j.work_type ? `<span class="jb-tag">${esc(j.work_type)}</span>` : ''}${j.project ? `<span class="jb-tag">${esc(j.project)}</span>` : ''}</div>
+      <div class="jb-b"><div class="jb-tags"><span class="jb-tag co">${esc(j.company || '—')}</span>${j.work_type ? `<span class="jb-tag">${esc(j.work_type)}</span>` : ''}${j.fault_type ? `<span class="jb-tag">${esc(j.fault_type)}</span>` : ''}${j.ticket ? `<span class="jb-tag">טיקט ${esc(j.ticket)}</span>` : ''}${j.project ? `<span class="jb-tag">${esc(j.project)}</span>` : ''}</div>
         <b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
         <div class="jb-l">${esc([j.location ? '📍 ' + j.location : '', j.contact ? '📞 ' + j.contact : '', j.notes || ''].filter(Boolean).join(' · '))}</div>
         <div class="jb-thumbs">${j.lat ? `<span>🎯 <a href="${jbGeoUrl(j)}" target="_blank" rel="noopener" style="color:inherit">נקודה מדויקת</a></span>` : ''}${(() => { const n = Array.isArray(j.photos) ? j.photos.length : 0; return n || grp.open(j) ? `<span><button data-jph="${esc(j.id)}">📷 ${n ? n + ' תמונות' : '+ צרף תמונות'}</button></span>` : ''; })()}</div>
