@@ -6442,6 +6442,11 @@ async function renderHotTasks() {
 .jb-st.sent{background:rgba(239,68,68,.14);color:#b91c1c}.jb-st.accepted{background:rgba(245,158,11,.16);color:#b45309}
 .jb-st.done{background:rgba(22,163,74,.14);color:#15803d}.jb-st.cancelled{background:rgba(100,116,139,.15);color:#475569}
 .jb-side{display:flex;flex-direction:column;gap:6px;align-items:flex-end;justify-content:center;padding:10px 12px}
+.jb-geo-st{font-size:12px;font-weight:700;min-height:16px}
+.jb-geo-st.ok{color:#15803d}.jb-geo-st.bad{color:#b91c1c}
+.jb-thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.jb-thumbs span{font-size:12px;background:rgba(239,68,68,.1);color:#b91c1c;border-radius:999px;padding:3px 10px;font-weight:800;display:inline-flex;gap:6px;align-items:center}
+.jb-thumbs button{border:0;background:none;color:inherit;cursor:pointer;font-weight:900;padding:0}
 .jb-side select{max-width:200px;font:inherit;padding:6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit}
 @media (max-width:640px){.jb-it{grid-template-columns:6px 1fr}.jb-side{grid-column:2;align-items:flex-start;padding:0 0 10px}}
 </style>
@@ -6459,6 +6464,65 @@ const jbCos = () => (typeof CO_LIST !== 'undefined' ? CO_LIST : ['IBC', 'HOT', '
 const jbMin = t => Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000));
 const jbAgo = m => m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דק׳` : m < 1440 ? `לפני ${Math.floor(m / 60)} שע׳` : `לפני ${Math.floor(m / 1440)} ימים`;
 const jbLate = j => j.status === 'sent' && jbMin(j.created_at) >= JB_LATE_MIN;
+
+/* 19.12 מיקום מדויק: נ.צ ("32.79, 34.98"), קישור גוגל מפות (@lat,lng / q= / ll= / !3d!4d) או קישור Waze (ll=) */
+function jbGeo(t) {
+  t = String(t || '').trim(); if (!t) return null;
+  if (/goo\.gl|maps\.app|waze\.com\/ul\/h/i.test(t) && !/-?\d{1,2}\.\d{3,}/.test(t)) return 'short';
+  let m = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || t.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || t.match(/[?&](?:q|query|ll|destination|daddr|center)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i) || t.match(/(-?\d{1,2}\.\d{2,})\s*[,\s]\s*(-?\d{1,3}\.\d{2,})/);
+  if (!m) return 'bad';
+  let lat = +m[1], lng = +m[2];
+  if (lat > 34 && lat < 36 && lng > 29 && lng < 34) [lat, lng] = [lng, lat];   // הוקלד הפוך (קו אורך לפני רוחב)
+  if (!(lat > 29 && lat < 34 && lng > 34 && lng < 36)) return 'bad';   // רק בתחומי הארץ
+  return { lat: +lat.toFixed(6), lng: +lng.toFixed(6) };
+}
+const jbGeoUrl = j => `https://www.google.com/maps/search/?api=1&query=${j.lat},${j.lng}`;
+async function jbUpload(jobId, files, cur) {
+  const paths = [...(cur || [])]; let bad = 0;
+  for (const f of files) {
+    const b = typeof htkShrink === 'function' ? await htkShrink(f) : f;
+    const ext = b.type === 'image/jpeg' ? 'jpg' : ((f.name || '').split('.').pop() || 'jpg').toLowerCase();
+    const pth = `job-${jobId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    try { const r = await api(`${SB}/storage/v1/object/task-photos/${pth}`, { method: 'POST', headers: { 'Content-Type': b.type || 'image/jpeg', 'x-upsert': 'false' }, body: b }); if (r.ok) paths.push(pth); else bad++; } catch (e) { bad++; }
+  }
+  const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(jobId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: paths }) });
+  return { ok: r.ok && !bad, bad, paths, saved: r.ok };
+}
+const jbUpMsg = res => res.ok ? 'התמונות צורפו' : !res.saved ? 'צירוף התמונות נכשל – ודא שהרצת את supabase_jobs_photos.sql' : `${res.bad} תמונות לא עלו`;
+async function jbSign(paths) {
+  const o = {}; if (!paths.length) return o;
+  try { const r = await api(`${SB}/storage/v1/object/sign/task-photos`, { method: 'POST', body: JSON.stringify({ expiresIn: 3600, paths }) }); if (r.ok) (await r.json()).forEach(x => { const u = x.signedURL || x.signedUrl; if (u) o[x.path] = /^https?:/.test(u) ? u : SB + '/storage/v1' + u; }); } catch (e) {}
+  return o;
+}
+function jbPhotos(j) {
+  const ov = document.createElement('div'); ov.className = 'dlg-ov'; ov.setAttribute('dir', 'rtl'); document.body.appendChild(ov);
+  const open = j.status === 'sent' || j.status === 'accepted';
+  const close = () => { ov.remove(); jbPaintList(); };
+  const draw = async () => {
+    const ps = Array.isArray(j.photos) ? j.photos : [];
+    ov.innerHTML = '<div class="dlg" style="width:min(640px,100%)"><h3>📷 טוען…</h3></div>';
+    const urls = await jbSign(ps);
+    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📷 תמונות לשיבוץ · ${esc([j.address, j.house, j.city].filter(Boolean).join(' '))}</h3>
+      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div><img src="${esc(urls[p] || '')}" data-jpv="${k}" alt="תמונה ${k + 1}">${open ? `<button class="btn sm bad" data-jpd="${k}">מחק</button>` : ''}</div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות לשיבוץ הזה</div>'}</div>
+      <small style="color:var(--mut)">הטכנאי רואה את התמונות בכרטיס השיבוץ באפליקציה – לצפייה בלבד.</small>
+      <div class="dlg-act">${open ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונות<input type="file" accept="image/*" multiple hidden data-jpa></label>` : ''}<button class="btn" data-jpx>סגור</button></div></div>`;
+    ov.querySelector('[data-jpx]').onclick = close;
+    ov.onclick = e => { if (e.target === ov) close(); };
+    ov.querySelectorAll('[data-jpv]').forEach(im => im.onclick = () => { const pv = document.createElement('div'); pv.className = 'htk-pv'; pv.innerHTML = `<img src="${esc(im.src)}" alt="">`; pv.onclick = () => pv.remove(); document.body.appendChild(pv); });
+    ov.querySelectorAll('[data-jpd]').forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'מחק? בטוח'; return; }
+      const pth = ps[+b.dataset.jpd], rest = ps.filter(x => x !== pth);
+      const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(j.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: rest }) });
+      if (!r.ok) { showToast('המחיקה נכשלה'); return; }
+      try { await api(`${SB}/storage/v1/object/task-photos`, { method: 'DELETE', body: JSON.stringify({ prefixes: [pth] }) }); } catch (e) {}
+      j.photos = rest; showToast('התמונה נמחקה'); draw();
+    });
+    const inp = ov.querySelector('[data-jpa]');
+    const add = async list => { const fs = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '')); if (!fs.length) return; ov.querySelector('h3').textContent = `⏳ מעלה ${fs.length} תמונות…`; const res = await jbUpload(j.id, fs, ps); if (res.saved) j.photos = res.paths; showToast(jbUpMsg(res)); draw(); };
+    if (inp) { inp.onchange = () => add(inp.files); const box = ov.querySelector('.dlg'); box.ondragover = e => { e.preventDefault(); box.style.outline = '3px dashed #ef4444'; }; box.ondragleave = () => { box.style.outline = ''; }; box.ondrop = e => { e.preventDefault(); box.style.outline = ''; add(e.dataTransfer.files); }; }
+  };
+  draw();
+}
 
 async function jbLoadTechs() {
   if (jbTechs) return jbTechs;
@@ -6484,7 +6548,7 @@ async function jbNotify(j) {
   const body = [
     `${j.company || ''}${j.work_type ? ' · ' + j.work_type : ''}`,
     [[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', '),
-    j.location ? 'מיקום: ' + j.location : '', j.contact ? 'איש קשר: ' + j.contact : '', j.notes || '',
+    j.location ? 'מיקום: ' + j.location : '', j.lat ? '🎯 יש נקודה מדויקת לניווט' : '', (j.photos || []).length ? `📷 צורפו ${(j.photos || []).length} תמונות` : '', j.contact ? 'איש קשר: ' + j.contact : '', j.notes || '',
     'העבודה מחכה לך במסך הבית – לחץ "קיבלתי" ואז "התחל דיווח".'
   ].filter(Boolean).join('\n');
   try {
@@ -6532,6 +6596,8 @@ async function renderJobs() {
         <label>מיקום / מספר<input id="jb-loc" placeholder="גוב 12, עמוד, ארונית 305…"></label>
         <label>איש קשר / טלפון<input id="jb-ct" inputmode="tel" placeholder="שם ומספר (לא חובה)"></label>
         <label class="wide">הערות לטכנאי<textarea id="jb-nt" rows="2" maxlength="600" placeholder="מה צריך לעשות, דחיפות, גישה למקום…"></textarea></label>
+        <label class="wide">🎯 מיקום מדויק – נ.צ או קישור מגוגל מפות / Waze (לא חובה)<input id="jb-geo" dir="ltr" placeholder="32.7940, 34.9896  או הדבק קישור"><span class="jb-geo-st" id="jb-geo-st"></span></label>
+        <label class="htk-drop htk-pdrop wide" id="jb-pdrop"><big>📷</big><b id="jb-pcnt">תמונות לטכנאי (לא חובה) – בחר או גרור לכאן</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small><input type="file" id="jb-photos" accept="image/*" multiple hidden></label>
       </div>
       <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn jb-send" id="jb-send">🚨 שבץ ושלח לטכנאי</button>
         <small style="color:var(--mut)">הטכנאי מקבל הודעה קופצת + התראה לטלפון, והעבודה מופיעה במסך הבית שלו.</small></div>
@@ -6548,20 +6614,40 @@ async function renderJobs() {
     const wk = $('#jb-wk'), cur = wk.value, ws = jbWorks(jbCo);
     wk.innerHTML = `<option value="">— בחר —</option>` + ws.map(w => `<option${w === cur ? ' selected' : ''}>${esc(w)}</option>`).join('');
   });
+  // מיקום מדויק – בדיקה תוך כדי הקלדה
+  const geoSt = () => { const g = jbGeo($('#jb-geo').value), el = $('#jb-geo-st'); el.className = 'jb-geo-st' + (g && typeof g === 'object' ? ' ok' : g ? ' bad' : '');
+    el.innerHTML = !g ? '' : typeof g === 'object' ? `✓ זוהתה נקודה: <span dir="ltr">${g.lat}, ${g.lng}</span> · <a href="${jbGeoUrl(g)}" target="_blank" rel="noopener">בדוק במפה</a>` : g === 'short' ? 'קישור מקוצר – פתח אותו, ומהכתובת המלאה (או לחיצה ארוכה על הנקודה) העתק את הנ.צ' : 'לא זוהה מיקום – הדבק נ.צ (למשל 32.79, 34.98) או קישור מלא'; };
+  $('#jb-geo').oninput = geoSt;
+  // תמונות – נצברות עד השליחה
+  let jbFiles = [];
+  const pShow = () => { const n = jbFiles.length; $('#jb-pcnt').textContent = n ? `📎 ${n} תמונות מוכנות לשליחה · אפשר להוסיף עוד` : 'תמונות לטכנאי (לא חובה) – בחר או גרור לכאן'; };
+  const pAdd = list => { const im = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '')); if (!im.length) { showToast('רק קבצי תמונה'); return; } jbFiles = jbFiles.concat(im); pShow(); };
+  { const pd = $('#jb-pdrop'), pi = $('#jb-photos');
+    pi.onchange = () => { pAdd(pi.files); pi.value = ''; };
+    pd.ondragover = e => { e.preventDefault(); pd.classList.add('over'); };
+    pd.ondragleave = () => pd.classList.remove('over');
+    pd.ondrop = e => { e.preventDefault(); pd.classList.remove('over'); pAdd(e.dataTransfer.files); };
+    document.onpaste = e => { if (view !== 'jobs' || document.querySelector('.dlg-ov')) return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { e.preventDefault(); pAdd(fs); } }; }
   $('#jb-send').onclick = async () => {
     const v = id => ($(id).value || '').trim() || null;
     const j = { assigned_to: v('#jb-to'), company: jbCo, work_type: v('#jb-wk'), project: v('#jb-pj'), city: v('#jb-city'), address: v('#jb-ad'), house: v('#jb-hn'), location: v('#jb-loc'), contact: v('#jb-ct'), notes: v('#jb-nt'), urgent: true };
     if (!j.assigned_to) { showToast('בחר טכנאי'); return; }
     if (!j.work_type) { showToast('בחר סוג עבודה'); return; }
     if (!j.city) { showToast('חסרה עיר'); return; }
+    const g = jbGeo($('#jb-geo').value);
+    if (g && typeof g !== 'object') { showToast('המיקום המדויק לא זוהה – תקן או מחק אותו'); $('#jb-geo').focus(); return; }
+    if (g) Object.assign(j, g);
+    const files = jbFiles.slice();
     const who = jbName((jbTechs || []).find(u => u.id === j.assigned_to));
     if (!(await dlg({ title: 'שיבוץ עבודה', text: `לשבץ ל${who}?\n${j.company} · ${j.work_type} · ${[j.address, j.house].filter(Boolean).join(' ')} ${j.city}`, ok: 'שבץ ושלח' }))) return;
-    const b = $('#jb-send'); b.disabled = true; b.textContent = '⏳ שולח…';
+    const b = $('#jb-send'); b.disabled = true; b.textContent = files.length ? `⏳ שולח + מעלה ${files.length} תמונות…` : '⏳ שולח…';
     const r = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(j) });
-    if (!r.ok) { b.disabled = false; b.textContent = '🚨 שבץ ושלח לטכנאי'; let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/jobs/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_jobs.sql ב-Supabase' : 'השיבוץ נכשל' + (m ? ': ' + m : '')); return; }
+    if (!r.ok) { b.disabled = false; b.textContent = '🚨 שבץ ושלח לטכנאי'; let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/lat|lng/.test(m) ? 'צריך להריץ קודם את supabase_jobs_photos.sql ב-Supabase' : /jobs/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_jobs.sql ב-Supabase' : 'השיבוץ נכשל' + (m ? ': ' + m : '')); return; }
     const row = (await r.json())[0] || j;
+    let up = null;
+    if (files.length && row.id) { up = await jbUpload(row.id, files, []); if (up.saved) row.photos = up.paths; }
     const note = await jbNotify(row);
-    showToast(`✅ שובץ ל${who} · ${note}`);
+    showToast(`✅ שובץ ל${who} · ${note}` + (up ? ' · ' + jbUpMsg(up) : ''));
     jbTab = 'open'; renderJobs();
   };
 }
@@ -6581,10 +6667,12 @@ function jbPaintList() {
       <div class="jb-b"><div class="jb-tags"><span class="jb-tag co">${esc(j.company || '—')}</span>${j.work_type ? `<span class="jb-tag">${esc(j.work_type)}</span>` : ''}${j.project ? `<span class="jb-tag">${esc(j.project)}</span>` : ''}</div>
         <b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
         <div class="jb-l">${esc([j.location ? '📍 ' + j.location : '', j.contact ? '📞 ' + j.contact : '', j.notes || ''].filter(Boolean).join(' · '))}</div>
+        <div class="jb-thumbs">${j.lat ? `<span>🎯 <a href="${jbGeoUrl(j)}" target="_blank" rel="noopener" style="color:inherit">נקודה מדויקת</a></span>` : ''}${(() => { const n = Array.isArray(j.photos) ? j.photos.length : 0; return n || grp.open(j) ? `<span><button data-jph="${esc(j.id)}">📷 ${n ? n + ' תמונות' : '+ צרף תמונות'}</button></span>` : ''; })()}</div>
         <div class="jb-l">שובץ ${dtl(j.created_at)} · ${jbAgo(m)}${j.report_id ? ` · דיווח <b>${esc(j.report_id)}</b>` : ''}</div></div>
       <div class="jb-side"><span class="jb-st ${esc(j.status)}">${esc(st)}</span>
         ${grp.open(j) ? `<select data-jre="${esc(j.id)}" title="העברה לטכנאי אחר">${jbOpts(j.assigned_to, !techBy[j.assigned_to])}</select><button class="btn sm bad" data-jcan="${esc(j.id)}">ביטול</button>` : `<small style="color:var(--mut)">${esc(jbName(techBy[j.assigned_to]))}</small>`}</div></div>`;
   }).join('')}</div>` : `<div class="empty">${jbTab === 'open' ? 'אין שיבוצים פתוחים' : jbTab === 'done' ? 'עוד לא בוצעו שיבוצים' : 'אין שיבוצים שבוטלו'}</div>`;
+  box.querySelectorAll('[data-jph]').forEach(b => b.onclick = () => { const j = jbJobs.find(x => x.id === b.dataset.jph); if (j) jbPhotos(j); });
   box.querySelectorAll('[data-jre]').forEach(s => s.onchange = async () => {
     if (!s.value) return;
     const j = jbJobs.find(x => x.id === s.dataset.jre); if (!j) return;
