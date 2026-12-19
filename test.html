@@ -6646,7 +6646,7 @@ async function renderJobs() {
         <label>טכנאי *<select id="jb-to">${jbOpts('', true)}</select></label>
         <label class="wide">חברה *<div class="jb-cos" id="jb-cos">${jbCos().map(c => `<button type="button" data-jco="${esc(c)}" class="${c === jbCo ? 'on' : ''}">${esc(c)}</button>`).join('')}</div></label>
         <label>סוג עבודה *<select id="jb-wk"><option value="">— בחר —</option>${jbWorks(jbCo).map(w => `<option>${esc(w)}</option>`).join('')}</select></label>
-        <label>מספר טיקט<input id="jb-tk" inputmode="numeric" placeholder="לא חובה"></label>
+        <label id="jb-tk-l" style="display:none">מספר טיקט<input id="jb-tk" inputmode="numeric" placeholder="לא חובה"></label>
         <label id="jb-ft-l" style="display:none">סוג תקלה<select id="jb-ft"><option value="">—</option><option>עוצמות אור</option><option>Optical issue</option></select></label>
         <label>שם פרויקט / מפה<input id="jb-pj" list="jb-pjl"><datalist id="jb-pjl">${projects.slice(0, 300).map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
         <label>עיר *<input id="jb-city" list="jb-cl"><datalist id="jb-cl">${cities.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
@@ -6675,7 +6675,7 @@ async function renderJobs() {
     wk.innerHTML = `<option value="">— בחר —</option>` + ws.map(w => `<option${w === cur ? ' selected' : ''}>${esc(w)}</option>`).join('');
   });
   // סוג תקלה – רק כשסוג העבודה "תחזוקה" (ב-UNIGAEA רק עוצמות אור)
-  const ftSync = () => { const on = $('#jb-wk').value === 'תחזוקה'; $('#jb-ft-l').style.display = on ? '' : 'none'; if (!on) $('#jb-ft').value = '';
+  const ftSync = () => { const on = $('#jb-wk').value === 'תחזוקה'; $('#jb-ft-l').style.display = on ? '' : 'none'; $('#jb-tk-l').style.display = on ? '' : 'none'; if (!on) { $('#jb-ft').value = ''; $('#jb-tk').value = ''; }   // טיקט וסוג תקלה – רק בתחזוקה
     const opt = [...$('#jb-ft').options].find(o => o.value === 'Optical issue'); if (opt) { opt.hidden = jbCo === 'UNIGAEA'; if (jbCo === 'UNIGAEA' && $('#jb-ft').value === 'Optical issue') $('#jb-ft').value = ''; } };
   $('#jb-wk').onchange = ftSync;
   const ltSync = () => { const cur = $('#jb-lt').value; $('#jb-lt').innerHTML = jbLocOpts(jbCo, jbLocTypes(jbCo).includes(cur) ? cur : ''); };
