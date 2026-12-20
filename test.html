@@ -4196,7 +4196,8 @@ BILL_CO[MT_CO] = { det: ['קבלן', 'תאריך', 'טיקט', 'מתחם', 'עי
 // הכמויות של דיווח תחזוקה – מהשדות שנבחרו באפליקציה (uq:<קוד>)
 function mtQ(r) {
   const d = rawOf(r) || {}, o = { old: false, d };
-  const cat = d.hm1 || '', sub = d.hm2 || '';
+  const mv = detOf(r).mt_moved || {};   // 20.12: דיווח שהועבר מאופטיקה לתחזוקה – סוג העבודה שנבחר בהעברה
+  const cat = d.hm1 || mv.cat || '', sub = d.hm2 || mv.sub || '';
   const flat = { 'HP-30': cat === 'תקלות' && sub === 'עוצמות אור', 'HP-31': cat === 'הרחבות', 'HP-32': cat === 'הנגשות', 'HP-33': cat === 'תקלות' && /optical/i.test(sub) };
   const units = !(cat === 'תקלות' || cat === 'הרחבות' || cat === 'הנגשות');   // 20.12: יחידות נספרות רק בצירי הזנה (ובדיווחים ישנים בלי קטגוריה)
   MT_ITEMS.forEach(([, k]) => { o[k] = k in flat ? (flat[k] ? 1 : 0) : !units ? 0 : k === 'ATK' ? (String(d['uq:ATK'] || '').trim() || (d['u:atk'] || []).length ? 1 : 0) : (+String(d['uq:' + k] || '').replace(/[^\d.]/g, '') || 0); });
@@ -4741,6 +4742,33 @@ async function editCompany(id) {
   refresh();
   if ($('#modal') && $('#modal').classList.contains('open')) openDetail(id);
 }
+/* 20.12 מנהל מערכת (אבי): העברת דיווח שדווח באופטיקה לתחזוקת HOT, עם בחירת סוג עבודה.
+   הדיווח יוצא מהטבלאות וההתחשבנות של האופטיקה ונכנס לתחזוקה (עמודת HP-30..HP-33 לפי הסוג). נרשם ביומן הפעולות. */
+const MT_MOVE_OPTS = ['תקלות – עוצמות אור', 'תקלות – Optical Issue', 'הרחבות', 'צירי הזנה', 'הנגשות'];
+async function moveToMt(id) {
+  const r = reports.find(x => x.report_id === id); if (!r || userRole !== 'admin' || !jbIsAvi() || isMtRep(r)) return;
+  const v = await dlg({ title: 'העברה לתחזוקת HOT', text: `דיווח #${id} יעבור מהאופטיקה לתחזוקת HOT (טבלאות, התחשבנות ואקסל של התחזוקה).\nבחר את סוג העבודה:`, input: true, picks: MT_MOVE_OPTS, value: '', placeholder: 'סוג עבודה', required: true, requiredMsg: 'צריך לבחור סוג עבודה', ok: 'העבר' });
+  if (v === null) return;
+  const pick = String(v).trim(); if (!MT_MOVE_OPTS.includes(pick)) { showToast('בחר סוג עבודה מהרשימה'); return; }
+  const [cat, sub] = pick.split(' – ');
+  const dt = parseJ(r.details), nd = dt && typeof dt === 'object' ? JSON.parse(JSON.stringify(dt)) : {};
+  nd.dept = 'hotmt';
+  nd.mt_moved = { cat, sub: sub || '', from: 'optics', by: (session && session.email) || '', at: new Date().toISOString() };
+  if (!Array.isArray(nd.lines)) nd.lines = [];
+  const setL = (k, val) => { const l = nd.lines.find(x => Array.isArray(x) && String(x[0] || '').trim() === k); if (l) l[1] = val; else nd.lines.unshift([k, val]); };
+  if (sub) setL('סוג', sub);
+  setL('קטגוריה', cat);
+  const body = { details: typeof r.details === 'string' ? JSON.stringify(nd) : nd };
+  let ok = false;
+  try { const d = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); ok = d.ok && (await d.json()).length > 0; } catch (e) {}
+  if (!ok) { await dlg({ title: 'ההעברה נכשלה', text: 'לא ניתן היה להעביר את הדיווח. נסה שוב.', ok: 'הבנתי', noCancel: true }); return; }
+  try { await api(`${SB}/rest/v1/saved_locations?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ dept: 'hotmt' }) }); } catch (e) {}   // המיקום עובר למפת התחזוקה
+  Object.assign(r, body);
+  try { $('#modal').classList.remove('open'); } catch (e) {}
+  setReps(allReports);
+  showToast(`✅ דיווח #${id} הועבר לתחזוקת HOT (${pick})`);
+  refresh();
+}
 // ארונית + הפעלה: נפתח משורת הארונית – כפתור שמירה ל-PDF ארון בלבד; משורת ההפעלה – ל-PDF הפעלה בלבד
 let _detPart = { id: null, part: '' };
 async function openDetail(id, part) {
@@ -4779,6 +4807,8 @@ async function openDetail(id, part) {
       <div class="val" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${apprBadge(r)}${r.approved_by ? `<span style="font-size:12px;color:var(--mut)">${esc(r.approved_by)}${r.approved_at ? ' · ' + fdtH(r.approved_at) : ''}</span>` : ''}</div>
       ${r.approval_note ? `<div style="margin-top:6px;font-size:13px">💬 ${esc(r.approval_note)}</div>` : ''}
       <div class="appr" style="margin-top:8px">${apprButtons(r.report_id)}</div>
+      ${userRole === 'admin' && typeof jbIsAvi === 'function' && jbIsAvi() && !isMtRep(r) ? `<div style="margin-top:8px"><button type="button" class="btn sm" onclick="moveToMt('${esc(r.report_id)}')" title="רק למנהל מערכת – לדיווח שדווח בטעות באופטיקה">🛠️ העבר לתחזוקת HOT</button></div>` : ''}
+      ${detOf(r).mt_moved ? `<div style="margin-top:6px;font-size:12px;color:var(--mut)">🛠️ הועבר מאופטיקה לתחזוקה${detOf(r).mt_moved.at ? ' · ' + fdtH(detOf(r).mt_moved.at) : ''}</div>` : ''}
     </div>`;
   const metaCardsHtml = allMetaKeys.map(k => `
     <div class="meta-box">
@@ -6844,7 +6874,7 @@ const plTomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); if 
 const plDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return iso || ''; const wd = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'][new Date(+m[1], m[2] - 1, +m[3]).getDay()]; return `יום ${wd} ${m[3]}/${m[2]}`; };
 const PL_COLS = [['to', 'טכנאי', /טכנאי|קבלן|עובד/], ['date', 'תאריך', /תאריך/], ['company', 'חברה', /חברה|לקוח/], ['work_type', 'סוג עבודה', /סוג.?עבוד|עבודה/], ['project', 'פרויקט', /פרויקט|מפה|מתחם/],
   ['city', 'עיר', /עיר|ישוב|יישוב/], ['address', 'כתובת', /כתובת|רחוב/], ['house', 'מספר בית', /בית/], ['loc_type', 'סוג מיקום', /סוג.?מיקום/], ['loc_num', 'מספר מיקום', /מספר.?(מיקום|גוב|עמוד|ארונית|קלוז)/],
-  ['ticket', 'טיקט', /טיקט/], ['contact', 'איש קשר', /קשר|טלפון/], ['notes', 'הערות', /הערות|משימה|תיאור|פירוט/]];
+  ['fault_type', 'סוג תקלה', /סוג.?תקל|optical|עוצמ/i], ['ticket', 'טיקט', /טיקט/], ['contact', 'איש קשר', /קשר|טלפון/], ['notes', 'הערות', /הערות|משימה|תיאור|פירוט/]];
 const plTechOf = v => { v = String(v || '').trim().toLowerCase(); if (!v) return ''; const L = jbTechs || [];
   const hit = L.find(u => [u.full_name, u.contractor_name, u.email, String(u.email || '').split('@')[0]].some(x => x && String(x).trim().toLowerCase() === v))
     || L.find(u => [u.full_name, u.contractor_name].some(x => x && (String(x).toLowerCase().includes(v) || v.includes(String(x).toLowerCase())))); return hit ? hit.id : ''; };
@@ -6860,6 +6890,9 @@ const plDateOf = v => { if (v == null || v === '') return '';
     const dm = `${y}-${z(m[2])}-${z(m[1])}`, md = `${y}-${z(m[1])}-${z(m[2])}`;
     return !plOkDate(dm) && plOkDate(md) ? md : dm; }
   return /^\d{4}-\d\d-\d\d/.test(s) ? s.slice(0, 10) : ''; };
+// 20.12 סוג תקלה (רק בתחזוקה, כמו בשיבוץ הדחוף): עוצמות אור / Optical issue (ב-UNIGAEA רק עוצמות אור)
+const plFtOf = v => /optical/i.test(v) ? 'Optical issue' : /עוצמ|sp/i.test(String(v || '')) ? 'עוצמות אור' : '';
+const plFtOpts = co => co === 'UNIGAEA' ? ['עוצמות אור'] : ['עוצמות אור', 'Optical issue'];
 function plCheck(r) {
   const e = [];
   if (!plOkDate(r.date)) e.push('תאריך תקין (מאתמול ועד 3 חודשים קדימה)');
@@ -6868,7 +6901,7 @@ function plCheck(r) {
   return e.length ? 'חסר: ' + e.join(', ') : '';
 }
 function plTemplate() {
-  const aoa = [PL_COLS.map(c => c[1]), ['', plDmy(plTomorrow()).replace(/^יום \S+ /, ''), 'HOT', 'תחזוקה', '', 'חיפה', 'הרצל', '12', 'ארונית', '305', '', '', 'מה צריך לעשות']];
+  const aoa = [PL_COLS.map(c => c[1]), ['', plDmy(plTomorrow()).replace(/^יום \S+ /, ''), 'HOT', 'תחזוקה', '', 'חיפה', 'הרצל', '12', 'ארונית', '305', 'עוצמות אור', '', '', 'מה צריך לעשות']];
   const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = PL_COLS.map(() => ({ wch: 14 })); ws['!views'] = [{ RTL: true }];
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, ws, 'סידור עבודה'); XLSX.writeFile(wb, 'תבנית סידור עבודה.xlsx');
 }
@@ -6887,7 +6920,7 @@ async function plReadFile(f) {
       if (!r.some(x => String(x).trim())) return;
       const g = k => idx[k] == null ? '' : String(r[idx[k]] == null ? '' : r[idx[k]]).trim();
       const row = { to: plTechOf(g('to')) || defTo, toRaw: plTechOf(g('to')) ? '' : g('to'), date: plDateOf(idx.date == null ? '' : r[idx.date]) || defDate, company: plCoOf(g('company')) || jbCo, work_type: g('work_type'), project: g('project'),
-        city: g('city'), address: g('address'), house: g('house'), loc_type: g('loc_type'), loc_num: g('loc_num'), ticket: g('ticket'), contact: g('contact'), notes: g('notes') };
+        city: g('city'), address: g('address'), house: g('house'), loc_type: g('loc_type'), loc_num: g('loc_num'), fault_type: plFtOf(g('fault_type')), ticket: g('ticket'), contact: g('contact'), notes: g('notes') };
       plRows.push(row); n++;
     });
     showToast(n ? `נטענו ${n} משימות מהקובץ – בדוק ושלח` : 'לא נמצאו שורות בקובץ');
@@ -6899,7 +6932,7 @@ function plPaintRows() {
   if ($('#pl-clr')) $('#pl-clr').style.display = plRows.length ? '' : 'none';
   if (!plRows.length) { box.innerHTML = ''; $('#pl-sendb') && ($('#pl-sendb').style.display = 'none'); return; }
   const opt = (L, v) => `<option value="">—</option>` + L.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
-  box.innerHTML = `<div class="pl-wrap"><table class="pl-t"><thead><tr><th><input type="checkbox" id="pl-all" title="סמן / בטל הכל"${plRows.every(r => !r.off) ? ' checked' : ''}></th><th>#</th><th>טכנאי *</th><th>תאריך *</th><th>חברה *</th><th>סוג עבודה *</th><th>פרויקט</th><th>עיר *</th><th>כתובת</th><th>בית</th><th>סוג מיקום</th><th>מספר</th><th>טיקט</th><th>איש קשר</th><th>הערות</th><th></th><th></th></tr></thead><tbody>${plRows.map((r, k) => {
+  box.innerHTML = `<div class="pl-wrap"><table class="pl-t"><thead><tr><th><input type="checkbox" id="pl-all" title="סמן / בטל הכל"${plRows.every(r => !r.off) ? ' checked' : ''}></th><th>#</th><th>טכנאי *</th><th>תאריך *</th><th>חברה *</th><th>סוג עבודה *</th><th>פרויקט</th><th>עיר *</th><th>כתובת</th><th>בית</th><th>סוג מיקום</th><th>מספר</th><th>סוג תקלה</th><th>טיקט</th><th>איש קשר</th><th>הערות</th><th></th><th></th></tr></thead><tbody>${plRows.map((r, k) => {
     const er = plCheck(r);
     return `<tr class="${er && !r.off ? 'bad' : ''}${r.off ? ' off' : ''}" data-k="${k}"><td><input type="checkbox" data-sel="${k}"${r.off ? '' : ' checked'}></td><td>${k + 1}</td>
       <td><select data-f="to" title="${esc(r.toRaw || '')}">${(r.toRaw && !r.to ? `<option value="">⚠ ${esc(r.toRaw)} – לא נמצא</option>` : `<option value="">—</option>`) + (jbTechs || []).map(u => `<option value="${esc(u.id)}"${u.id === r.to ? ' selected' : ''}>${esc(jbName(u))}</option>`).join('')}</select></td>
@@ -6908,12 +6941,15 @@ function plPaintRows() {
       <td><input data-f="work_type" list="pl-wkl-${esc(r.company)}" value="${esc(r.work_type)}"></td>
       ${['project', 'city', 'address', 'house'].map(f => `<td><input data-f="${f}" value="${esc(r[f])}"></td>`).join('')}
       <td><select data-f="loc_type">${opt(jbLocTypes(r.company), r.loc_type)}</select></td>
-      ${['loc_num', 'ticket', 'contact', 'notes'].map(f => `<td><input data-f="${f}" value="${esc(r[f])}"${f === 'loc_num' ? ' dir="ltr"' : ''}></td>`).join('')}
+      <td><input data-f="loc_num" value="${esc(r.loc_num)}" dir="ltr"></td>
+      <td><select data-f="fault_type"${r.work_type === 'תחזוקה' ? '' : ' disabled title="רק בתחזוקה"'}>${opt(plFtOpts(r.company), r.work_type === 'תחזוקה' ? r.fault_type : '')}</select></td>
+      ${['ticket', 'contact', 'notes'].map(f => `<td><input data-f="${f}" value="${esc(r[f])}"${f === 'loc_num' ? ' dir="ltr"' : ''}></td>`).join('')}
       <td class="err">${esc(er)}</td><td><button class="x" data-del="${k}" title="הסר שורה">✕</button></td></tr>`; }).join('')}</tbody></table></div>
     ${jbCos().map(c => `<datalist id="pl-wkl-${esc(c)}">${jbWorks(c).map(w => `<option value="${esc(w)}">`).join('')}</datalist>`).join('')}`;
   box.querySelectorAll('[data-f]').forEach(el => el.onchange = () => {
     const k = +el.closest('tr').dataset.k, f = el.dataset.f; plRows[k][f] = el.value.trim();
-    if (f === 'company') { if (!jbLocTypes(plRows[k].company).includes(plRows[k].loc_type)) plRows[k].loc_type = ''; plPaintRows(); return; }
+    if (f === 'company') { if (!jbLocTypes(plRows[k].company).includes(plRows[k].loc_type)) plRows[k].loc_type = ''; if (!plFtOpts(plRows[k].company).includes(plRows[k].fault_type)) plRows[k].fault_type = ''; plPaintRows(); return; }
+    if (f === 'work_type') { const was = el.closest('tr').querySelector('[data-f=fault_type]'); if (was && was.disabled !== (plRows[k].work_type !== 'תחזוקה')) { plPaintRows(); return; } }
     const tr = el.closest('tr'), er = plCheck(plRows[k]); tr.classList.toggle('bad', !!er && !plRows[k].off); tr.querySelector('.err').textContent = er; plSendTxt();
   });
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { plRows.splice(+b.dataset.del, 1); plPaintRows(); });
@@ -6944,7 +6980,7 @@ async function plSend() {
   const body = SEL.map(r => { const key = r.to + '|' + r.date; seq[key] = (seq[key] || 0) + 1;
     const nz = v => (String(v || '').trim() || null);
     return { assigned_to: r.to, urgent: false, planned_date: r.date, sort_order: seq[key], company: r.company, work_type: nz(r.work_type), project: nz(r.project), city: nz(r.city), address: nz(r.address), house: nz(r.house),
-      loc_type: nz(r.loc_type), loc_num: nz(r.loc_num), ticket: nz(r.ticket), contact: nz(r.contact), notes: nz(r.notes) }; });
+      loc_type: nz(r.loc_type), loc_num: nz(r.loc_num), fault_type: r.work_type === 'תחזוקה' ? nz(r.fault_type) : null, ticket: nz(r.ticket), contact: nz(r.contact), notes: nz(r.notes) }; });
   const res = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
   if (!res.ok) { b.disabled = false; plSendTxt(); let m = ''; try { m = (await res.json()).message || ''; } catch (e) {} showToast('השליחה נכשלה' + (m ? ': ' + m : '')); return; }
   const saved = await res.json();
@@ -6980,7 +7016,7 @@ function plPaint() {
     <div class="pl-act"><button class="btn pl-send" id="pl-sendb" style="display:none"></button></div>
     <div id="pl-list"></div>
   </div>`;
-  const add = () => { plRows.push({ to: $('#pl-to').value, date: $('#pl-date').value || plTomorrow(), company: jbCo || jbCos()[0], work_type: '', project: '', city: '', address: '', house: '', loc_type: '', loc_num: '', ticket: '', contact: '', notes: '' }); plPaintRows(); };
+  const add = () => { plRows.push({ to: $('#pl-to').value, date: $('#pl-date').value || plTomorrow(), company: jbCo || jbCos()[0], work_type: '', project: '', city: '', address: '', house: '', loc_type: '', loc_num: '', fault_type: '', ticket: '', contact: '', notes: '' }); plPaintRows(); };
   $('#pl-add').onclick = add; $('#pl-tpl').onclick = plTemplate; $('#pl-sendb').onclick = plSend;
   $('#pl-clr').onclick = async () => { if (!(await dlg({ title: 'ניקוי הטבלה', text: `למחוק את ${plRows.length} השורות מהטבלה? (משימות שכבר נשלחו לא נפגעות)`, ok: 'נקה' }))) return; plRows = []; plPaintRows(); };
   // 20.12: טכנאי שנבחר למעלה נכנס לכל השורות שאין בהן טכנאי מזוהה
@@ -7011,7 +7047,7 @@ function plPaintList() {
           ${act.some(j => j.status === 'sent' || j.status === 'accepted') ? `<button class="btn sm bad" data-pdall="${esc(id)}">🗑️ מחק את כל הפתוחות</button>` : ''}</div>
         ${A.map(j => `<div class="pl-it ${esc(j.status)}"><span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
           <div class="pl-tx"><b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
-            <small>${esc([j.company, j.work_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + esc(dtl(j.done_at)) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
+            <small>${esc([j.company, j.work_type, j.fault_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + esc(dtl(j.done_at)) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
           <div style="display:flex;gap:6px;align-items:center"><span class="pl-st ${esc(j.status)}">${ST[j.status] || ''}</span>${j.status === 'sent' || j.status === 'accepted' ? `<button class="btn sm bad" data-pdel="${esc(j.id)}">🗑️ מחק משימה</button>` : ''}</div></div>`).join('')}</div>`; }).join('') || '<div class="empty">אין משימות ביום הזה</div>'}`;
   box.querySelectorAll('[data-pday]').forEach(b => b.onclick = () => { plDay = b.dataset.pday; plPaintList(); });
   // 20.12: מחיקת כל המשימות הפתוחות של טכנאי ביום הזה
