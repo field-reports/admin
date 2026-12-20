@@ -979,6 +979,8 @@ header .btn.bad { background: rgba(251,113,133,.18); color: #fecdd3; border-colo
 /* 14.12 מעבר מחלקה – אופטיקה / תחזוקת HOT */
 .side .tabs .btn.dept-btn { background: linear-gradient(135deg, #f97316, #ea580c) !important; color: #fff !important; font-weight: 800; margin-bottom: 8px; justify-content: center; box-shadow: 0 4px 14px rgba(234, 88, 12, .3); }
 .side .tabs .btn.dept-btn.on { background: var(--card-alt) !important; color: var(--tx) !important; box-shadow: none; border: 1px dashed #ea580c; }
+.side .tabs .btn.dept-btn:hover:not(:disabled) { background: linear-gradient(135deg, #ea580c, #c2410c) !important; color: #fff !important; }   /* 21.12: במעבר עכבר הכפתור נשאר כתום והטקסט נראה */
+.side .tabs .btn.dept-btn.on:hover:not(:disabled) { background: var(--card) !important; color: var(--tx) !important; }
 .dept-tag { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; font-weight: 800; text-align: center; padding: 10px 12px; border-radius: 9px; margin-bottom: 8px; }
 body.dept-mt header { background: linear-gradient(120deg, #9a3412, #ea580c) !important; }
 .mt-banner { display: flex; align-items: center; gap: 8px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-weight: 800; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px; }
@@ -2056,8 +2058,8 @@ function renderShell(extra = '') {
         <div class="tabs">
           ${userDept === 'hotmt' ? `<div class="dept-tag">🛠️ מחלקת תחזוקת HOT</div>` : `<button class="btn dept-btn${deptOf() === 'hotmt' ? ' on' : ''}" id="tdept">${deptOf() === 'hotmt' ? '↩ חזרה לאופטיקה' : '🛠️ תחזוקת HOT'}</button>`}
           ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">📥 תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
-          ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">📍 שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
+          ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">📍 שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
           <button class="btn" id="tgrp">${ic("wrench")} ניהול <span class="nbadge" id="tgn" style="display:none"></span> <span id="tgar" style="margin-inline-start:auto;font-size:11px">${admOpen ? '▲' : '▼'}</span></button>
@@ -2084,7 +2086,6 @@ function renderShell(extra = '') {
             <button type="button" class="btn sm" id="qd-7">7 ימים</button>
             <button type="button" class="btn sm" id="qd-30">30 ימים</button>
           </div>
-          <details class="flt"${fltOpen || fCompany || fProject || fContractor || fCity || fFrom || fTo ? ' open' : ''}><summary class="btn sm">סינון ▾${[fCompany, fProject, fContractor, fCity, fFrom, fTo].filter(Boolean).length ? ' <span class="nbadge">' + [fCompany, fProject, fContractor, fCity, fFrom, fTo].filter(Boolean).length + '</span>' : ''}</summary>
         <div class="filters">
           <select id="fk"><option value="">כל החברות</option>${companies.map(n => `<option value="${esc(n)}"${n === fCompany ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <select id="fp"><option value="">${isMtView() ? 'כל המתחמים' : 'כל הפרויקטים'}</option>${projects.map(n => `<option value="${esc(n)}"${n === fProject ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
@@ -2093,7 +2094,7 @@ function renderShell(extra = '') {
           <label>מתאריך <input type="date" id="ff" value="${esc(fFrom)}"></label>
           <label>עד <input type="date" id="ft" value="${esc(fTo)}"></label>
           <button type="button" class="btn sm bad" id="fx">✕ ניקוי</button>
-        </div></details>
+        </div>
         </div>
         <div class="quick-dates view-chips">
           <button type="button" class="btn sm" id="tw">${ic("clock")} ממתינים לאישור <span class="nbadge" id="twn"></span></button>
@@ -2145,7 +2146,7 @@ function renderShell(extra = '') {
 
   if ($('#tb')) $('#tb').onclick = enableAdminPush;
   if ($('#tt')) $('#tt').onclick = () => { admOpen = true; view = 'todo'; refresh(); };
-  { const fd = document.querySelector('details.flt'); if (fd) fd.ontoggle = () => { fltOpen = fd.open; }; }
+
   if ($('#ttk')) $('#ttk').onclick = () => { view = 'tasks'; refresh(); };
   if ($('#tjb')) $('#tjb').onclick = () => { view = 'jobs'; refresh(); };   // 19.12 שיבוצי עבודה   // 16.12 תקלות מוקצות לטכנאי תחזוקה
   if ($('#tmo')) $('#tmo').onclick = () => { view = 'monthly'; refresh(); };
@@ -7067,7 +7068,15 @@ function plPaintList() {
 </script>
 <style>
 /* ===== 21.12 סבב ניקוי ===== */
-.flt-row{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-top:10px}
+.flt-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.flt-row>.filters{display:contents}
+.flt-row select,.flt-row label input{min-height:34px}
+.flt-row label{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.flt-row select{max-width:140px;padding-top:6px!important;padding-bottom:6px!important}
+.flt-row .filters label{padding:4px 10px!important;min-height:0!important}
+.flt-row .filters label input[type=date]{width:118px;padding:2px!important;min-height:0!important;font-size:13px}
+.flt-row .filters select{padding:6px 10px!important;min-height:0!important;flex:0 1 auto!important}
+.flt-row .btn.sm{padding-inline:10px}
 .flt-row .quick-dates{margin:0}
 details.flt{flex:1 1 auto;min-width:0}
 details.flt>summary{list-style:none;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
