@@ -6849,11 +6849,20 @@ const plTechOf = v => { v = String(v || '').trim().toLowerCase(); if (!v) return
   const hit = L.find(u => [u.full_name, u.contractor_name, u.email, String(u.email || '').split('@')[0]].some(x => x && String(x).trim().toLowerCase() === v))
     || L.find(u => [u.full_name, u.contractor_name].some(x => x && (String(x).toLowerCase().includes(v) || v.includes(String(x).toLowerCase())))); return hit ? hit.id : ''; };
 const plCoOf = v => { v = String(v || '').trim(); const u = v.toUpperCase(), L = jbCos(); return L.includes(u) ? u : ({ 'הוט': 'HOT', 'רימון': 'RIMON', 'יוניגאה': 'UNIGAEA', 'יוניגיאה': 'UNIGAEA', 'איי בי סי': 'IBC' })[v] || (v ? v : ''); };
-const plDateOf = v => { if (v == null || v === '') return ''; if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
-  const s = String(v).trim(), m = s.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?$/); if (m) { let y = m[3] ? +m[3] : new Date().getFullYear(); if (y < 100) y += 2000; return `${y}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`; }
+// 20.12 (תיקון): תאריך מאקסל – מספר תאריך של אקסל, או טקסט יום/חודש. אם יום/חודש יוצא תאריך לא הגיוני וחודש/יום כן – לוקחים את ההגיוני
+const plOkDate = iso => { if (!/^\d{4}-\d\d-\d\d$/.test(iso || '')) return false; const t = Date.parse(iso + 'T12:00:00'), now = Date.now(); return !isNaN(t) && t >= now - 2 * 864e5 && t <= now + 90 * 864e5; };
+const plDateOf = v => { if (v == null || v === '') return '';
+  const z = n => String(n).padStart(2, '0');
+  if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${z(v.getMonth() + 1)}-${z(v.getDate())}`;
+  if (typeof v === 'number') { try { const c = XLSX.SSF.parse_date_code(v); if (c && c.y) return `${c.y}-${z(c.m)}-${z(c.d)}`; } catch (e) {} const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
+  const s = String(v).trim(), m = s.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?$/);
+  if (m) { let y = m[3] ? +m[3] : new Date().getFullYear(); if (y < 100) y += 2000;
+    const dm = `${y}-${z(m[2])}-${z(m[1])}`, md = `${y}-${z(m[1])}-${z(m[2])}`;
+    return !plOkDate(dm) && plOkDate(md) ? md : dm; }
   return /^\d{4}-\d\d-\d\d/.test(s) ? s.slice(0, 10) : ''; };
 function plCheck(r) {
   const e = [];
+  if (!plOkDate(r.date)) e.push('תאריך תקין (מאתמול ועד 3 חודשים קדימה)');
   if (!r.to) e.push('טכנאי'); if (!r.company || !jbCos().includes(r.company)) e.push('חברה'); if (!r.work_type) e.push('סוג עבודה'); if (!r.city) e.push('עיר');
   if (r.loc_num && !r.loc_type) e.push('סוג מיקום'); if (r.loc_type && !r.loc_num) e.push('מספר מיקום');
   return e.length ? 'חסר: ' + e.join(', ') : '';
