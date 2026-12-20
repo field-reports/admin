@@ -6837,7 +6837,7 @@ if (JOBS_ON) {
    מנהל מעלה סידור ליום: מקובץ אקסל (עמודות: טכנאי, תאריך, חברה, סוג עבודה, פרויקט, עיר, כתובת, מספר בית, סוג מיקום, מספר מיקום, טיקט, איש קשר, הערות)
    או בשורות ידניות. כל טכנאי מקבל הודעה אחת עם כל המשימות שלו. הטכנאי מסמן ✓ על מה שביצע – הסידור נשאר אצלו עד שהכל סומן.
    מנהל יכול למחוק משימה (היא נעלמת מהטכנאי). נשמר בטבלת jobs: urgent=false, planned_date, sort_order. דורש supabase_jobs_plan.sql. */
-var PLAN_ON = /test\.html$/.test(location.pathname);
+var PLAN_ON = true;   // 20.12 עלה לאוויר
 var plRows = [], plDay = '';
 const plIso = d => d.toLocaleDateString('sv-SE');
 const plTomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); if (d.getDay() === 5) d.setDate(d.getDate() + 2); else if (d.getDay() === 6) d.setDate(d.getDate() + 1); return plIso(d); };
@@ -6966,7 +6966,7 @@ async function plSend() {
 function plPaint() {
   const box = $('#jb-plan-card'); if (!box || !PLAN_ON) return;
   box.innerHTML = `<div class="htk-card pl-card">
-    <div class="htk-head"><b style="font-size:16px">📅 סידור עבודה מראש <span class="badge" style="background:#7c3aed;color:#fff">🧪 ניסיון</span></b>
+    <div class="htk-head"><b style="font-size:16px">📅 סידור עבודה מראש</b>
       <small style="color:var(--mut)">כל טכנאי מקבל הודעה אחת עם כל המשימות שלו, ומסמן ✓ על מה שביצע</small></div>
     <div class="pl-top">
       <label>תאריך הסידור<input type="date" id="pl-date" value="${esc(plTomorrow())}"></label>
