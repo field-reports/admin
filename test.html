@@ -6886,7 +6886,7 @@ async function plReadFile(f) {
     rows.slice(hi + 1).forEach(r => {
       if (!r.some(x => String(x).trim())) return;
       const g = k => idx[k] == null ? '' : String(r[idx[k]] == null ? '' : r[idx[k]]).trim();
-      const row = { to: plTechOf(g('to')) || defTo, toRaw: g('to'), date: plDateOf(idx.date == null ? '' : r[idx.date]) || defDate, company: plCoOf(g('company')) || jbCo, work_type: g('work_type'), project: g('project'),
+      const row = { to: plTechOf(g('to')) || defTo, toRaw: plTechOf(g('to')) ? '' : g('to'), date: plDateOf(idx.date == null ? '' : r[idx.date]) || defDate, company: plCoOf(g('company')) || jbCo, work_type: g('work_type'), project: g('project'),
         city: g('city'), address: g('address'), house: g('house'), loc_type: g('loc_type'), loc_num: g('loc_num'), ticket: g('ticket'), contact: g('contact'), notes: g('notes') };
       plRows.push(row); n++;
     });
@@ -6896,6 +6896,7 @@ async function plReadFile(f) {
 }
 function plPaintRows() {
   const box = $('#pl-rows'); if (!box) return;
+  if ($('#pl-clr')) $('#pl-clr').style.display = plRows.length ? '' : 'none';
   if (!plRows.length) { box.innerHTML = ''; $('#pl-sendb') && ($('#pl-sendb').style.display = 'none'); return; }
   const opt = (L, v) => `<option value="">—</option>` + L.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
   box.innerHTML = `<div class="pl-wrap"><table class="pl-t"><thead><tr><th><input type="checkbox" id="pl-all" title="סמן / בטל הכל"${plRows.every(r => !r.off) ? ' checked' : ''}></th><th>#</th><th>טכנאי *</th><th>תאריך *</th><th>חברה *</th><th>סוג עבודה *</th><th>פרויקט</th><th>עיר *</th><th>כתובת</th><th>בית</th><th>סוג מיקום</th><th>מספר</th><th>טיקט</th><th>איש קשר</th><th>הערות</th><th></th><th></th></tr></thead><tbody>${plRows.map((r, k) => {
@@ -6972,7 +6973,7 @@ function plPaint() {
       <label>טכנאי (לשורות בלי טכנאי)<select id="pl-to">${jbOpts('', true)}</select></label>
       <button class="btn" id="pl-add">➕ שורה ידנית</button>
       <button class="btn" id="pl-tpl">⬇️ תבנית אקסל</button>
-      ${plRows.length ? `<button class="btn bad" id="pl-clr">נקה הכל</button>` : ''}
+      <button class="btn bad" id="pl-clr" style="display:none">🧹 נקה את הטבלה</button>
     </div>
     <label class="pl-drop" id="pl-drop"><span style="font-size:22px">📄</span><b>גרור לכאן קובץ אקסל של הסידור, או לחץ לבחירה</b><small style="color:var(--mut)">אפשר קובץ אחד לכל הטכנאים – עמודת "טכנאי" לפי שם</small><input type="file" id="pl-file" accept=".xlsx,.xls,.csv" hidden></label>
     <div id="pl-rows"></div>
@@ -6981,7 +6982,9 @@ function plPaint() {
   </div>`;
   const add = () => { plRows.push({ to: $('#pl-to').value, date: $('#pl-date').value || plTomorrow(), company: jbCo || jbCos()[0], work_type: '', project: '', city: '', address: '', house: '', loc_type: '', loc_num: '', ticket: '', contact: '', notes: '' }); plPaintRows(); };
   $('#pl-add').onclick = add; $('#pl-tpl').onclick = plTemplate; $('#pl-sendb').onclick = plSend;
-  if ($('#pl-clr')) $('#pl-clr').onclick = () => { plRows = []; plPaint(); };
+  $('#pl-clr').onclick = async () => { if (!(await dlg({ title: 'ניקוי הטבלה', text: `למחוק את ${plRows.length} השורות מהטבלה? (משימות שכבר נשלחו לא נפגעות)`, ok: 'נקה' }))) return; plRows = []; plPaintRows(); };
+  // 20.12: טכנאי שנבחר למעלה נכנס לכל השורות שאין בהן טכנאי מזוהה
+  $('#pl-to').onchange = () => { const v = $('#pl-to').value; if (!v) return; let n = 0; plRows.forEach(r => { if (!r.to) { r.to = v; n++; } }); if (n) { showToast(`הטכנאי נכנס ל-${n} שורות`); plPaintRows(); } };
   const fi = $('#pl-file'), dz = $('#pl-drop');
   fi.onchange = () => { if (fi.files[0]) plReadFile(fi.files[0]); fi.value = ''; };
   dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over');
@@ -6990,24 +6993,36 @@ function plPaint() {
 }
 function plPaintList() {
   const box = $('#pl-list'); if (!box || !PLAN_ON) return;
-  const days = [...new Set(jbPlan.map(j => j.planned_date).filter(Boolean))].sort();
-  if (!days.length) { box.innerHTML = `<div class="empty" style="margin-top:12px">עוד לא נשלחו סידורי עבודה</div>`; return; }
-  const today = plIso(new Date());
+  const today = plIso(new Date()), wk = (() => { const d = new Date(); d.setDate(d.getDate() - 7); return plIso(d); })();
+  // 20.12: יום שכל המשימות בו נמחקו – לא מוצג; יום שהסתיים (הכל בוצע) – מוצג רק שבוע אחורה
+  const live = jbPlan.filter(j => j.status !== 'cancelled');
+  const days = [...new Set(live.map(j => j.planned_date).filter(Boolean))].filter(d => d >= wk || live.some(j => j.planned_date === d && (j.status === 'sent' || j.status === 'accepted'))).sort();
+  if (!days.length) { box.innerHTML = `<div class="empty" style="margin-top:12px">אין סידורי עבודה פתוחים</div>`; return; }
   if (!plDay || !days.includes(plDay)) plDay = days.find(d => d >= today) || days[days.length - 1];
   const techBy = Object.fromEntries((jbTechs || []).map(u => [u.id, u]));
-  const L = jbPlan.filter(j => j.planned_date === plDay), by = {};
+  const L = live.filter(j => j.planned_date === plDay), by = {};
   L.forEach(j => { (by[j.assigned_to] = by[j.assigned_to] || []).push(j); });
   const ST = { sent: 'נשלח', accepted: 'התקבל', done: '✓ בוצע', cancelled: 'נמחק' };
   box.innerHTML = `<div class="pl-days">${days.slice(-14).map(d => { const n = jbPlan.filter(j => j.planned_date === d && j.status !== 'cancelled'), dn = n.filter(j => j.status === 'done').length;
       return `<button class="btn sm${d === plDay ? ' pri' : ''}" data-pday="${d}">${plDmy(d)}${d === today ? ' (היום)' : ''} · ${dn}/${n.length}</button>`; }).join('')}</div>
     ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = A.filter(j => j.status !== 'cancelled'), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
       return `<div class="pl-tech"><div class="pl-th"><b>👷 ${esc(jbName(techBy[id]))}</b><span class="pl-st ${acc ? 'accepted' : ''}">${acc ? '✋ קיבל את הסידור' : 'עוד לא אישר'}</span>
-          <div class="pl-bar"><i style="width:${act.length ? Math.round(dn * 100 / act.length) : 0}%"></i></div><b>${dn}/${act.length} בוצעו</b></div>
+          <div class="pl-bar"><i style="width:${act.length ? Math.round(dn * 100 / act.length) : 0}%"></i></div><b>${dn}/${act.length} בוצעו</b>
+          ${act.some(j => j.status === 'sent' || j.status === 'accepted') ? `<button class="btn sm bad" data-pdall="${esc(id)}">🗑️ מחק את כל הפתוחות</button>` : ''}</div>
         ${A.map(j => `<div class="pl-it ${esc(j.status)}"><span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
           <div class="pl-tx"><b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
             <small>${esc([j.company, j.work_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + esc(dtl(j.done_at)) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
           <div style="display:flex;gap:6px;align-items:center"><span class="pl-st ${esc(j.status)}">${ST[j.status] || ''}</span>${j.status === 'sent' || j.status === 'accepted' ? `<button class="btn sm bad" data-pdel="${esc(j.id)}">🗑️ מחק משימה</button>` : ''}</div></div>`).join('')}</div>`; }).join('') || '<div class="empty">אין משימות ביום הזה</div>'}`;
   box.querySelectorAll('[data-pday]').forEach(b => b.onclick = () => { plDay = b.dataset.pday; plPaintList(); });
+  // 20.12: מחיקת כל המשימות הפתוחות של טכנאי ביום הזה
+  box.querySelectorAll('[data-pdall]').forEach(b => b.onclick = async () => {
+    const ids = live.filter(j => j.planned_date === plDay && j.assigned_to === b.dataset.pdall && (j.status === 'sent' || j.status === 'accepted')).map(j => j.id);
+    if (!ids.length || !(await dlg({ title: 'מחיקת משימות', text: `למחוק ${ids.length} משימות פתוחות של ${jbName(techBy[b.dataset.pdall])} ב${plDmy(plDay)}?\nהן ייעלמו מהטכנאי.`, ok: 'מחק' }))) return;
+    b.disabled = true;
+    const r = await api(`${SB}/rest/v1/jobs?id=in.(${ids.map(encodeURIComponent).join(',')})`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) });
+    if (!r.ok) { b.disabled = false; showToast('המחיקה נכשלה'); return; }
+    jbPlan.forEach(j => { if (ids.includes(j.id)) j.status = 'cancelled'; }); showToast(`נמחקו ${ids.length} משימות`); plPaintList();
+  });
   box.querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => {
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'למחוק? בטוח'; setTimeout(() => { if (document.body.contains(b)) { b.dataset.sure = ''; b.textContent = '🗑️ מחק משימה'; } }, 4000); return; }
     b.disabled = true;
