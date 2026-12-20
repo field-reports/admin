@@ -1297,13 +1297,13 @@ const LABELS = {
 };
 
 const $ = s => document.querySelector(s);
-var JOBS_ON = /test\.html$/.test(location.pathname);   // 19.12 שיבוצי עבודה – בניסיון בלבד (test.html) עד אישור
+var JOBS_ON = true;   // 19.12 שיבוצי עבודה – 20.12 עלה לאוויר
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let session = null, reports = [], query = '', userRole = 'admin', userId = '';
 /* 14.12 מחלקות: "אופטיקה" (כל מה שהיה) / "תחזוקת HOT". כל האתר (רשימה, מפה, טיפול, סיכומים) מציג רק את המחלקה הנבחרת.
    מנהל שמסומן במחלקת תחזוקה (profiles.dept = 'hotmt') רואה רק תחזוקה, בלי מעבר. */
 let allReports = [], userDept = '', dept = (() => { try { return localStorage.getItem('dash_dept') === 'hotmt' ? 'hotmt' : 'optics'; } catch (e) { return 'optics'; } })();
-const MT_CATS = ['תקלות', 'הרחבות', 'צירי הזנה'];
+const MT_CATS = ['תקלות', 'הרחבות', 'צירי הזנה', 'הנגשות'];   // 20.12: + הנגשות
 function isMtRep(r) {
   try {
     const d = (typeof detOf === 'function') ? detOf(r) : {};
@@ -4181,7 +4181,10 @@ const BILL_CO = {
 /* 14.12 התחשבנות מחלקת תחזוקת HOT – אותו מבנה כמו בחברות: שורה לכל דיווח, עמודה לכל סעיף מהמחירון של HOT,
    שורת מחיר צהובה באקסל (ממלאים פעם אחת) והסה״כ מחושב. HP-30..33 הוסרו. "איתור תקלה" נספר 1 לכל דיווח שבו נבחר. */
 const MT_CO = 'תחזוקת HOT';
-const MT_ITEMS = [['איתור תקלה', 'ATK'],
+/* 20.12 (אחרי הפגישה עם מנהל התחזוקה): מחיר אחיד לכל דיווח לפי סוג העבודה – HP-30 עוצמות אור, HP-31 הרחבות, HP-32 הנגשות, HP-33 Optical Issue,
+   לא משנה מה הטכנאי סימן. יחידות העבודה בדיווחים האלה הן בשביל מנהל התחזוקה ולא נספרות בתשלום. צירי הזנה – לפי יחידות העבודה. */
+const MT_FLAT = [['HP-30 עוצמות אור', 'HP-30'], ['HP-31 הרחבות', 'HP-31'], ['HP-32 הנגשות', 'HP-32'], ['HP-33 Optical Issue', 'HP-33']];
+const MT_ITEMS = [...MT_FLAT, ['איתור תקלה', 'ATK'],
   ['FOO-2 פתיחת כבל 12 סיב', 'FOO-2'], ['FOO-4 פתיחת כבל 36 סיב', 'FOO-4'], ['FOO-7 פתיחת כבל 72 סיב', 'FOO-7'], ['FOO-10 פתיחת כבל 144 סיב', 'FOO-10'], ['FOO-12 פתיחת כבל 288 סיב', 'FOO-12'],
   ['FOO-17 הכנה להשמטה 6–144 סיב', 'FOO-17'], ['FOO-18 הכנה להשמטה 145–576 סיב', 'FOO-18'],
   ['FOS-1 היתוך סיב בודד', 'FOS-1'], ['FOS-2 היתוך כבל 12', 'FOS-2'], ['FOS-3 היתוך כבל 24', 'FOS-3'], ['FOS-4 היתוך כבל 36', 'FOS-4'], ['FOS-7 היתוך כבל 72', 'FOS-7'], ['FOS-10 היתוך כבל 144', 'FOS-10'], ['FOS-12 היתוך כבל 288', 'FOS-12'],
@@ -4193,7 +4196,10 @@ BILL_CO[MT_CO] = { det: ['קבלן', 'תאריך', 'טיקט', 'מתחם', 'עי
 // הכמויות של דיווח תחזוקה – מהשדות שנבחרו באפליקציה (uq:<קוד>)
 function mtQ(r) {
   const d = rawOf(r) || {}, o = { old: false, d };
-  MT_ITEMS.forEach(([, k]) => { o[k] = k === 'ATK' ? (String(d['uq:ATK'] || '').trim() || (d['u:atk'] || []).length ? 1 : 0) : (+String(d['uq:' + k] || '').replace(/[^\d.]/g, '') || 0); });
+  const cat = d.hm1 || '', sub = d.hm2 || '';
+  const flat = { 'HP-30': cat === 'תקלות' && sub === 'עוצמות אור', 'HP-31': cat === 'הרחבות', 'HP-32': cat === 'הנגשות', 'HP-33': cat === 'תקלות' && /optical/i.test(sub) };
+  const units = !(cat === 'תקלות' || cat === 'הרחבות' || cat === 'הנגשות');   // 20.12: יחידות נספרות רק בצירי הזנה (ובדיווחים ישנים בלי קטגוריה)
+  MT_ITEMS.forEach(([, k]) => { o[k] = k in flat ? (flat[k] ? 1 : 0) : !units ? 0 : k === 'ATK' ? (String(d['uq:ATK'] || '').trim() || (d['u:atk'] || []).length ? 1 : 0) : (+String(d['uq:' + k] || '').replace(/[^\d.]/g, '') || 0); });
   o.tk = String(d.mtTk || '').trim(); o.mtCab = String(d.mtCab || '').trim(); o.mtClose = d.mtClose || ''; o.mtSol = String(d.mtSol || '').trim();
   o.mtCat = d.hm1 || ''; o.mtSub = d.hm2 || ''; o.mtDesc = String(d['uq:ATK'] || '').trim(); o.note = String(d.notes || '').trim();
   return o;
@@ -6162,8 +6168,8 @@ const HTK_COLS = [
   ['category', 'סוג', /סוג|קטגוריה/],
   ['notes', 'הערות', /הערות|תיאור|תאור/]
 ];
-const HTK_CATS = ['תקלות', 'הרחבות', 'צירי הזנה'];
-const htkCat = v => { v = String(v || ''); return /ציר/.test(v) ? 'צירי הזנה' : /הרחב/.test(v) ? 'הרחבות' : /תקל/.test(v) ? 'תקלות' : ''; };
+const HTK_CATS = ['תקלות', 'הרחבות', 'צירי הזנה', 'הנגשות'];   // 20.12: + הנגשות
+const htkCat = v => { v = String(v || ''); return /הנגש/.test(v) ? 'הנגשות' : /ציר/.test(v) ? 'צירי הזנה' : /הרחב/.test(v) ? 'הרחבות' : /תקל/.test(v) ? 'תקלות' : ''; };
 const HTK_FT = ['Optical Issue', 'עוצמות אור'];   // 17.12: "SP" הוחלף ב"עוצמות אור" (תקלות ישנות עם SP ממשיכות לעבוד)
 const htkFt = v => { v = String(v || ''); return /optical/i.test(v) ? 'Optical Issue' : /עוצמ/.test(v) ? 'עוצמות אור' : /(^|[^a-z])sp([^a-z]|$)/i.test(v) ? 'SP' : ''; };
 const htkFtOpts = sel => `<option value="">—</option>` + (sel && !HTK_FT.includes(sel) ? [...HTK_FT, sel] : HTK_FT).map(x => `<option${x === sel ? ' selected' : ''}>${x}</option>`).join('');
