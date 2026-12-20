@@ -6809,6 +6809,8 @@ if (JOBS_ON) {
 .pl-t td{padding:3px;border-top:1px solid var(--line)}
 .pl-t td input,.pl-t td select{width:100%;min-width:70px;min-height:32px;padding:4px 6px;font-size:13px;box-sizing:border-box}
 .pl-t tr.bad td{background:rgba(220,38,38,.06)}
+.pl-t tr.off td{opacity:.45}
+.pl-t td input[type=checkbox],.pl-t th input[type=checkbox]{width:18px;min-width:18px;min-height:18px}
 .pl-t tr.bad td.err{color:#dc2626;font-weight:700;font-size:12px;white-space:nowrap}
 .pl-t .x{border:0;background:none;color:#dc2626;font-size:16px;cursor:pointer}
 .pl-act{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
@@ -6887,9 +6889,9 @@ function plPaintRows() {
   const box = $('#pl-rows'); if (!box) return;
   if (!plRows.length) { box.innerHTML = ''; $('#pl-sendb') && ($('#pl-sendb').style.display = 'none'); return; }
   const opt = (L, v) => `<option value="">—</option>` + L.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
-  box.innerHTML = `<div class="pl-wrap"><table class="pl-t"><thead><tr><th>#</th><th>טכנאי *</th><th>תאריך *</th><th>חברה *</th><th>סוג עבודה *</th><th>פרויקט</th><th>עיר *</th><th>כתובת</th><th>בית</th><th>סוג מיקום</th><th>מספר</th><th>טיקט</th><th>איש קשר</th><th>הערות</th><th></th><th></th></tr></thead><tbody>${plRows.map((r, k) => {
+  box.innerHTML = `<div class="pl-wrap"><table class="pl-t"><thead><tr><th><input type="checkbox" id="pl-all" title="סמן / בטל הכל"${plRows.every(r => !r.off) ? ' checked' : ''}></th><th>#</th><th>טכנאי *</th><th>תאריך *</th><th>חברה *</th><th>סוג עבודה *</th><th>פרויקט</th><th>עיר *</th><th>כתובת</th><th>בית</th><th>סוג מיקום</th><th>מספר</th><th>טיקט</th><th>איש קשר</th><th>הערות</th><th></th><th></th></tr></thead><tbody>${plRows.map((r, k) => {
     const er = plCheck(r);
-    return `<tr class="${er ? 'bad' : ''}" data-k="${k}"><td>${k + 1}</td>
+    return `<tr class="${er && !r.off ? 'bad' : ''}${r.off ? ' off' : ''}" data-k="${k}"><td><input type="checkbox" data-sel="${k}"${r.off ? '' : ' checked'}></td><td>${k + 1}</td>
       <td><select data-f="to" title="${esc(r.toRaw || '')}">${(r.toRaw && !r.to ? `<option value="">⚠ ${esc(r.toRaw)} – לא נמצא</option>` : `<option value="">—</option>`) + (jbTechs || []).map(u => `<option value="${esc(u.id)}"${u.id === r.to ? ' selected' : ''}>${esc(jbName(u))}</option>`).join('')}</select></td>
       <td><input type="date" data-f="date" value="${esc(r.date)}"></td>
       <td><select data-f="company">${opt(jbCos(), r.company)}</select></td>
@@ -6902,30 +6904,34 @@ function plPaintRows() {
   box.querySelectorAll('[data-f]').forEach(el => el.onchange = () => {
     const k = +el.closest('tr').dataset.k, f = el.dataset.f; plRows[k][f] = el.value.trim();
     if (f === 'company') { if (!jbLocTypes(plRows[k].company).includes(plRows[k].loc_type)) plRows[k].loc_type = ''; plPaintRows(); return; }
-    const tr = el.closest('tr'), er = plCheck(plRows[k]); tr.classList.toggle('bad', !!er); tr.querySelector('.err').textContent = er; plSendTxt();
+    const tr = el.closest('tr'), er = plCheck(plRows[k]); tr.classList.toggle('bad', !!er && !plRows[k].off); tr.querySelector('.err').textContent = er; plSendTxt();
   });
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { plRows.splice(+b.dataset.del, 1); plPaintRows(); });
+  // 20.12: בחירה חלקית – נשלחות רק השורות המסומנות; השאר נשארות בטבלה לשליחה אחר כך
+  box.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { plRows[+c.dataset.sel].off = !c.checked; plPaintRows(); });
+  { const a = $('#pl-all'); if (a) a.onchange = () => { plRows.forEach(r => { r.off = !a.checked; }); plPaintRows(); }; }
   plSendTxt();
 }
 function plSendTxt() {
   const b = $('#pl-sendb'); if (!b) return;
-  const ok = plRows.filter(r => !plCheck(r)), techs = new Set(ok.map(r => r.to));
+  const sel = plRows.filter(r => !r.off), ok = sel.filter(r => !plCheck(r)), techs = new Set(ok.map(r => r.to));
   b.style.display = plRows.length ? '' : 'none';
-  b.textContent = `📅 שלח סידור · ${ok.length} משימות ל-${techs.size} טכנאים` + (ok.length < plRows.length ? ` (${plRows.length - ok.length} שורות עם חוסר)` : '');
+  b.textContent = !sel.length ? 'סמן שורות לשליחה' : `📅 שלח ${sel.length === plRows.length ? 'סידור' : 'מסומנות'} · ${ok.length} משימות ל-${techs.size} טכנאים` + (ok.length < sel.length ? ` (${sel.length - ok.length} עם חוסר)` : '') + (sel.length < plRows.length ? ` · ${plRows.length - sel.length} לא מסומנות` : '');
 }
 async function plSend() {
-  const bad = plRows.filter(r => plCheck(r));
-  if (bad.length) { showToast(`יש ${bad.length} שורות עם חוסר (מסומנות באדום) – תקן או הסר אותן`); return; }
-  if (!plRows.length) return;
+  const SEL = plRows.filter(r => !r.off);   // 20.12: רק השורות המסומנות
+  if (!SEL.length) { showToast('לא סומנו שורות לשליחה'); return; }
+  const bad = SEL.filter(r => plCheck(r));
+  if (bad.length) { showToast(`יש ${bad.length} שורות מסומנות עם חוסר (באדום) – תקן, בטל סימון או הסר אותן`); return; }
   const byTech = {};
-  plRows.forEach(r => { (byTech[r.to] = byTech[r.to] || []).push(r); });
+  SEL.forEach(r => { (byTech[r.to] = byTech[r.to] || []).push(r); });
   const names = Object.keys(byTech).map(id => `${jbName((jbTechs || []).find(u => u.id === id))} – ${byTech[id].length}`).join('\n');
-  if (!(await dlg({ title: 'שליחת סידור עבודה', text: `לשלוח ${plRows.length} משימות?\n${names}\n\nכל טכנאי יקבל הודעה אחת עם כל המשימות שלו.`, ok: 'שלח סידור' }))) return;
+  if (!(await dlg({ title: 'שליחת סידור עבודה', text: `לשלוח ${SEL.length} משימות?\n${names}\n\nכל טכנאי יקבל הודעה אחת עם כל המשימות שלו.`, ok: 'שלח סידור' }))) return;
   const b = $('#pl-sendb'); b.disabled = true; b.textContent = '⏳ שולח…';
   // מספור לפי טכנאי ותאריך – המשך אחרי מה שכבר קיים באותו יום
   const seq = {};
   jbPlan.filter(j => j.status !== 'cancelled').forEach(j => { const key = j.assigned_to + '|' + j.planned_date; seq[key] = Math.max(seq[key] || 0, j.sort_order || 0); });
-  const body = plRows.map(r => { const key = r.to + '|' + r.date; seq[key] = (seq[key] || 0) + 1;
+  const body = SEL.map(r => { const key = r.to + '|' + r.date; seq[key] = (seq[key] || 0) + 1;
     const nz = v => (String(v || '').trim() || null);
     return { assigned_to: r.to, urgent: false, planned_date: r.date, sort_order: seq[key], company: r.company, work_type: nz(r.work_type), project: nz(r.project), city: nz(r.city), address: nz(r.address), house: nz(r.house),
       loc_type: nz(r.loc_type), loc_num: nz(r.loc_num), ticket: nz(r.ticket), contact: nz(r.contact), notes: nz(r.notes) }; });
@@ -6945,7 +6951,7 @@ async function plSend() {
     } catch (e) {}
   }
   showToast(`✅ הסידור נשלח · ${saved.length} משימות ל-${Object.keys(byTech).length} טכנאים`);
-  plDay = plRows[0].date; plRows = []; renderJobs();
+  plDay = SEL[0].date; plRows = plRows.filter(r => r.off); renderJobs();   // שורות שלא סומנו נשארות לשליחה אחר כך
 }
 function plPaint() {
   const box = $('#jb-plan-card'); if (!box || !PLAN_ON) return;
