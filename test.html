@@ -6920,7 +6920,7 @@ async function plReadFile(f) {
       if (!r.some(x => String(x).trim())) return;
       const g = k => idx[k] == null ? '' : String(r[idx[k]] == null ? '' : r[idx[k]]).trim();
       const row = { to: plTechOf(g('to')) || defTo, toRaw: plTechOf(g('to')) ? '' : g('to'), date: plDateOf(idx.date == null ? '' : r[idx.date]) || defDate, company: plCoOf(g('company')) || jbCo, work_type: g('work_type'), project: g('project'),
-        city: g('city'), address: g('address'), house: g('house'), loc_type: g('loc_type'), loc_num: g('loc_num'), fault_type: '', ticket: g('ticket'),   // 20.12: סוג תקלה לא בקובץ – רק בשורה ידנית contact: g('contact'), notes: g('notes') };
+        city: g('city'), address: g('address'), house: g('house'), loc_type: g('loc_type'), loc_num: g('loc_num'), fault_type: '', ticket: g('ticket'), contact: g('contact'), notes: g('notes') };
       plRows.push(row); n++;
     });
     showToast(n ? `נטענו ${n} משימות מהקובץ – בדוק ושלח` : 'לא נמצאו שורות בקובץ');
