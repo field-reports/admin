@@ -6494,6 +6494,7 @@ async function renderHotTasks() {
    הטכנאי לוחץ "קיבלתי", ואז "התחל דיווח" עם הפרטים ממולאים. כשהדיווח נשלח – השיבוץ נסגר לבד (supabase_jobs.sql).
    שיבוץ שלא אושר תוך JB_LATE_MIN דקות מסומן באדום. */
 var jbTab = 'open', jbTechs = null, jbJobs = [], jbCo = '', jbTimer = null;
+var jbPlan = [];   // 20.12 סידור עבודה מראש (urgent = false) – נפרד מהשיבוצים הדחופים
 const JB_LATE_MIN = 15;
 const JB_ST = { sent: 'נשלח – ממתין ל"קיבלתי"', accepted: 'התקבל', done: '✓ בוצע', cancelled: 'בוטל' };
 const jbName = u => (u && (u.full_name || u.contractor_name || u.email)) || '—';
@@ -6588,6 +6589,7 @@ async function jbFetch() {
   const r = await api(`${SB}/rest/v1/jobs?select=*&order=created_at.desc&limit=500`);
   if (!r.ok) return r.status === 404 || r.status === 400 ? 'need-sql' : 'load';
   jbJobs = await r.json();
+  jbPlan = jbJobs.filter(j => j.urgent === false); jbJobs = jbJobs.filter(j => j.urgent !== false);   // 20.12
   jbAccNotify(jbJobs.filter(j => j.accepted_at && (j.status === 'accepted' || j.status === 'done')).map(j => ({ key: 'j' + j.id + j.accepted_at, to: j.assigned_to, what: `את השיבוץ ב${[j.address, j.house, j.city].filter(Boolean).join(' ')}` })));
   return '';
 }

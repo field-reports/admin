@@ -6501,6 +6501,7 @@ async function renderHotTasks() {
    הטכנאי לוחץ "קיבלתי", ואז "התחל דיווח" עם הפרטים ממולאים. כשהדיווח נשלח – השיבוץ נסגר לבד (supabase_jobs.sql).
    שיבוץ שלא אושר תוך JB_LATE_MIN דקות מסומן באדום. */
 var jbTab = 'open', jbTechs = null, jbJobs = [], jbCo = '', jbTimer = null;
+var jbPlan = [];   // 20.12 סידור עבודה מראש (urgent = false) – נפרד מהשיבוצים הדחופים
 const JB_LATE_MIN = 15;
 const JB_ST = { sent: 'נשלח – ממתין ל"קיבלתי"', accepted: 'התקבל', done: '✓ בוצע', cancelled: 'בוטל' };
 const jbName = u => (u && (u.full_name || u.contractor_name || u.email)) || '—';
@@ -6595,6 +6596,7 @@ async function jbFetch() {
   const r = await api(`${SB}/rest/v1/jobs?select=*&order=created_at.desc&limit=500`);
   if (!r.ok) return r.status === 404 || r.status === 400 ? 'need-sql' : 'load';
   jbJobs = await r.json();
+  jbPlan = jbJobs.filter(j => j.urgent === false); jbJobs = jbJobs.filter(j => j.urgent !== false);   // 20.12
   jbAccNotify(jbJobs.filter(j => j.accepted_at && (j.status === 'accepted' || j.status === 'done')).map(j => ({ key: 'j' + j.id + j.accepted_at, to: j.assigned_to, what: `את השיבוץ ב${[j.address, j.house, j.city].filter(Boolean).join(' ')}` })));
   return '';
 }
@@ -6634,7 +6636,7 @@ async function renderJobs() {
   if (view !== 'jobs') return;
   jbsBadgeSet();
   if (jbTimer) clearInterval(jbTimer);
-  jbTimer = setInterval(async () => { if (view !== 'jobs') { clearInterval(jbTimer); jbTimer = null; return; } if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; await jbFetch(); jbsBadgeSet(); jbPaintList(); }, 30000);
+  jbTimer = setInterval(async () => { if (view !== 'jobs') { clearInterval(jbTimer); jbTimer = null; return; } if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; await jbFetch(); jbsBadgeSet(); jbPaintList(); if (typeof plPaintList === 'function') plPaintList(); }, 30000);
   if (!jbCo) jbCo = jbCos()[0];
   const { projects, cities } = coOpts();
   const late = jbJobs.filter(jbLate).length, nSent = jbJobs.filter(j => j.status === 'sent').length, nAcc = jbJobs.filter(j => j.status === 'accepted').length;
@@ -6648,6 +6650,7 @@ async function renderJobs() {
         <div class="jb-kpi"><b>${nAcc}</b><small>בטיפול</small></div>
         <div class="jb-kpi"><b>${nDone}</b><small>בוצעו היום</small></div>
       </div></div>
+    <div id="jb-plan-card"></div>
     <div class="htk-card">
       <div class="htk-head"><b style="font-size:16px">⚡ שיבוץ חדש</b><small style="color:var(--mut)">* שדות חובה: טכנאי, חברה, סוג עבודה, עיר</small></div>
       <div class="jb-form">
@@ -6676,6 +6679,7 @@ async function renderJobs() {
       <div id="jb-list"></div>
     </div>`;
   jbPaintList();
+  if (typeof plPaint === 'function') plPaint();   // 20.12 סידור עבודה מראש
   document.querySelectorAll('[data-jco]').forEach(b => b.onclick = () => {
     jbCo = b.dataset.jco;
     document.querySelectorAll('[data-jco]').forEach(x => x.classList.toggle('on', x === b));
@@ -6788,6 +6792,215 @@ if (JOBS_ON) {
     if (view === 'tasks' && typeof renderHotTasks === 'function' && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) && !document.querySelector('.dlg-ov') && !htkPrev && !document.querySelector('details.htk-card[open]')) renderHotTasks();
   };
   setTimeout(jbTick, 5000); setInterval(jbTick, 45000);
+}
+</script>
+<style>
+/* ===== 20.12 סידור עבודה מראש (ניסיון) ===== */
+.pl-card{border-top:4px solid #7c3aed}
+.pl-top{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0}
+.pl-top label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:var(--mut)}
+.pl-top input,.pl-top select{min-height:38px}
+.pl-drop{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:14px;border:2px dashed #7c3aed;border-radius:14px;background:rgba(124,58,237,.06);cursor:pointer;text-align:center}
+.pl-drop.over{background:rgba(124,58,237,.16)}
+.pl-drop b{color:#6d28d9}
+.pl-wrap{overflow-x:auto;margin-top:10px;border:1px solid var(--line);border-radius:12px}
+.pl-t{border-collapse:collapse;width:100%;min-width:1100px;font-size:13px}
+.pl-t th{background:rgba(124,58,237,.08);padding:6px;text-align:start;white-space:nowrap;font-weight:800}
+.pl-t td{padding:3px;border-top:1px solid var(--line)}
+.pl-t td input,.pl-t td select{width:100%;min-width:70px;min-height:32px;padding:4px 6px;font-size:13px;box-sizing:border-box}
+.pl-t tr.bad td{background:rgba(220,38,38,.06)}
+.pl-t tr.bad td.err{color:#dc2626;font-weight:700;font-size:12px;white-space:nowrap}
+.pl-t .x{border:0;background:none;color:#dc2626;font-size:16px;cursor:pointer}
+.pl-act{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.pl-send{background:linear-gradient(135deg,#7c3aed,#a855f7)!important;color:#fff!important;border:0!important;font-weight:900}
+.pl-days{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 8px}
+.pl-tech{border:1px solid var(--line);border-radius:14px;margin:8px 0;overflow:hidden}
+.pl-th{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:rgba(124,58,237,.06)}
+.pl-th b{font-size:15px}
+.pl-bar{flex:1;min-width:120px;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.pl-bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#16a34a)}
+.pl-it{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+.pl-it .n{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;background:#ede9fe;color:#6d28d9}
+.pl-it.done .n{background:#dcfce7;color:#15803d}
+.pl-it.done .pl-tx{opacity:.6}
+.pl-it.cancelled{opacity:.45}
+.pl-it.cancelled .pl-tx b{text-decoration:line-through}
+.pl-tx b{display:block}
+.pl-tx small{color:var(--mut)}
+.pl-st{font-size:12px;font-weight:800;padding:2px 9px;border-radius:99px;background:#f1f5f9;color:#334155;white-space:nowrap}
+.pl-st.done{background:#dcfce7;color:#15803d}.pl-st.accepted{background:#e0f2fe;color:#0369a1}.pl-st.cancelled{background:#fee2e2;color:#b91c1c}
+</style>
+<script>
+/* ===== 20.12 סידור עבודה מראש (בניסיון – test.html בלבד) =====
+   מנהל מעלה סידור ליום: מקובץ אקסל (עמודות: טכנאי, תאריך, חברה, סוג עבודה, פרויקט, עיר, כתובת, מספר בית, סוג מיקום, מספר מיקום, טיקט, איש קשר, הערות)
+   או בשורות ידניות. כל טכנאי מקבל הודעה אחת עם כל המשימות שלו. הטכנאי מסמן ✓ על מה שביצע – הסידור נשאר אצלו עד שהכל סומן.
+   מנהל יכול למחוק משימה (היא נעלמת מהטכנאי). נשמר בטבלת jobs: urgent=false, planned_date, sort_order. דורש supabase_jobs_plan.sql. */
+var PLAN_ON = /test\.html$/.test(location.pathname);
+var plRows = [], plDay = '';
+const plIso = d => d.toLocaleDateString('sv-SE');
+const plTomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); if (d.getDay() === 5) d.setDate(d.getDate() + 2); else if (d.getDay() === 6) d.setDate(d.getDate() + 1); return plIso(d); };
+const plDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return iso || ''; const wd = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'][new Date(+m[1], m[2] - 1, +m[3]).getDay()]; return `יום ${wd} ${m[3]}/${m[2]}`; };
+const PL_COLS = [['to', 'טכנאי', /טכנאי|קבלן|עובד/], ['date', 'תאריך', /תאריך/], ['company', 'חברה', /חברה|לקוח/], ['work_type', 'סוג עבודה', /סוג.?עבוד|עבודה/], ['project', 'פרויקט', /פרויקט|מפה|מתחם/],
+  ['city', 'עיר', /עיר|ישוב|יישוב/], ['address', 'כתובת', /כתובת|רחוב/], ['house', 'מספר בית', /בית/], ['loc_type', 'סוג מיקום', /סוג.?מיקום/], ['loc_num', 'מספר מיקום', /מספר.?(מיקום|גוב|עמוד|ארונית|קלוז)/],
+  ['ticket', 'טיקט', /טיקט/], ['contact', 'איש קשר', /קשר|טלפון/], ['notes', 'הערות', /הערות|משימה|תיאור|פירוט/]];
+const plTechOf = v => { v = String(v || '').trim().toLowerCase(); if (!v) return ''; const L = jbTechs || [];
+  const hit = L.find(u => [u.full_name, u.contractor_name, u.email, String(u.email || '').split('@')[0]].some(x => x && String(x).trim().toLowerCase() === v))
+    || L.find(u => [u.full_name, u.contractor_name].some(x => x && (String(x).toLowerCase().includes(v) || v.includes(String(x).toLowerCase())))); return hit ? hit.id : ''; };
+const plCoOf = v => { v = String(v || '').trim(); const u = v.toUpperCase(), L = jbCos(); return L.includes(u) ? u : ({ 'הוט': 'HOT', 'רימון': 'RIMON', 'יוניגאה': 'UNIGAEA', 'יוניגיאה': 'UNIGAEA', 'איי בי סי': 'IBC' })[v] || (v ? v : ''); };
+const plDateOf = v => { if (v == null || v === '') return ''; if (typeof v === 'number') { const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
+  const s = String(v).trim(), m = s.match(/^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{2,4}))?$/); if (m) { let y = m[3] ? +m[3] : new Date().getFullYear(); if (y < 100) y += 2000; return `${y}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`; }
+  return /^\d{4}-\d\d-\d\d/.test(s) ? s.slice(0, 10) : ''; };
+function plCheck(r) {
+  const e = [];
+  if (!r.to) e.push('טכנאי'); if (!r.company || !jbCos().includes(r.company)) e.push('חברה'); if (!r.work_type) e.push('סוג עבודה'); if (!r.city) e.push('עיר');
+  if (r.loc_num && !r.loc_type) e.push('סוג מיקום'); if (r.loc_type && !r.loc_num) e.push('מספר מיקום');
+  return e.length ? 'חסר: ' + e.join(', ') : '';
+}
+function plTemplate() {
+  const aoa = [PL_COLS.map(c => c[1]), ['', plDmy(plTomorrow()).replace(/^יום \S+ /, ''), 'HOT', 'תחזוקה', '', 'חיפה', 'הרצל', '12', 'ארונית', '305', '', '', 'מה צריך לעשות']];
+  const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = PL_COLS.map(() => ({ wch: 14 })); ws['!views'] = [{ RTL: true }];
+  const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, ws, 'סידור עבודה'); XLSX.writeFile(wb, 'תבנית סידור עבודה.xlsx');
+}
+async function plReadFile(f) {
+  try {
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    const hi = rows.findIndex(r => r.filter(x => PL_COLS.some(c => c[2].test(String(x)))).length >= 2);
+    if (hi < 0) { showToast('לא נמצאה שורת כותרות בקובץ – הורד את התבנית ומלא לפיה'); return; }
+    const H = rows[hi].map(x => String(x).trim()), idx = {};
+    // התאמה לפי הסדר: עמודה ספציפית קודם (סוג מיקום / מספר מיקום / מספר בית לפני "עבודה"/"מיקום" כלליים)
+    PL_COLS.forEach(([k, , re]) => { const j = H.findIndex((h, n) => h && re.test(h) && !Object.values(idx).includes(n)); if (j >= 0) idx[k] = j; });
+    const defTo = $('#pl-to') ? $('#pl-to').value : '', defDate = $('#pl-date') ? $('#pl-date').value : plTomorrow();
+    let n = 0;
+    rows.slice(hi + 1).forEach(r => {
+      if (!r.some(x => String(x).trim())) return;
+      const g = k => idx[k] == null ? '' : String(r[idx[k]] == null ? '' : r[idx[k]]).trim();
+      const row = { to: plTechOf(g('to')) || defTo, toRaw: g('to'), date: plDateOf(idx.date == null ? '' : r[idx.date]) || defDate, company: plCoOf(g('company')) || jbCo, work_type: g('work_type'), project: g('project'),
+        city: g('city'), address: g('address'), house: g('house'), loc_type: g('loc_type'), loc_num: g('loc_num'), ticket: g('ticket'), contact: g('contact'), notes: g('notes') };
+      plRows.push(row); n++;
+    });
+    showToast(n ? `נטענו ${n} משימות מהקובץ – בדוק ושלח` : 'לא נמצאו שורות בקובץ');
+    plPaintRows();
+  } catch (e) { showToast('לא ניתן לקרוא את הקובץ – שמור אותו כ-xlsx ונסה שוב'); }
+}
+function plPaintRows() {
+  const box = $('#pl-rows'); if (!box) return;
+  if (!plRows.length) { box.innerHTML = ''; $('#pl-sendb') && ($('#pl-sendb').style.display = 'none'); return; }
+  const opt = (L, v) => `<option value="">—</option>` + L.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  box.innerHTML = `<div class="pl-wrap"><table class="pl-t"><thead><tr><th>#</th><th>טכנאי *</th><th>תאריך *</th><th>חברה *</th><th>סוג עבודה *</th><th>פרויקט</th><th>עיר *</th><th>כתובת</th><th>בית</th><th>סוג מיקום</th><th>מספר</th><th>טיקט</th><th>איש קשר</th><th>הערות</th><th></th><th></th></tr></thead><tbody>${plRows.map((r, k) => {
+    const er = plCheck(r);
+    return `<tr class="${er ? 'bad' : ''}" data-k="${k}"><td>${k + 1}</td>
+      <td><select data-f="to" title="${esc(r.toRaw || '')}">${(r.toRaw && !r.to ? `<option value="">⚠ ${esc(r.toRaw)} – לא נמצא</option>` : `<option value="">—</option>`) + (jbTechs || []).map(u => `<option value="${esc(u.id)}"${u.id === r.to ? ' selected' : ''}>${esc(jbName(u))}</option>`).join('')}</select></td>
+      <td><input type="date" data-f="date" value="${esc(r.date)}"></td>
+      <td><select data-f="company">${opt(jbCos(), r.company)}</select></td>
+      <td><input data-f="work_type" list="pl-wkl-${esc(r.company)}" value="${esc(r.work_type)}"></td>
+      ${['project', 'city', 'address', 'house'].map(f => `<td><input data-f="${f}" value="${esc(r[f])}"></td>`).join('')}
+      <td><select data-f="loc_type">${opt(jbLocTypes(r.company), r.loc_type)}</select></td>
+      ${['loc_num', 'ticket', 'contact', 'notes'].map(f => `<td><input data-f="${f}" value="${esc(r[f])}"${f === 'loc_num' ? ' dir="ltr"' : ''}></td>`).join('')}
+      <td class="err">${esc(er)}</td><td><button class="x" data-del="${k}" title="הסר שורה">✕</button></td></tr>`; }).join('')}</tbody></table></div>
+    ${jbCos().map(c => `<datalist id="pl-wkl-${esc(c)}">${jbWorks(c).map(w => `<option value="${esc(w)}">`).join('')}</datalist>`).join('')}`;
+  box.querySelectorAll('[data-f]').forEach(el => el.onchange = () => {
+    const k = +el.closest('tr').dataset.k, f = el.dataset.f; plRows[k][f] = el.value.trim();
+    if (f === 'company') { if (!jbLocTypes(plRows[k].company).includes(plRows[k].loc_type)) plRows[k].loc_type = ''; plPaintRows(); return; }
+    const tr = el.closest('tr'), er = plCheck(plRows[k]); tr.classList.toggle('bad', !!er); tr.querySelector('.err').textContent = er; plSendTxt();
+  });
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { plRows.splice(+b.dataset.del, 1); plPaintRows(); });
+  plSendTxt();
+}
+function plSendTxt() {
+  const b = $('#pl-sendb'); if (!b) return;
+  const ok = plRows.filter(r => !plCheck(r)), techs = new Set(ok.map(r => r.to));
+  b.style.display = plRows.length ? '' : 'none';
+  b.textContent = `📅 שלח סידור · ${ok.length} משימות ל-${techs.size} טכנאים` + (ok.length < plRows.length ? ` (${plRows.length - ok.length} שורות עם חוסר)` : '');
+}
+async function plSend() {
+  const bad = plRows.filter(r => plCheck(r));
+  if (bad.length) { showToast(`יש ${bad.length} שורות עם חוסר (מסומנות באדום) – תקן או הסר אותן`); return; }
+  if (!plRows.length) return;
+  const byTech = {};
+  plRows.forEach(r => { (byTech[r.to] = byTech[r.to] || []).push(r); });
+  const names = Object.keys(byTech).map(id => `${jbName((jbTechs || []).find(u => u.id === id))} – ${byTech[id].length}`).join('\n');
+  if (!(await dlg({ title: 'שליחת סידור עבודה', text: `לשלוח ${plRows.length} משימות?\n${names}\n\nכל טכנאי יקבל הודעה אחת עם כל המשימות שלו.`, ok: 'שלח סידור' }))) return;
+  const b = $('#pl-sendb'); b.disabled = true; b.textContent = '⏳ שולח…';
+  // מספור לפי טכנאי ותאריך – המשך אחרי מה שכבר קיים באותו יום
+  const seq = {};
+  jbPlan.filter(j => j.status !== 'cancelled').forEach(j => { const key = j.assigned_to + '|' + j.planned_date; seq[key] = Math.max(seq[key] || 0, j.sort_order || 0); });
+  const body = plRows.map(r => { const key = r.to + '|' + r.date; seq[key] = (seq[key] || 0) + 1;
+    const nz = v => (String(v || '').trim() || null);
+    return { assigned_to: r.to, urgent: false, planned_date: r.date, sort_order: seq[key], company: r.company, work_type: nz(r.work_type), project: nz(r.project), city: nz(r.city), address: nz(r.address), house: nz(r.house),
+      loc_type: nz(r.loc_type), loc_num: nz(r.loc_num), ticket: nz(r.ticket), contact: nz(r.contact), notes: nz(r.notes) }; });
+  const res = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
+  if (!res.ok) { b.disabled = false; plSendTxt(); let m = ''; try { m = (await res.json()).message || ''; } catch (e) {} showToast('השליחה נכשלה' + (m ? ': ' + m : '')); return; }
+  const saved = await res.json();
+  // הודעה אחת לכל טכנאי (לכל תאריך)
+  const grp = {};
+  saved.forEach(j => { const key = j.assigned_to + '|' + j.planned_date; (grp[key] = grp[key] || []).push(j); });
+  let pushed = 0;
+  for (const key of Object.keys(grp)) {
+    const L = grp[key].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), j0 = L[0];
+    const lines = L.map(j => `${j.sort_order}. ${[[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ')} – ${[j.company, j.work_type].filter(Boolean).join(' · ')}`);
+    try {
+      const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ title: `📅 סידור עבודה ל${plDmy(j0.planned_date)} · ${L.length} משימות`, body: [...lines, '', 'הסידור מחכה לך במסך הבית – סמן ✓ על כל משימה שביצעת.'].join('\n'), audience: 'user', target_user: j0.assigned_to }) });
+      if (d.ok) { const a = (await d.json())[0]; const pr = await api(`${SB}/functions/v1/send-push`, { method: 'POST', body: JSON.stringify({ announcement_id: a.id }) }); if (pr.ok) pushed++; }
+    } catch (e) {}
+  }
+  showToast(`✅ הסידור נשלח · ${saved.length} משימות ל-${Object.keys(byTech).length} טכנאים`);
+  plDay = plRows[0].date; plRows = []; renderJobs();
+}
+function plPaint() {
+  const box = $('#jb-plan-card'); if (!box || !PLAN_ON) return;
+  box.innerHTML = `<div class="htk-card pl-card">
+    <div class="htk-head"><b style="font-size:16px">📅 סידור עבודה מראש <span class="badge" style="background:#7c3aed;color:#fff">🧪 ניסיון</span></b>
+      <small style="color:var(--mut)">כל טכנאי מקבל הודעה אחת עם כל המשימות שלו, ומסמן ✓ על מה שביצע</small></div>
+    <div class="pl-top">
+      <label>תאריך הסידור<input type="date" id="pl-date" value="${esc(plTomorrow())}"></label>
+      <label>טכנאי (לשורות בלי טכנאי)<select id="pl-to">${jbOpts('', true)}</select></label>
+      <button class="btn" id="pl-add">➕ שורה ידנית</button>
+      <button class="btn" id="pl-tpl">⬇️ תבנית אקסל</button>
+      ${plRows.length ? `<button class="btn bad" id="pl-clr">נקה הכל</button>` : ''}
+    </div>
+    <label class="pl-drop" id="pl-drop"><span style="font-size:22px">📄</span><b>גרור לכאן קובץ אקסל של הסידור, או לחץ לבחירה</b><small style="color:var(--mut)">אפשר קובץ אחד לכל הטכנאים – עמודת "טכנאי" לפי שם</small><input type="file" id="pl-file" accept=".xlsx,.xls,.csv" hidden></label>
+    <div id="pl-rows"></div>
+    <div class="pl-act"><button class="btn pl-send" id="pl-sendb" style="display:none"></button></div>
+    <div id="pl-list"></div>
+  </div>`;
+  const add = () => { plRows.push({ to: $('#pl-to').value, date: $('#pl-date').value || plTomorrow(), company: jbCo || jbCos()[0], work_type: '', project: '', city: '', address: '', house: '', loc_type: '', loc_num: '', ticket: '', contact: '', notes: '' }); plPaintRows(); };
+  $('#pl-add').onclick = add; $('#pl-tpl').onclick = plTemplate; $('#pl-sendb').onclick = plSend;
+  if ($('#pl-clr')) $('#pl-clr').onclick = () => { plRows = []; plPaint(); };
+  const fi = $('#pl-file'), dz = $('#pl-drop');
+  fi.onchange = () => { if (fi.files[0]) plReadFile(fi.files[0]); fi.value = ''; };
+  dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over');
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) plReadFile(f); };
+  plPaintRows(); plPaintList();
+}
+function plPaintList() {
+  const box = $('#pl-list'); if (!box || !PLAN_ON) return;
+  const days = [...new Set(jbPlan.map(j => j.planned_date).filter(Boolean))].sort();
+  if (!days.length) { box.innerHTML = `<div class="empty" style="margin-top:12px">עוד לא נשלחו סידורי עבודה</div>`; return; }
+  const today = plIso(new Date());
+  if (!plDay || !days.includes(plDay)) plDay = days.find(d => d >= today) || days[days.length - 1];
+  const techBy = Object.fromEntries((jbTechs || []).map(u => [u.id, u]));
+  const L = jbPlan.filter(j => j.planned_date === plDay), by = {};
+  L.forEach(j => { (by[j.assigned_to] = by[j.assigned_to] || []).push(j); });
+  const ST = { sent: 'נשלח', accepted: 'התקבל', done: '✓ בוצע', cancelled: 'נמחק' };
+  box.innerHTML = `<div class="pl-days">${days.slice(-14).map(d => { const n = jbPlan.filter(j => j.planned_date === d && j.status !== 'cancelled'), dn = n.filter(j => j.status === 'done').length;
+      return `<button class="btn sm${d === plDay ? ' pri' : ''}" data-pday="${d}">${plDmy(d)}${d === today ? ' (היום)' : ''} · ${dn}/${n.length}</button>`; }).join('')}</div>
+    ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = A.filter(j => j.status !== 'cancelled'), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
+      return `<div class="pl-tech"><div class="pl-th"><b>👷 ${esc(jbName(techBy[id]))}</b><span class="pl-st ${acc ? 'accepted' : ''}">${acc ? '✋ קיבל את הסידור' : 'עוד לא אישר'}</span>
+          <div class="pl-bar"><i style="width:${act.length ? Math.round(dn * 100 / act.length) : 0}%"></i></div><b>${dn}/${act.length} בוצעו</b></div>
+        ${A.map(j => `<div class="pl-it ${esc(j.status)}"><span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
+          <div class="pl-tx"><b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
+            <small>${esc([j.company, j.work_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + esc(dtl(j.done_at)) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
+          <div style="display:flex;gap:6px;align-items:center"><span class="pl-st ${esc(j.status)}">${ST[j.status] || ''}</span>${j.status === 'sent' || j.status === 'accepted' ? `<button class="btn sm bad" data-pdel="${esc(j.id)}">🗑️ מחק משימה</button>` : ''}</div></div>`).join('')}</div>`; }).join('') || '<div class="empty">אין משימות ביום הזה</div>'}`;
+  box.querySelectorAll('[data-pday]').forEach(b => b.onclick = () => { plDay = b.dataset.pday; plPaintList(); });
+  box.querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'למחוק? בטוח'; setTimeout(() => { if (document.body.contains(b)) { b.dataset.sure = ''; b.textContent = '🗑️ מחק משימה'; } }, 4000); return; }
+    b.disabled = true;
+    const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(b.dataset.pdel)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) });
+    if (!r.ok) { b.disabled = false; showToast('המחיקה נכשלה'); return; }
+    const j = jbPlan.find(x => x.id === b.dataset.pdel); if (j) j.status = 'cancelled';
+    showToast('המשימה נמחקה – היא נעלמת מהטכנאי'); plPaintList();
+  });
 }
 </script>
 </body>
