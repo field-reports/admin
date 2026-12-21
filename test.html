@@ -394,6 +394,8 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
 .row .appr-note { flex-basis: auto; margin-inline-start: 4px; font-size: 13px; }
 .sv-pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; border: 1px solid transparent; }
 .sv-pill.on { background: #dcfce7; color: #166534; border-color: #86efac; }
+.sh-man { margin-inline-start: 6px; padding: 2px 9px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; background: #fff; color: #15803d; border: 1px solid #86efac; }
+.sh-man:hover { background: #dcfce7; }
 .sh-pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; animation: shpulse 2.4s ease-in-out infinite; }
 @keyframes shpulse { 50% { box-shadow: 0 0 0 4px rgba(239,68,68,.15); } }
 .sv-pill.off { background: transparent; color: #94a3b8; border-color: #cbd5e1; font-weight: 600; }
@@ -2857,7 +2859,7 @@ function shareWhy(r, part = '') {   // למה כן / לא מסומן – מוצ�
   if (!SHARES) return 'לא נבדק – אין גישה לטבלת השיתופים (report_shares)';
   const raw = rawOf(r); if (!raw || shVer(raw.appv) < shVer('2026.12.17-2')) return 'לא נבדק – נשלח מגרסת אפליקציה ישנה';
   const got = SHARES.get(String(r.report_id));
-  if (got && got.size) return 'שותף: ' + [...got.values()].map(x => (x.part || '') + ' ' + (x.via === 'copy' ? '(העתקה)' : '') + ' ' + (x.shared_at ? fdt(x.shared_at) : '')).join(' · ');
+  if (got && got.size) return 'שותף: ' + [...got.values()].map(x => (x.part || '') + ' ' + (x.via === 'copy' ? '(העתקה)' : /^manual/.test(x.via || '') ? '(סומן ידנית ע״י ' + (String(x.via).slice(7) || 'המשרד') + ')' : '') + ' ' + (x.shared_at ? fdt(x.shared_at) : '')).join(' · ');
   const t = shTime(r); if (!t) return 'לא נבדק – אין זמן קליטה לדיווח';
   if (Date.now() - t < 15 * 60000) return 'עוד לא שותף (התווית תופיע 15 דקות אחרי הקליטה)';
   return 'לא שותף';
@@ -2872,7 +2874,29 @@ function shareMissing(r, part = '') {
   if (isCabAct(r)) return !(got.has('ארון') && got.has('הפעלה'));
   return false;
 }
-const sharePill = (r, part = '') => shareMissing(r, part) ? `<span class="sh-pill" title="הטכנאי לא שיתף את ${part === 'cab' ? 'PDF הארון' : part === 'act' ? 'PDF ההפעלה' : 'הדיווח'} מהאפליקציה (וואטסאפ)">⚠️ לא שותף בוואטסאפ</span>` : '';
+const sharePill = (r, part = '') => shareMissing(r, part) ? `<span class="sh-pill" title="הטכנאי לא שיתף את ${part === 'cab' ? 'PDF הארון' : part === 'act' ? 'PDF ההפעלה' : 'הדיווח'} מהאפליקציה (וואטסאפ)">⚠️ לא שותף בוואטסאפ</span>${typeof canApprove === 'function' && canApprove() ? `<button type="button" class="sh-man" title="הדיווח נשלח ללקוח בדרך אחרת – לסמן כשותף (נרשם מי סימן ומתי)" onclick="event.stopPropagation();markShared('${esc(r.report_id)}','${part}')">✓ סמן כשותף</button>` : ''}` : '';
+/* 21.12: סימון ידני "שותף" – לדיווח שנשלח ללקוח בדרך אחרת (העברה, צילום מסך...). נרשם בטבלת השיתופים עם מי סימן */
+const shParts = (r, part) => part === 'cab' ? ['ארון'] : part === 'act' ? ['הפעלה'] : isCabAct(r) ? ['ארון', 'הפעלה'] : ['דוח'];
+async function markShared(rid, part) {
+  const r = (reports || []).find(x => String(x.report_id) === String(rid)); if (!r) return;
+  const got = (SHARES && SHARES.get(String(rid))) || new Map(), parts = shParts(r, part).filter(p => !got.has(p));
+  if (!parts.length) return;
+  if (!(await dlg({ title: 'סימון כשותף', text: `לסמן שהדיווח${parts.length === 1 && parts[0] !== 'דוח' ? ' (' + parts[0] + ')' : ''} נשלח ללקוח?\nיירשם שסומן ידנית על ידך.`, ok: '✓ סמן כשותף' }))) return;
+  const via = 'manual:' + (savedBy() || ''), at = new Date().toISOString();
+  const res = await api(`${SB}/rest/v1/report_shares?on_conflict=report_id,part`, { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(parts.map(p => ({ report_id: String(rid), part: p, via, shared_at: at }))) });
+  if (!res.ok) { showToast('הסימון נכשל'); return; }
+  if (SHARES) { if (!SHARES.has(String(rid))) SHARES.set(String(rid), new Map()); parts.forEach(p => SHARES.get(String(rid)).set(p, { report_id: String(rid), part: p, via, shared_at: at })); }
+  showToast('סומן כשותף'); try { refresh(); } catch (e) {}
+  if ($('#modal') && $('#modal').classList.contains('open')) { try { openDetail(rid); } catch (e) {} }
+}
+async function unmarkShared(rid) {
+  if (!(await dlg({ title: 'ביטול סימון ידני', text: 'לבטל את הסימון הידני "שותף" בדיווח הזה?', ok: 'בטל סימון' }))) return;
+  const res = await api(`${SB}/rest/v1/report_shares?report_id=eq.${encodeURIComponent(rid)}&via=like.manual*`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+  let n = 0; try { n = (await res.json()).length; } catch (e) {}
+  if (!res.ok || !n) { showToast('הביטול נכשל – ודא שהרצת את supabase_share_manual.sql'); return; }
+  const got = SHARES && SHARES.get(String(rid)); if (got) [...got.keys()].forEach(k => { if (/^manual/.test(got.get(k).via || '')) got.delete(k); });
+  showToast('הסימון בוטל'); try { refresh(); } catch (e) {} if ($('#modal') && $('#modal').classList.contains('open')) { try { openDetail(rid); } catch (e) {} }
+}
 
 /* ===== שורת דיווח קומפקטית + לחצני פעולה בצד, ובחירה מרובה ===== */
 let sel = new Set();
@@ -4823,6 +4847,8 @@ async function openDetail(id, part) {
     <div class="meta-box">
       <div class="lbl">📤 שיתוף בוואטסאפ</div>
       <div class="val">${esc(shareWhy(r))}</div>
+      ${canApprove() && shareMissing(r) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="markShared('${esc(r.report_id)}','')">✓ סמן כשותף</button>` : ''}
+      ${canApprove() && SHARES && [...((SHARES.get(String(r.report_id)) || new Map()).values())].some(x => /^manual/.test(x.via || '')) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="unmarkShared('${esc(r.report_id)}')">↩️ בטל סימון ידני</button>` : ''}
     </div>` : '') + (gps ? `
     <div class="meta-box" style="border-color:${gpsUnver(r) ? 'var(--warn,#d97706)' : 'var(--ok)'};grid-column:1/-1">
       <div class="lbl">🧭 נ.צ – נקודת ציון (${esc(gpsSrcLbl(gps))})</div>
