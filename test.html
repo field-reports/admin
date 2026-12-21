@@ -509,6 +509,9 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
 }
 
 .sheet-header {
+  position: sticky; top: 0; z-index: 6;   /* 21.12: הפס הכחול נשאר למעלה, רק התוכן נגלל */
+  border-radius: 19px 19px 0 0;
+  box-shadow: 0 4px 14px rgba(15,23,42,.18);
   background: linear-gradient(135deg, var(--pri), var(--pri-hover));
   color: var(--pri-tx);
   padding: 24px 28px;
