@@ -7355,6 +7355,7 @@ async function renderTeam() {
 #hd-bar{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-inline-start:5px solid #0f4c81;border-radius:var(--radius);padding:10px 14px;margin-bottom:12px}
 #hd-bar.closed{border-inline-start-color:var(--ok,#059669)}
 #hd-bar b{font-size:15px}#hd-bar span{color:var(--mut);font-size:13px}
+#hd-bar .hd-u{color:var(--tx,inherit);font-size:15px;font-weight:800}
 #hd-bar .btn{margin-inline-start:auto}
 .hd-tag{background:rgba(15,76,129,.14)!important;color:#0f4c81!important;font-weight:700}
 html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
@@ -7379,6 +7380,15 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
   }
   const shifted = r => { const k = hotDay(r); return k && k !== String(r.date || '').slice(0, 10) ? { ...r, date: k } : r; };
   const acts = rows => rows.reduce((s, r) => { try { return s + (+wtRow(r)[15] || 0); } catch (e) { return s; } }, 0);
+  // יח״ד – אותו חישוב כמו באקסל "הפעלות HOT לפי יישוב": רק בדיווחים שיש בהם הפעלה
+  const unitsOf = r => {
+    const d = rawOf(r); if (d && d.units != null && String(d.units).trim() !== '') return Number(d.units) || 0;
+    const h = linesOf(r).find(l => /^כמות יח״ד( שהארונית משחררת)?$/.test(String(l[0] || '').trim())); return h ? (Number(String(joinV(h[1])).trim()) || 0) : 0;
+  };
+  const sumTxt = rows => {
+    const A = rows.filter(r => acts([r]) > 0), u = A.reduce((s, r) => s + unitsOf(r), 0), no = A.filter(r => !unitsOf(r)).length;
+    return { a: acts(rows), u, no: no ? ` (${no === 1 ? 'הפעלה אחת' : no + ' הפעלות'} בלי יח״ד רשום)` : '' };
+  };
   const dm = k => dmy(k).slice(0, 5), hm = t => new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });
   const wd = k => 'יום ' + ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'][new Date(k + 'T12:00:00').getDay()];
 
@@ -7408,8 +7418,8 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
     try {
       await loadDays(); await reloadReports(); refresh();   // קודם מרעננים – נסגר בדיוק מה שרואים על המסך
       const k = curDay(); if (days.has(k)) { showToast('היום כבר נסגר'); return; }
-      const last = allReports.reduce((m, r) => Math.max(m, +r.id || 0), 0), rows = ofDay(k), nx = nextWork(k);
-      if (!(await dlg({ title: `לסגור את ${wd(k)} ${dm(k)}?`, text: `ביום הזה יש ${rows.length} דיווחי HOT, מתוכם ${acts(rows)} הפעלות. כל דיווח HOT שייכנס מעכשיו ייספר ל${wd(nx)} ${dm(nx)}.`, ok: 'סגור את היום' }))) return;
+      const last = allReports.reduce((m, r) => Math.max(m, +r.id || 0), 0), rows = ofDay(k), nx = nextWork(k), T = sumTxt(rows);
+      if (!(await dlg({ title: `לסגור את ${wd(k)} ${dm(k)}?`, text: `ביום הזה יש ${rows.length} דיווחי HOT, מתוכם ${T.a} הפעלות, סה״כ ${T.u} יח״ד${T.no}. כל דיווח HOT שייכנס מעכשיו ייספר ל${wd(nx)} ${dm(nx)}.`, ok: 'סגור את היום' }))) return;
       const r = await api(`${SB}/rest/v1/rpc/hot_day_close`, { method: 'POST', body: JSON.stringify({ p_day: k, p_last_id: last }) });
       const j = r.ok ? await r.json() : null;
       await loadDays(); await reloadReports().catch(() => {}); refresh();
@@ -7443,14 +7453,14 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
       list.prepend(bar); return;
     }
     if (!can) return;
-    const k = curDay(), c = days.get(k), rows = ofDay(k), a = acts(rows);
+    const k = curDay(), c = days.get(k), rows = ofDay(k), T = sumTxt(rows), sum = `${rows.length} דיווחים, ${T.a} הפעלות · <strong class="hd-u">${T.u} יח״ד</strong>${T.no}`;
     if (c) {
       const nx = nextWork(k), mv = reports.filter(r => !isTestRep(r) && isHot(r) && +r.id > +c.last_report_id && hotDay(r) === nx).length;
       bar.className = 'closed';
-      bar.innerHTML = `<b>✓ יום HOT ${dm(k)} נסגר ב-${hm(c.closed_at)}</b><span>${c.closed_name ? 'סגירה: ' + esc(c.closed_name) + ' · ' : ''}${rows.length} דיווחים, ${a} הפעלות · ${mv ? (mv === 1 ? 'דיווח אחד שהגיע אחרי נספר ל-' : mv + ' דיווחים שהגיעו אחרי נספרים ל-') + dm(nx) : 'דיווחים חדשים ייספרו ל-' + dm(nx)}</span><button type="button" class="btn sm" id="hd-undo">ביטול הסגירה</button>`;
+      bar.innerHTML = `<b>✓ יום HOT ${dm(k)} נסגר ב-${hm(c.closed_at)}</b><span>${c.closed_name ? 'סגירה: ' + esc(c.closed_name) + ' · ' : ''}${sum} · ${mv ? (mv === 1 ? 'דיווח אחד שהגיע אחרי נספר ל-' : mv + ' דיווחים שהגיעו אחרי נספרים ל-') + dm(nx) : 'דיווחים חדשים ייספרו ל-' + dm(nx)}</span><button type="button" class="btn sm" id="hd-undo">ביטול הסגירה</button>`;
     } else {
       const cr = rows.filter(r => shifted(r) !== r).length;
-      bar.innerHTML = `<b>HOT היום ${dm(k)}</b><span>${rows.length} דיווחים, ${a} הפעלות${cr ? ` · ${cr} מהם עברו מיום קודם` : ''}</span><button type="button" class="btn pri" id="hd-close">🔒 סגירת יום</button>`;
+      bar.innerHTML = `<b>HOT היום ${dm(k)}</b><span>${sum}${cr ? ` · ${cr} מהם עברו מיום קודם` : ''}</span><button type="button" class="btn pri" id="hd-close">🔒 סגירת יום</button>`;
     }
     list.prepend(bar);
     const g = id => document.getElementById(id);
