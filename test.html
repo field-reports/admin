@@ -7351,5 +7351,160 @@ async function renderTeam() {
   L.querySelectorAll('[data-tmn]').forEach(a => a.onclick = e => { e.preventDefault(); goList({ c: a.dataset.tmn }); });
 }
 </script>
+<style>
+#hd-bar{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-inline-start:5px solid #0f4c81;border-radius:var(--radius);padding:10px 14px;margin-bottom:12px}
+#hd-bar.closed{border-inline-start-color:var(--ok,#059669)}
+#hd-bar b{font-size:15px}#hd-bar span{color:var(--mut);font-size:13px}
+#hd-bar .btn{margin-inline-start:auto}
+.hd-tag{background:rgba(15,76,129,.14)!important;color:#0f4c81!important;font-weight:700}
+html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
+</style>
+<script>
+/* ===== 21.12 "סגירת יום HOT" (בניסיון – test.html בלבד; דורש supabase_day_close.sql) =====
+   מורשה לוחץ "סגירת יום": דיווחי HOT (אופטיקה) שנקלטים אחרי הלחיצה נספרים ליום העבודה הבא (חמישי → ראשון).
+   התאריך שהטכנאי דיווח לא משתנה. "יום הספירה" משפיע רק על: סינון לפי תאריך ברשימה, סיכום יומי/שבועי, אקסל "הפעלות HOT לפי יישוב".
+   התחשבנות, תשלום לקבלנים ואקסל חודשי – ממשיכים לפי תאריך הביצוע. */
+(() => {
+  let days = new Map(), can = false, state = '', busy = false;   // state: ok / missing
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const nextWork = k => { const d = new Date(k + 'T12:00:00'); do d.setDate(d.getDate() + 1); while (d.getDay() > 4); return iso(d); };   // מדלג על שישי ושבת
+  // היום לפי שעון ישראל. עד 4 בבוקר – עדיין סוגרים את אתמול
+  const curDay = () => new Date(Date.now() - 4 * 36e5).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' });
+  const isHot = r => /hot|הוט/i.test(String(r.company || '')) && !isMtRep(r);
+  function hotDay(r) {
+    let k = String(r.date || '').slice(0, 10);
+    if (!days.size || !/^\d{4}-\d{2}-\d{2}$/.test(k) || !isHot(r)) return k;
+    for (let i = 0; i < 400 && days.has(k) && +r.id > +days.get(k).last_report_id; i++) k = nextWork(k);
+    return k;
+  }
+  const shifted = r => { const k = hotDay(r); return k && k !== String(r.date || '').slice(0, 10) ? { ...r, date: k } : r; };
+  const acts = rows => rows.reduce((s, r) => { try { return s + (+wtRow(r)[15] || 0); } catch (e) { return s; } }, 0);
+  const dm = k => dmy(k).slice(0, 5), hm = t => new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });
+  const wd = k => 'יום ' + ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'][new Date(k + 'T12:00:00').getDay()];
+
+  async function loadDays() {
+    if (!session) return false;
+    try {
+      const r = await api(`${SB}/rest/v1/hot_day_closes?select=*&order=day.desc&limit=400`);
+      if (!r.ok) { const was = state; if (r.status === 404) { state = 'missing'; days = new Map(); can = false; } return was !== state; }
+      const j = await r.json(), sig = m => [...m.values()].map(x => x.day + ':' + x.last_report_id).join();
+      const m = new Map(j.map(x => [String(x.day), x])), ch = sig(m) !== sig(days) || state !== 'ok';
+      const c = await api(`${SB}/rest/v1/rpc/hot_day_can`, { method: 'POST', body: '{}' });
+      const nc = c.ok ? (await c.json()) === true : can, ch2 = nc !== can;
+      days = m; can = nc; state = 'ok';
+      return ch || ch2;
+    } catch (e) { return false; }
+  }
+  async function reloadReports() {
+    const r = await api(`${SB}/rest/v1/reports?select=*&order=id.desc&limit=2000`);
+    if (!r.ok) throw new Error('reports');
+    const seen = new Map(); (await r.json()).forEach(x => { if (!seen.has(x.report_id)) seen.set(x.report_id, x); });
+    setReps([...seen.values()]);
+  }
+  const ofDay = k => reports.filter(r => !isTestRep(r) && isHot(r) && hotDay(r) === k);
+
+  async function closeDay() {
+    if (busy) return; busy = true;
+    try {
+      await loadDays(); await reloadReports(); refresh();   // קודם מרעננים – נסגר בדיוק מה שרואים על המסך
+      const k = curDay(); if (days.has(k)) { showToast('היום כבר נסגר'); return; }
+      const last = allReports.reduce((m, r) => Math.max(m, +r.id || 0), 0), rows = ofDay(k), nx = nextWork(k);
+      if (!(await dlg({ title: `לסגור את ${wd(k)} ${dm(k)}?`, text: `ביום הזה יש ${rows.length} דיווחי HOT, מתוכם ${acts(rows)} הפעלות. כל דיווח HOT שייכנס מעכשיו ייספר ל${wd(nx)} ${dm(nx)}.`, ok: 'סגור את היום' }))) return;
+      const r = await api(`${SB}/rest/v1/rpc/hot_day_close`, { method: 'POST', body: JSON.stringify({ p_day: k, p_last_id: last }) });
+      const j = r.ok ? await r.json() : null;
+      await loadDays(); await reloadReports().catch(() => {}); refresh();
+      showToast(j === true ? `היום נסגר. דיווחי HOT חדשים נספרים ל-${dm(nx)}` : j === false ? 'היום כבר נסגר על ידי מנהל אחר' : 'הסגירה נכשלה – נסה שוב');
+    } catch (e) { showToast('הסגירה נכשלה – בדוק חיבור לאינטרנט'); } finally { busy = false; }
+  }
+  async function reopenDay() {
+    if (busy) return; busy = true;
+    try {
+      const k = curDay();
+      if (!(await dlg({ title: 'לבטל את סגירת היום?', text: `דיווחים שעברו ליום הבא יחזרו להיספר ל${wd(k)} ${dm(k)}.`, ok: 'בטל את הסגירה', danger: true }))) return;
+      const r = await api(`${SB}/rest/v1/rpc/hot_day_reopen`, { method: 'POST', body: JSON.stringify({ p_day: k }) });
+      await loadDays(); refresh(); showToast(r.ok ? 'הסגירה בוטלה – היום פתוח' : 'הביטול נכשל – נסה שוב');
+    } catch (e) { showToast('הביטול נכשל – בדוק חיבור לאינטרנט'); } finally { busy = false; }
+  }
+
+  function paint() {
+    const old = document.getElementById('hd-bar'); if (old) old.remove();
+    const list = document.getElementById('list'); if (!list || view !== 'list' || deptOf() === 'hotmt') return;
+    // תווית בשורה של דיווח שעבר ליום הבא (לכל המנהלים)
+    const by = new Map(reports.map(r => [String(r.report_id), r]));
+    list.querySelectorAll('.row[data-id]').forEach(el => {
+      const r = by.get(el.dataset.id), s = r && shifted(r); if (!r || s === r) return;
+      const t = document.createElement('span'); t.className = 'badge hd-tag'; t.textContent = 'נספר ל-' + dm(s.date); t.title = 'הדיווח נקלט אחרי סגירת היום. תאריך הביצוע לא השתנה';
+      const box = el.querySelector('.meta-end'); if (box) box.prepend(t);
+    });
+    const bar = document.createElement('div'); bar.id = 'hd-bar';
+    if (state === 'missing') {
+      if (!jbIsAvi()) return;
+      bar.innerHTML = '<b>סגירת יום HOT</b><span>כדי להפעיל: להריץ פעם אחת את supabase_day_close.sql ב-Supabase</span>';
+      list.prepend(bar); return;
+    }
+    if (!can) return;
+    const k = curDay(), c = days.get(k), rows = ofDay(k), a = acts(rows);
+    if (c) {
+      const nx = nextWork(k), mv = reports.filter(r => !isTestRep(r) && isHot(r) && +r.id > +c.last_report_id && hotDay(r) === nx).length;
+      bar.className = 'closed';
+      bar.innerHTML = `<b>✓ יום HOT ${dm(k)} נסגר ב-${hm(c.closed_at)}</b><span>${c.closed_name ? 'סגירה: ' + esc(c.closed_name) + ' · ' : ''}${rows.length} דיווחים, ${a} הפעלות · ${mv ? (mv === 1 ? 'דיווח אחד שהגיע אחרי נספר ל-' : mv + ' דיווחים שהגיעו אחרי נספרים ל-') + dm(nx) : 'דיווחים חדשים ייספרו ל-' + dm(nx)}</span><button type="button" class="btn sm" id="hd-undo">ביטול הסגירה</button>`;
+    } else {
+      const cr = rows.filter(r => shifted(r) !== r).length;
+      bar.innerHTML = `<b>HOT היום ${dm(k)}</b><span>${rows.length} דיווחים, ${a} הפעלות${cr ? ` · ${cr} מהם עברו מיום קודם` : ''}</span><button type="button" class="btn pri" id="hd-close">🔒 סגירת יום</button>`;
+    }
+    list.prepend(bar);
+    const g = id => document.getElementById(id);
+    if (g('hd-close')) g('hd-close').onclick = closeDay;
+    if (g('hd-undo')) g('hd-undo').onclick = reopenDay;
+  }
+
+  const oList = renderList; renderList = function () { const x = oList.apply(this, arguments); try { paint(); } catch (e) { console.error(e); } return x; };
+  // סינון "מתאריך / עד" ברשימה – לפי יום הספירה
+  const oMatch = matchF; matchF = r => oMatch(fFrom || fTo ? shifted(r) : r);
+  // סיכום יומי / שבועי
+  const oPs = psHtml; psHtml = function () { const keep = reports; reports = keep.map(shifted); try { return oPs.apply(this, arguments); } finally { reports = keep; } };
+  // אקסל "הפעלות HOT לפי יישוב"
+  const oMon = renderMonthly; renderMonthly = function () {
+    const x = oMon.apply(this, arguments), b = document.getElementById('m-hotact');
+    if (b && !b._hd) { const f = b.onclick; b._hd = 1; b.onclick = async e => {
+      if (!(await needLibs())) return;
+      const keep = reports, mine = keep.map(shifted); reports = mine;
+      try { await f.call(b, e); } finally { if (reports === mine) reports = keep; } }; }
+    return x;
+  };
+  // מסך משתמשים: מי מורשה לסגור יום (רק מנהל מערכת מסמן)
+  const oUsers = renderUsers; renderUsers = async function () {
+    await oUsers.apply(this, arguments);
+    if (view !== 'users' || userRole !== 'admin' || state !== 'ok') return;
+    try {
+      const r = await api(`${SB}/rest/v1/profiles?select=id,role,day_closer`); if (!r.ok) return;
+      const m = new Map((await r.json()).map(u => [u.id, u])), T = document.querySelector('#list table.work-table'); if (!T || T.querySelector('.hd-th')) return;
+      const th = document.createElement('th'); th.className = 'hd-th'; th.textContent = 'סגירת יום HOT'; T.querySelector('thead tr').lastElementChild.before(th);
+      T.querySelectorAll('tbody tr').forEach(tr => {
+        const s = tr.querySelector('[data-save]'), u = s && m.get(s.dataset.save), td = document.createElement('td'); td.style.textAlign = 'center';
+        if (u && (u.role === 'admin' || u.role === 'manager')) {
+          const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!u.day_closer; c.style.cssText = 'width:20px;height:20px'; c.title = 'נשמר מיד';
+          c.onchange = async () => {
+            const d = await api(`${SB}/rest/v1/profiles?id=eq.${encodeURIComponent(u.id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ day_closer: c.checked }) }).catch(() => null);
+            const j = d && d.ok ? await d.json() : [], ok = j.length && !!j[0].day_closer === c.checked;
+            if (!ok) c.checked = !c.checked; showToast(ok ? 'ההרשאה נשמרה' : 'השמירה נכשלה'); loadDays();
+          };
+          td.append(c);
+        } else td.textContent = '—';
+        tr.lastElementChild.before(td);
+      });
+    } catch (e) {}
+  };
+
+  let lastLoad = 0;
+  const tick = async () => {
+    if (!session || typeof view === 'undefined' || !document.getElementById('list') || document.visibilityState !== 'visible' || busy || Date.now() - lastLoad < 55000) return;
+    lastLoad = Date.now();
+    if (await loadDays() && view === 'list' && !document.querySelector('.dlg-ov') && !($('#modal') && $('#modal').classList.contains('open'))) refresh();
+  };
+  setInterval(tick, 2000);
+  window._hotDay = { hotDay, nextWork, curDay };   // לבדיקות
+})();
+</script>
 </body>
 </html>
