@@ -393,6 +393,8 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
 .row .appr-note { flex-basis: auto; margin-inline-start: 4px; font-size: 13px; }
 .sv-pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; border: 1px solid transparent; }
 .sv-pill.on { background: #dcfce7; color: #166534; border-color: #86efac; }
+.sh-man { margin-inline-start: 6px; padding: 2px 9px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; background: #fff; color: #15803d; border: 1px solid #86efac; }
+.sh-man:hover { background: #dcfce7; }
 .sh-pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; animation: shpulse 2.4s ease-in-out infinite; }
 @keyframes shpulse { 50% { box-shadow: 0 0 0 4px rgba(239,68,68,.15); } }
 .sv-pill.off { background: transparent; color: #94a3b8; border-color: #cbd5e1; font-weight: 600; }
@@ -508,6 +510,9 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
 }
 
 .sheet-header {
+  position: sticky; top: 0; z-index: 6;   /* 21.12: הפס הכחול נשאר למעלה, רק התוכן נגלל */
+  border-radius: 19px 19px 0 0;
+  box-shadow: 0 4px 14px rgba(15,23,42,.18);
   background: linear-gradient(135deg, var(--pri), var(--pri-hover));
   color: var(--pri-tx);
   padding: 24px 28px;
@@ -978,6 +983,8 @@ header .btn.bad { background: rgba(251,113,133,.18); color: #fecdd3; border-colo
 /* 14.12 מעבר מחלקה – אופטיקה / תחזוקת HOT */
 .side .tabs .btn.dept-btn { background: linear-gradient(135deg, #f97316, #ea580c) !important; color: #fff !important; font-weight: 800; margin-bottom: 8px; justify-content: center; box-shadow: 0 4px 14px rgba(234, 88, 12, .3); }
 .side .tabs .btn.dept-btn.on { background: var(--card-alt) !important; color: var(--tx) !important; box-shadow: none; border: 1px dashed #ea580c; }
+.side .tabs .btn.dept-btn:hover:not(:disabled) { background: linear-gradient(135deg, #ea580c, #c2410c) !important; color: #fff !important; }   /* 21.12: במעבר עכבר הכפתור נשאר כתום והטקסט נראה */
+.side .tabs .btn.dept-btn.on:hover:not(:disabled) { background: var(--card) !important; color: var(--tx) !important; }
 .dept-tag { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; font-weight: 800; text-align: center; padding: 10px 12px; border-radius: 9px; margin-bottom: 8px; }
 body.dept-mt header { background: linear-gradient(120deg, #9a3412, #ea580c) !important; }
 .mt-banner { display: flex; align-items: center; gap: 8px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-weight: 800; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px; }
@@ -1241,6 +1248,8 @@ input[type=date]::-webkit-datetime-edit { direction: ltr; unicode-bidi: isolate;
   .row-side { width: auto; }
   .row-info { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.htk-doc{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:110px;border-radius:12px;background:#fff7ed;border:2px solid #fdba74;color:#9a3412;font-weight:900;font-size:16px;text-decoration:none}
+.htk-doc small{font-weight:700;color:#c2410c;text-decoration:underline}
 </style>
 </head>
 <body>
@@ -1553,6 +1562,7 @@ let fCompany = '', fContractor = '', fProject = '', fCity = '', fFrom = '', fTo 
 var fStatus = '', fSaved = '';
 var admOpen = false;
 let view = (() => { try { const v = sessionStorage.getItem('dash_view'); sessionStorage.removeItem('dash_view'); return v || 'list'; } catch (e) { return 'list'; } })(), galleryGroupBy = 'company_project', mapObj = null, mapTok = 0, leafletP = null, mapMode = 'all', cityMaps = [];
+var fltOpen = false;   // 21.12 'סינון ▾' – נשאר פתוח בין רענונים אם הפותח השאיר אותו פתוח
 
 function parseJ(v) { if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return null; } } return v; }
 function gpsOf(r) { const dt = parseJ(r.details); const g = dt && dt.gps; return g && g.latitude != null && g.longitude != null ? g : null; }
@@ -2046,33 +2056,27 @@ function renderShell(extra = '') {
       <div class="greet" id="greet">${greetHtml()}</div>
       ${session && session.email ? `<span class="user-badge">${esc(session.email)} <span class="role-pill">${esc(ROLE_LABELS[userRole] || userRole)}</span></span><span style="font-size:12px;font-weight:800;color:#fff;background:rgba(255,255,255,.2);padding:2px 10px;border-radius:999px;margin-inline-start:8px;white-space:nowrap">גרסת ניסיון · מבנה חדש</span>` : ''}
       <button type="button" class="btn" id="thT" title="החלפת מצב בהיר / כהה" aria-label="החלפת מצב בהיר / כהה"></button>
-      <button class="btn" id="rf" title="סנכרון נתונים מהשרת">${ic("refresh")} רענון</button>
+      <button class="btn" id="rf" title="רענון – משיכת הדיווחים האחרונים מהשרת (האתר מתרענן לבד כל 5 דקות)" aria-label="רענון">${ic("refresh")}</button>
       <button class="btn bad" id="lo">${ic("logout")} יציאה</button>
     </header>
     <div class="shell"><aside class="side">
       <div class="side-h">ניווט</div>
         <div class="tabs">
           ${userDept === 'hotmt' ? `<div class="dept-tag">🛠️ מחלקת תחזוקת HOT</div>` : `<button class="btn dept-btn${deptOf() === 'hotmt' ? ' on' : ''}" id="tdept">${deptOf() === 'hotmt' ? '↩ חזרה לאופטיקה' : '🛠️ תחזוקת HOT'}</button>`}
-          <button class="btn" id="tt">${ic("check")} טיפול <span class="nbadge" id="ttn" style="display:none"></span></button>
           ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">📥 תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
-          ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">📍 שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
-          <button class="btn" id="trs" style="color:#dc2626;font-weight:700">✕ לא אושרו <span class="nbadge" id="trsn" style="display:none;background:#dc2626"></span></button>
+          ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">📍 שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
           <button class="btn" id="tgrp">${ic("wrench")} ניהול <span class="nbadge" id="tgn" style="display:none"></span> <span id="tgar" style="margin-inline-start:auto;font-size:11px">${admOpen ? '▲' : '▼'}</span></button>
           ${userRole === 'admin' || isMtMgr() ? `<button class="btn adm-sub" id="tu"${admOpen ? '' : ' hidden'}>${ic("users")} משתמשים <span class="nbadge" id="tun" style="display:none"></span></button>` : ''}
           ${userRole === 'admin' ? `<button class="btn adm-sub" id="tn"${admOpen ? '' : ' hidden'}>${ic("bell")} הודעות</button>` : ''}
           ${admPushOk() ? `<button class="btn adm-sub" id="tb"${admOpen ? '' : ' hidden'}>${admPushLabel()}</button>` : ''}
-          <button class="btn adm-sub" id="ta"${admOpen ? '' : ' hidden'}>${ic("chart")} ניתוח וסטטיסטיקה</button>
-          ${userRole === 'admin' ? `<button class="btn adm-sub" id="ts"${admOpen ? '' : ' hidden'}>${ic("folder")} נפח אחסון</button>` : ''}
+          ${userRole === 'admin' || userRole === 'manager' ? `<button class="btn adm-sub" id="ta"${admOpen ? '' : ' hidden'}>${ic("chart")} ביצועי צוות</button>` : ''}
+          ${userRole === 'admin' ? `<button class="btn adm-sub" id="tt"${admOpen ? '' : ' hidden'}>🧰 מצב המערכת</button>` : ''}
           ${userRole === 'admin' ? `<button class="btn adm-sub" id="tlog"${admOpen ? '' : ' hidden'}>📋 יומן פעולות</button><button class="btn adm-sub" id="tbin"${admOpen ? '' : ' hidden'}>🗑️ סל מחזור</button>` : ''}
           <button class="btn adm-sub" id="tmfa"${admOpen ? '' : ' hidden'}>🔐 אימות דו-שלבי</button>
         </div>
-      <div class="side-h">ייצוא</div>
-      <div class="side-ex">
-        <button class="btn ok" id="e2" title="ייצוא לפי הסינון והחיפוש הנוכחיים. אקסל חודשי להתחשבנות נמצא במסך 'סיכום חודשי'">${ic("download")} ייצוא אקסל</button>
-      </div>
     </aside>
     <main>
       ${extra}
@@ -2082,6 +2086,12 @@ function renderShell(extra = '') {
         <div class="search-wrap">
           <input class="search" id="q" placeholder="חיפוש חכם: קבלן, פרויקט, עיר, כתובת, חברה, סעיף עבודה או מזהה דיווח..." value="${esc(query)}">
         </div>
+        <div class="flt-row">
+          <div class="quick-dates">
+            <button type="button" class="btn sm" id="qd-today">היום</button>
+            <button type="button" class="btn sm" id="qd-7">7 ימים</button>
+            <button type="button" class="btn sm" id="qd-30">30 ימים</button>
+          </div>
         <div class="filters">
           <select id="fk"><option value="">כל החברות</option>${companies.map(n => `<option value="${esc(n)}"${n === fCompany ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <select id="fp"><option value="">${isMtView() ? 'כל המתחמים' : 'כל הפרויקטים'}</option>${projects.map(n => `<option value="${esc(n)}"${n === fProject ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
@@ -2089,18 +2099,13 @@ function renderShell(extra = '') {
           <select id="fct"><option value="">כל הערים</option>${cities.map(n => `<option value="${esc(n)}"${n === fCity ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <label>מתאריך <input type="date" id="ff" value="${esc(fFrom)}"></label>
           <label>עד <input type="date" id="ft" value="${esc(fTo)}"></label>
-          <div class="quick-dates">
-            <button type="button" class="btn sm" id="qd-today">היום</button>
-            <button type="button" class="btn sm" id="qd-7">7 ימים</button>
-            <button type="button" class="btn sm" id="qd-30">30 ימים</button>
-            <button type="button" class="btn sm bad" id="fx">✕ ניקוי</button>
-          </div>
+          <button type="button" class="btn sm bad" id="fx">✕ ניקוי</button>
+        </div>
         </div>
         <div class="quick-dates view-chips">
           <button type="button" class="btn sm" id="tw">${ic("clock")} ממתינים לאישור <span class="nbadge" id="twn"></span></button>
           <button type="button" class="btn sm" id="trj">✕ לא אושרו <span class="nbadge" id="trjn"></span></button>
           <button type="button" class="btn sm" id="tns">💾 טרם נשמרו בשרת <span class="nbadge" id="tnsn"></span></button>
-          <button type="button" class="btn sm" id="tg">${ic("image")} תצוגת תמונות</button>
         </div>
         <div class="chips" id="chips"></div>
       </div>
@@ -2136,23 +2141,22 @@ function renderShell(extra = '') {
   if ($('#trs')) $('#trs').onclick = showRejected;
   if ($('#trj')) $('#trj').onclick = () => { if (fStatus === 'rejected') { fStatus = ''; view = 'list'; refresh(); } else showRejected(); };   // 15.12 כל מה שסומן "לא אושר"
   $('#tns').onclick = () => { view = 'list'; fSaved = fSaved === 'no' ? '' : 'no'; refresh(); };
-  $('#tg').onclick = () => { view = 'gallery'; refresh(); };
   $('#tm').onclick = () => { view = 'map'; refresh(); if (canApprove()) startLocSync(); };
-  $('#ta').onclick = () => { admOpen = true; view = 'analytics'; refresh(); };
+  if ($('#ta')) $('#ta').onclick = () => { admOpen = true; view = 'analytics'; refresh(); };
   if ($('#tu')) $('#tu').onclick = () => { admOpen = true; view = 'users'; refresh(); };
   if ($('#tmfa')) $('#tmfa').onclick = () => { admOpen = true; view = 'mfa'; refresh(); };
   if ($('#tlog')) $('#tlog').onclick = () => { admOpen = true; view = 'log'; refresh(); };
   if ($('#tbin')) $('#tbin').onclick = () => { admOpen = true; view = 'bin'; refresh(); };
   if ($('#tbk')) $('#tbk').onclick = () => backupReports();
   if ($('#tn')) $('#tn').onclick = () => { admOpen = true; view = 'msgs'; refresh(); };
-  if ($('#ts')) $('#ts').onclick = () => { admOpen = true; view = 'storage'; refresh(); };
+
   if ($('#tb')) $('#tb').onclick = enableAdminPush;
-  if ($('#tt')) $('#tt').onclick = () => { view = 'todo'; refresh(); };
+  if ($('#tt')) $('#tt').onclick = () => { admOpen = true; view = 'todo'; refresh(); };
+
   if ($('#ttk')) $('#ttk').onclick = () => { view = 'tasks'; refresh(); };
   if ($('#tjb')) $('#tjb').onclick = () => { view = 'jobs'; refresh(); };   // 19.12 שיבוצי עבודה   // 16.12 תקלות מוקצות לטכנאי תחזוקה
   if ($('#tmo')) $('#tmo').onclick = () => { view = 'monthly'; refresh(); };
   if ($('#tgrp')) $('#tgrp').onclick = () => { admOpen = !admOpen; document.querySelectorAll('.adm-sub').forEach(b => { b.hidden = !admOpen; }); const ar = document.getElementById('tgar'); if (ar) ar.textContent = admOpen ? '▲' : '▼'; };
-  $('#e2').onclick = exportExcelStyled;
   refresh();
 }
 
@@ -2246,9 +2250,8 @@ function _refreshInner() {
   { const nsN = reports.reduce((n, r) => n + (isSaved(r) ? 0 : isCabAct(r) ? ['cab', 'act'].filter(p => !partSaved(r, p)).length : 1), 0), tn = $('#tnsn'); if (tn) { tn.textContent = nsN; tn.style.display = nsN ? '' : 'none'; } $('#tns').classList.toggle('pri', view === 'list' && fSaved === 'no'); }
   $('#tl').classList.toggle('pri', view === 'list' && fStatus !== 'rejected');
   if ($('#trs')) $('#trs').classList.toggle('pri', view === 'list' && fStatus === 'rejected');
-  $('#tg').classList.toggle('pri', view === 'gallery');
   $('#tm').classList.toggle('pri', view === 'map' || view === 'places');
-  $('#ta').classList.toggle('pri', view === 'analytics');
+  if ($('#ta')) $('#ta').classList.toggle('pri', view === 'analytics');
   if ($('#tu')) $('#tu').classList.toggle('pri', view === 'users');
   if ($('#tmfa')) $('#tmfa').classList.toggle('pri', view === 'mfa');
   if ($('#tlog')) $('#tlog').classList.toggle('pri', view === 'log');
@@ -2259,8 +2262,8 @@ function _refreshInner() {
   if ($('#tmo')) $('#tmo').classList.toggle('pri', view === 'monthly');
   if ($('#ttk')) $('#ttk').classList.toggle('pri', view === 'tasks');
   if ($('#tjb')) { $('#tjb').classList.toggle('pri', view === 'jobs'); if (typeof jobsBadge === 'function') jobsBadge(); }
-  if ($('#tgrp')) $('#tgrp').classList.toggle('pri', view === 'storage' || view === 'users' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'msgs' || view === 'analytics');
-  if ($('#tt')) { $('#tt').classList.toggle('pri', view === 'todo'); const _n = reports.filter(r => !r.approval_status).length, _e = $('#ttn'); if (_e) { _e.textContent = _n; _e.style.display = _n ? '' : 'none'; } }
+  if ($('#tgrp')) $('#tgrp').classList.toggle('pri', view === 'todo' || view === 'storage' || view === 'users' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'msgs' || view === 'analytics');
+  if ($('#tt')) $('#tt').classList.toggle('pri', view === 'todo' || view === 'storage');
 
   if (view !== 'map') {
     mapTok++;
@@ -2268,7 +2271,7 @@ function _refreshInner() {
   }
   if (view !== 'list') { const sb = document.getElementById('selbar'); if (sb) sb.remove(); }
 
-  { const hideTop = view === 'jobs'; const sx = $('#stats'), cc = document.querySelector('.controls-card'); if (sx) sx.style.display = hideTop ? 'none' : ''; if (cc) cc.style.display = hideTop ? 'none' : ''; }   // 19.12 מסך שיבוצים – בלי כרטיסי הסטטיסטיקה והחיפוש
+  { const hideTop = view === 'jobs' || view === 'analytics' || view === 'todo' || view === 'storage'; const sx = $('#stats'), cc = document.querySelector('.controls-card'); if (sx) sx.style.display = hideTop ? 'none' : ''; if (cc) cc.style.display = hideTop ? 'none' : ''; }   // 19.12 מסך שיבוצים – בלי כרטיסי הסטטיסטיקה והחיפוש
   if (view === 'map') renderMap(rows);
   else if (view === 'places') renderPlaces(rows);
   else if (view === 'users' && userRole === 'admin') renderUsers();
@@ -2278,12 +2281,12 @@ function _refreshInner() {
   else if (view === 'bin' && userRole === 'admin') renderBin();
   else if (view === 'msgs' && userRole === 'admin') renderMsgs();
   else if (view === 'storage' && userRole === 'admin') renderStorage();
-  else if (view === 'todo') renderTodo();
+  else if (view === 'todo' && userRole === 'admin') renderTodo();
   else if (view === 'tasks' && deptOf() === 'hotmt' && typeof renderHotTasks === 'function') renderHotTasks();
   else if (view === 'jobs' && JOBS_ON && typeof renderJobs === 'function') renderJobs();
   else if (view === 'monthly') renderMonthly();
   else if (view === 'gallery') renderGalleryHub(rows);
-  else if (view === 'analytics') renderAnalytics(rows);
+  else if (view === 'analytics' && (userRole === 'admin' || userRole === 'manager')) renderTeam();   // 21.12 ביצועי צוות
   else renderList(rows);
 }
 
@@ -2343,23 +2346,16 @@ async function renderTodo() {
   const ageCol = a => a === null || a >= 3 ? 'var(--bad,#dc2626)' : a === 0 ? 'var(--ok,#16a34a)' : 'var(--mut)';
   const sample = (arr) => arr.slice(0, 8).map(r => line(`<span style="font-weight:600">${esc(r.project || r.report_id || '')}</span><span style="color:var(--mut);font-size:12px">${esc(r.contractor_name || '')} · ${esc(r.date || '')}</span>`, `data-op="${esc(r.report_id)}" role="button" tabindex="0"`)).join('') + (arr.length > 8 ? `<div style="color:var(--mut);font-size:12px;padding-top:6px">ועוד ${arr.length - 8}…</div>` : '');
   const todo = [];
-  $('#list').innerHTML =
-    card('🔔 מה דורש טיפול עכשיו',
-      line(`<span>⏳ דיווחים ממתינים לאישור</span><b>${pend.length}</b><span style="margin-inline-start:auto">${pend.length ? '<button class="btn sm pri" id="td-p">הצג</button>' : '<span style="color:var(--ok,#16a34a)">✓ הכול מטופל</span>'}</span>`)
+  /* 21.12 סבב ניקוי: המסך הפך ל"מצב המערכת" (רק מנהל מערכת, בקבוצת ניהול). האישורים ובקרת האיכות עברו לראש מסך הדיווחים */
+  $('#list').innerHTML = card('🧰 מצב המערכת',
+      line(`<span>📦 נפח אחסון (תמונות ונתונים)</span><span style="margin-inline-start:auto"><button class="btn sm" id="td-st">הצג</button></span>`)
       + (userRole === 'admin' ? line(`<span>🔑 בקשות איפוס סיסמה</span><b>${reqN}</b><span style="margin-inline-start:auto">${reqN ? '<button class="btn sm pri" id="td-r">פתח</button>' : '<span style="color:var(--ok,#16a34a)">✓ אין</span>'}</span>`) : '')
-      + line(`<span>📍 דיווחים ללא GPS (30 יום)</span><b>${noGps.length}</b>`) + line(`<span>📷 דיווחים ללא תמונות (30 יום)</span><b>${noPh.length}</b>`)
-      + line(`<span>⚠️ כפולים אפשריים שממתינים לאישור</span><b>${qDup.length}</b>`) + line(`<span>📍 מיקום לא מאומת (30 יום)</span><b>${qUnv.length}</b>`) + line(`<span>🕓 תמונות שלא צולמו בתאריך הביצוע (30 יום)</span><b>${qOld.length}</b>`) + line(`<span>🏙️ ערים שלא ברשימה (30 יום)</span><b>${offC.size}</b>`) + line(`<span>🏠 כתובות לא מאומתות (30 יום)</span><b>${qAddr.length}</b>`), (pend.length || reqN || qDup.length) ? 'var(--warn)' : '')
-    + card('👷 מתי כל קבלן דיווח לאחרונה', (crows.length ? crows.map(c => line(`<span style="font-weight:600;min-width:120px">${esc(c.n)}</span><span style="color:${ageCol(c.a)};font-weight:600">${ageTxt(c.a)}</span><span style="color:var(--mut);font-size:12px">${c.d ? c.d.toLocaleDateString('he-IL') : ''}</span><span style="margin-inline-start:auto"><button class="btn sm" data-tc="${esc(c.n)}">הצג דיווחים</button></span>`)).join('') : '<div style="color:var(--mut);margin-top:8px">אין קבלנים להצגה</div>')
+      , reqN ? 'var(--warn)' : '');
+  if (false) card('👷 מתי כל קבלן דיווח לאחרונה', (crows.length ? crows.map(c => line(`<span style="font-weight:600;min-width:120px">${esc(c.n)}</span><span style="color:${ageCol(c.a)};font-weight:600">${ageTxt(c.a)}</span><span style="color:var(--mut);font-size:12px">${c.d ? c.d.toLocaleDateString('he-IL') : ''}</span><span style="margin-inline-start:auto"><button class="btn sm" data-tc="${esc(c.n)}">הצג דיווחים</button></span>`)).join('') : '<div style="color:var(--mut);margin-top:8px">אין קבלנים להצגה</div>')
       + '<small style="color:var(--mut);display:block;margin-top:8px">באדום: 3 ימים ומעלה בלי דיווח (סופי שבוע נספרים).</small>')
-    + (noGps.length ? card('📍 ללא GPS – 30 הימים האחרונים', sample(noGps)) : '')
-    + (noPh.length ? card('📷 ללא תמונות – 30 הימים האחרונים', sample(noPh)) : '')
-    + (qDup.length ? card('⚠️ כפולים אפשריים – אותו מספר ואותו סוג עבודה', sample(qDup), 'var(--bad,#dc2626)') : '')
-    + (qUnv.length ? card('📍 מיקום לא מאומת – 30 הימים האחרונים', sample(qUnv)) : '')
-    + (qOld.length ? card('🕓 תמונות שלא צולמו בתאריך הביצוע – 30 הימים האחרונים', sample(qOld)) : '')
-    + (offC.size ? card('🏙️ ערים שלא ברשימה – אפשר להוסיף בלחיצה', [...offC].sort((a, b) => b[1] - a[1]).map(([c, n]) => line(`<span style="font-weight:600">${esc(c)}</span><span style="color:var(--mut);font-size:12px">${n} דיווחים</span><span style="margin-inline-start:auto">${addCityBtn(c)}</span>`)).join('')) : '')
-    + (qAddr.length ? card('🏠 כתובות לא מאומתות – 30 הימים האחרונים', sample(qAddr)) : '');
+
   const g = id => document.getElementById(id);
-  if (g('td-p')) g('td-p').onclick = () => goList({ st: 'pending' });
+  if (g('td-st')) g('td-st').onclick = () => { view = 'storage'; refresh(); };
   if (g('td-r')) g('td-r').onclick = () => { view = 'users'; refresh(); };
   document.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => goList({ c: b.dataset.tc }));
   document.querySelectorAll('[data-op]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => openDetail(b.dataset.op); });
@@ -2723,6 +2719,9 @@ async function renderUsers() {
   const hasLang = users.some(u => 'lang' in u);   // עמודת שפה קיימת (אחרי הרצת supabase_user_lang.sql)
   const hasHot = users.some(u => 'hot_mt' in u);
   const hasDept = users.some(u => 'dept' in u);
+  const hasTm = users.some(u => 'team_manager' in u);   // 21.12 מנהל צוות (supabase_team_manager.sql)
+  const mgrs = users.filter(u => u.role === 'admin' || u.role === 'manager');
+  const tmSel = u => u.role !== 'contractor' ? '<span style="color:var(--mut)">—</span>' : `<select data-tm="${esc(u.id)}"><option value="">—</option>${mgrs.map(m => `<option value="${esc(m.id)}"${m.id === u.team_manager ? ' selected' : ''}>${esc(m.full_name || m.email || '')}</option>`).join('')}</select>`;
   const isMtU = u => !!u.hot_mt || u.dept === 'hotmt';
   if (!uSel) uSel = deptOf() === 'hotmt' ? 'mt' : 'all';
   const shownU = uSel === 'mt' ? users.filter(isMtU) : uSel === 'opt' ? users.filter(u => u.dept !== 'hotmt') : users;
@@ -2749,13 +2748,14 @@ async function renderUsers() {
       <small style="color:var(--mut)">המשתמש נוצר כ"קבלן" וללא גישה לדיווחים עד שתגדיר לו תפקיד / שם קבלן כאן למטה.</small>
     </div>
     ${uTabs}<div style="overflow-x:auto"><table class="work-table">
-      <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>תפקיד</th><th>שם קבלן (כפי שמופיע בדיווחים)</th>${hasLang ? '<th>שפת אפליקציה</th>' : ''}${hasHot ? '<th>פיילוט תחזוקת HOT</th>' : ''}${hasDept ? '<th>אתר ניהול – מחלקה</th>' : ''}<th></th></tr></thead>
+      <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>תפקיד</th><th>שם קבלן (כפי שמופיע בדיווחים)</th>${hasLang ? '<th>שפת אפליקציה</th>' : ''}${hasTm ? '<th>מנהל צוות</th>' : ''}${hasHot ? '<th>פיילוט תחזוקת HOT</th>' : ''}${hasDept ? '<th>אתר ניהול – מחלקה</th>' : ''}<th></th></tr></thead>
       <tbody>${shownU.map(u => `<tr>
         <td style="direction:ltr;text-align:right">${esc(u.email || '')}${u.id === userId ? ' <span class="role-pill">אתה</span>' : ''}</td>
         <td><input data-fn="${esc(u.id)}" value="${esc(u.full_name || '')}" placeholder="שם להצגה בברכה"></td>
         <td><select data-role="${esc(u.id)}"${u.id === userId ? ' disabled title="לא ניתן לשנות את התפקיד של עצמך"' : ''}>${opts(u.role)}</select></td>
         <td><input data-cn="${esc(u.id)}" value="${esc(u.contractor_name || '')}" placeholder="רק לתפקיד קבלן"></td>
         ${hasLang ? `<td>${langSel(u)}</td>` : ''}
+        ${hasTm ? `<td>${tmSel(u)}</td>` : ''}
         ${hasHot ? `<td style="text-align:center"><input type="checkbox" data-hot="${esc(u.id)}"${u.hot_mt ? ' checked' : ''} style="width:20px;height:20px"></td>` : ''}
         ${hasDept ? `<td>${deptSel(u)}</td>` : ''}
         <td style="white-space:nowrap"><button class="btn sm pri" data-save="${esc(u.id)}">שמירה</button> <button class="btn sm" data-pw="${esc(u.id)}" data-em="${esc(u.email || '')}" title="קביעת סיסמה חדשה ואימות המשתמש">איפוס סיסמה</button>${u.id !== userId && u.role !== 'admin' ? ` <button class="btn sm bad" style="background:var(--bad);color:#fff;border-color:var(--bad)" data-del="${esc(u.id)}" data-em="${esc(u.email || '')}" title="מחיקת המשתמש (הדיווחים שלו נשארים)">מחיקה</button>` : ''}</td>
@@ -2771,6 +2771,8 @@ async function renderUsers() {
     if (fnEl) body.full_name = fnEl.value.trim() || null;
     const lgEl = document.querySelector(`[data-lang="${id}"]`);
     if (lgEl) body.lang = lgEl.value === 'ru' ? 'ru' : 'he';
+    const tmEl = document.querySelector(`[data-tm="${id}"]`);
+    if (tmEl) body.team_manager = tmEl.value || null;
     const hotEl = document.querySelector(`[data-hot="${id}"]`);
     if (hotEl) body.hot_mt = !!hotEl.checked;
     const dpEl = document.querySelector(`[data-dept="${id}"]`);
@@ -2856,7 +2858,7 @@ function shareWhy(r, part = '') {   // למה כן / לא מסומן – מוצ�
   if (!SHARES) return 'לא נבדק – אין גישה לטבלת השיתופים (report_shares)';
   const raw = rawOf(r); if (!raw || shVer(raw.appv) < shVer('2026.12.17-2')) return 'לא נבדק – נשלח מגרסת אפליקציה ישנה';
   const got = SHARES.get(String(r.report_id));
-  if (got && got.size) return 'שותף: ' + [...got.values()].map(x => (x.part || '') + ' ' + (x.via === 'copy' ? '(העתקה)' : '') + ' ' + (x.shared_at ? fdt(x.shared_at) : '')).join(' · ');
+  if (got && got.size) return 'שותף: ' + [...got.values()].map(x => (x.part || '') + ' ' + (x.via === 'copy' ? '(העתקה)' : /^manual/.test(x.via || '') ? '(סומן ידנית ע״י ' + (String(x.via).slice(7) || 'המשרד') + ')' : '') + ' ' + (x.shared_at ? fdt(x.shared_at) : '')).join(' · ');
   const t = shTime(r); if (!t) return 'לא נבדק – אין זמן קליטה לדיווח';
   if (Date.now() - t < 15 * 60000) return 'עוד לא שותף (התווית תופיע 15 דקות אחרי הקליטה)';
   return 'לא שותף';
@@ -2871,7 +2873,29 @@ function shareMissing(r, part = '') {
   if (isCabAct(r)) return !(got.has('ארון') && got.has('הפעלה'));
   return false;
 }
-const sharePill = (r, part = '') => shareMissing(r, part) ? `<span class="sh-pill" title="הטכנאי לא שיתף את ${part === 'cab' ? 'PDF הארון' : part === 'act' ? 'PDF ההפעלה' : 'הדיווח'} מהאפליקציה (וואטסאפ)">⚠️ לא שותף בוואטסאפ</span>` : '';
+const sharePill = (r, part = '') => shareMissing(r, part) ? `<span class="sh-pill" title="הטכנאי לא שיתף את ${part === 'cab' ? 'PDF הארון' : part === 'act' ? 'PDF ההפעלה' : 'הדיווח'} מהאפליקציה (וואטסאפ)">⚠️ לא שותף בוואטסאפ</span>${typeof canApprove === 'function' && canApprove() ? `<button type="button" class="sh-man" title="הדיווח נשלח ללקוח בדרך אחרת – לסמן כשותף (נרשם מי סימן ומתי)" onclick="event.stopPropagation();markShared('${esc(r.report_id)}','${part}')">✓ סמן כשותף</button>` : ''}` : '';
+/* 21.12: סימון ידני "שותף" – לדיווח שנשלח ללקוח בדרך אחרת (העברה, צילום מסך...). נרשם בטבלת השיתופים עם מי סימן */
+const shParts = (r, part) => part === 'cab' ? ['ארון'] : part === 'act' ? ['הפעלה'] : isCabAct(r) ? ['ארון', 'הפעלה'] : ['דוח'];
+async function markShared(rid, part) {
+  const r = (reports || []).find(x => String(x.report_id) === String(rid)); if (!r) return;
+  const got = (SHARES && SHARES.get(String(rid))) || new Map(), parts = shParts(r, part).filter(p => !got.has(p));
+  if (!parts.length) return;
+  if (!(await dlg({ title: 'סימון כשותף', text: `לסמן שהדיווח${parts.length === 1 && parts[0] !== 'דוח' ? ' (' + parts[0] + ')' : ''} נשלח ללקוח?\nיירשם שסומן ידנית על ידך.`, ok: '✓ סמן כשותף' }))) return;
+  const via = 'manual:' + (savedBy() || ''), at = new Date().toISOString();
+  const res = await api(`${SB}/rest/v1/report_shares?on_conflict=report_id,part`, { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(parts.map(p => ({ report_id: String(rid), part: p, via, shared_at: at }))) });
+  if (!res.ok) { showToast('הסימון נכשל'); return; }
+  if (SHARES) { if (!SHARES.has(String(rid))) SHARES.set(String(rid), new Map()); parts.forEach(p => SHARES.get(String(rid)).set(p, { report_id: String(rid), part: p, via, shared_at: at })); }
+  showToast('סומן כשותף'); try { refresh(); } catch (e) {}
+  if ($('#modal') && $('#modal').classList.contains('open')) { try { openDetail(rid); } catch (e) {} }
+}
+async function unmarkShared(rid) {
+  if (!(await dlg({ title: 'ביטול סימון ידני', text: 'לבטל את הסימון הידני "שותף" בדיווח הזה?', ok: 'בטל סימון' }))) return;
+  const res = await api(`${SB}/rest/v1/report_shares?report_id=eq.${encodeURIComponent(rid)}&via=like.manual*`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+  let n = 0; try { n = (await res.json()).length; } catch (e) {}
+  if (!res.ok || !n) { showToast('הביטול נכשל – ודא שהרצת את supabase_share_manual.sql'); return; }
+  const got = SHARES && SHARES.get(String(rid)); if (got) [...got.keys()].forEach(k => { if (/^manual/.test(got.get(k).via || '')) got.delete(k); });
+  showToast('הסימון בוטל'); try { refresh(); } catch (e) {} if ($('#modal') && $('#modal').classList.contains('open')) { try { openDetail(rid); } catch (e) {} }
+}
 
 /* ===== שורת דיווח קומפקטית + לחצני פעולה בצד, ובחירה מרובה ===== */
 let sel = new Set();
@@ -4822,6 +4846,8 @@ async function openDetail(id, part) {
     <div class="meta-box">
       <div class="lbl">📤 שיתוף בוואטסאפ</div>
       <div class="val">${esc(shareWhy(r))}</div>
+      ${canApprove() && shareMissing(r) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="markShared('${esc(r.report_id)}','')">✓ סמן כשותף</button>` : ''}
+      ${canApprove() && SHARES && [...((SHARES.get(String(r.report_id)) || new Map()).values())].some(x => /^manual/.test(x.via || '')) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="unmarkShared('${esc(r.report_id)}')">↩️ בטל סימון ידני</button>` : ''}
     </div>` : '') + (gps ? `
     <div class="meta-box" style="border-color:${gpsUnver(r) ? 'var(--warn,#d97706)' : 'var(--ok)'};grid-column:1/-1">
       <div class="lbl">🧭 נ.צ – נקודת ציון (${esc(gpsSrcLbl(gps))})</div>
@@ -4869,7 +4895,6 @@ async function openDetail(id, part) {
       <div class="detail-section" style="margin-bottom:0">
         <div class="section-title">
           <span>📷 תיעוד מצולם מהשטח</span>
-          <button class="btn sm" id="share-rep">📤 שיתוף פרטי דיווח</button>
         </div>
         <div id="ph" class="msg">טוען תמונות מהשרת…</div>
       </div>
@@ -4877,8 +4902,8 @@ async function openDetail(id, part) {
 
     <div class="actions-footer">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn pri" id="pr">🖨️ הפקת PDF / הדפסה נקייה</button>
         ${isCabAct(r) && dPart ? `<button class="btn" id="${dPart === 'cab' ? 'svc' : 'sva'}">${partSaved(r, dPart) ? '✅ PDF ' + (dPart === 'cab' ? 'ארון' : 'הפעלה') + ' נשמר – שוב' : '💾 שמירה בשם – PDF ' + (dPart === 'cab' ? 'ארון' : 'הפעלה') + '…'}</button>` : isCabAct(r) ? `<button class="btn" id="svc">${partSaved(r, 'cab') ? '✅ PDF ארון נשמר – שוב' : '💾 שמירה בשם – PDF ארון…'}</button><button class="btn" id="sva">${partSaved(r, 'act') ? '✅ PDF הפעלה נשמר – שוב' : '💾 שמירה בשם – PDF הפעלה…'}</button>` : `<button class="btn" id="sv">${isSaved(r) ? '✅ נשמר – שמירה בשם שוב' : '💾 שמירה בשם (PDF)…'}</button>`}
+        <details class="pr-more"><summary class="btn" title="עוד אפשרויות">▾</summary><button class="btn sm" id="pr">🖨️ הדפסה בלבד – בלי סימון "נשמר"</button></details>
         ${canApprove() ? `<button class="btn" id="sm">${isSaved(r) || partOn ? '↩️ בטל סימון "נשמר בשרת"' + (partOn ? (dPart ? (dPart === 'cab' ? ' – ארון' : ' – הפעלה') : '') : '') : '☑️ סמן כנשמר בשרת החברה'}</button>` : ''}
         ${isSaved(r) ? `<span style="align-self:center;font-size:12.5px;color:#166534;font-weight:700">💾 נשמר בשרת ${esc(savedInfo(r))}</span>` : ''}
         <button class="btn" id="cl">סגירה</button>
@@ -4893,7 +4918,7 @@ async function openDetail(id, part) {
   $('#cl').onclick = closeModal;
   $('#cl-top').onclick = closeModal;
 
-  $('#share-rep').onclick = async () => {
+  if ($('#share-rep')) $('#share-rep').onclick = async () => {   // 21.12: הכפתור הוסר מהחלון
     const summaryText = `דוח ביצוע עבודה #${r.report_id}\nפרויקט: ${r.project || '—'}\nחברה: ${r.company || '—'}\nקבלן: ${r.contractor_name || '—'}\nתאריך: ${r.date || '—'}\nכתובת: ${[r.city, r.address].filter(Boolean).join(', ') || '—'}` + (gps ? `\nנ.צ: ${ncText(gps)}\n${mapUrl}` : '') +
       (lines.length ? `\n\nפירוט עבודות:\n` + lines.map(([k, v]) => `• ${k}: ${joinV(v)}`).join('\n') : '');
     if (navigator.share) {
@@ -5421,7 +5446,7 @@ start();
     const list = document.getElementById('list'); if (!list) return;
     const n = pending().length;
     const top = document.createElement('div');
-    top.innerHTML = n ? `<button class="btn pri" id="td-quick" style="width:100%;padding:14px;font-size:16px;margin-bottom:14px">⚡ אישור מהיר – ${n} ממתינים</button>` : '';
+    top.innerHTML = '';   // 21.12: "אישור מהיר" עבר לפס שבראש מסך הדיווחים
     list.prepend(top);
     if (n) document.getElementById('td-quick').onclick = openQuick;
 
@@ -6247,7 +6272,7 @@ async function htkInsert(items, rep) {
   if (!htkHasFt) items = items.map(({ fault_type, ...x }) => x);
   let r = await api(`${SB}/rest/v1/hot_tasks`, { method: 'POST', headers: { Prefer: rep ? 'return=representation' : 'return=minimal' }, body: JSON.stringify(items) });
   if (!r.ok && htkHasFt) { let t = ''; try { t = await r.clone().text(); } catch (e) {} if (/fault_type/.test(t)) { htkHasFt = false; return htkInsert(items, rep); } }
-  if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/hot_tasks/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_hot_tasks.sql ב-Supabase' : 'השליחה נכשלה' + (m ? ': ' + m : '')); return false; }
+  if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/\blat\b|\blng\b/.test(m) ? 'כדי לשלוח מיקום צריך להריץ קודם את supabase_hot_tasks_geo.sql' : /hot_tasks/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_hot_tasks.sql ב-Supabase' : 'השליחה נכשלה' + (m ? ': ' + m : '')); return false; }
   if (rep) { try { return await r.json(); } catch (e) { return []; } }
   return true;
 }
@@ -6255,7 +6280,17 @@ async function htkInsert(items, rep) {
 /* ===== 17.12 תמונות לתקלה – המנהל מצרף, הטכנאי רואה באפליקציה (לצפייה בלבד) =====
    נשמרות בתיקייה הפרטית task-photos/<מזהה התקלה>/ (supabase_hot_task_photos.sql) ורשימתן בעמודה hot_tasks.photos */
 const TPB = 'task-photos';
+/* 21.12: לתקלה בודדת אפשר לצרף גם PDF ואקסל (לא רק תמונות) */
+const HTK_ACC = 'image/*,.pdf,.xlsx,.xls,.csv,application/pdf';
+const HTK_MIME = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel', csv: 'text/csv' };
+const htkExt = n => (String(n || '').split('.').pop() || '').toLowerCase();
+const htkIsImgF = f => /^image\//.test(f.type) || /^(jpe?g|png|webp|heic|heif)$/.test(htkExt(f.name));
+const htkOkF = f => htkIsImgF(f) || !!HTK_MIME[htkExt(f.name)];
+const htkIsDoc = p => !!HTK_MIME[htkExt(p)];
+const htkDocIc = p => htkExt(p) === 'pdf' ? '📄' : '📊';
+const htkDocLbl = (p, k) => `${htkDocIc(p)} ${htkExt(p) === 'pdf' ? 'PDF' : 'Excel'} ${k + 1}`;
 async function htkShrink(f) {
+  if (!htkIsImgF(f)) return f;
   try {
     const bmp = await createImageBitmap(f);
     const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
@@ -6269,11 +6304,11 @@ async function htkShrink(f) {
 async function htkUpload(taskId, files, cur) {
   const paths = [...(cur || [])]; let bad = 0;
   for (const f of files) {
-    const b = await htkShrink(f);
-    const ext = b.type === 'image/jpeg' ? 'jpg' : ((f.name || '').split('.').pop() || 'jpg').toLowerCase();
+    const b = await htkShrink(f), doc = !htkIsImgF(f);
+    const ext = doc ? htkExt(f.name) : b.type === 'image/jpeg' ? 'jpg' : (htkExt(f.name) || 'jpg');
     const pth = `${taskId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
     try {
-      const r = await api(`${SB}/storage/v1/object/${TPB}/${pth}`, { method: 'POST', headers: { 'Content-Type': b.type || 'image/jpeg', 'x-upsert': 'false' }, body: b });
+      const r = await api(`${SB}/storage/v1/object/${TPB}/${pth}`, { method: 'POST', headers: { 'Content-Type': doc ? HTK_MIME[ext] : (b.type || 'image/jpeg'), 'x-upsert': 'false' }, body: b });
       if (r.ok) paths.push(pth); else bad++;
     } catch (e) { bad++; }
   }
@@ -6288,7 +6323,7 @@ async function htkSign(paths) {
   } catch (e) {}
   return o;
 }
-const htkUpMsg = res => res.ok ? 'התמונות נשמרו – הטכנאי יראה אותן בתקלה' : !res.saved ? 'שמירת התמונות נכשלה – ודא שהרצת את supabase_hot_task_photos.sql' : `${res.bad} תמונות לא עלו – נסה שוב`;
+const htkUpMsg = res => res.ok ? 'הקבצים נשמרו – הטכנאי יראה אותם בתקלה' : !res.saved ? 'שמירת הקבצים נכשלה – ודא שהרצת את supabase_hot_task_photos.sql' : `${res.bad} קבצים לא עלו – אם זה PDF/אקסל, ודא שהרצת את supabase_task_files.sql`;
 function htkPhotos(t) {
   const ov = document.createElement('div'); ov.className = 'dlg-ov'; ov.setAttribute('dir', 'rtl');
   document.body.appendChild(ov);
@@ -6297,10 +6332,10 @@ function htkPhotos(t) {
     const ps = Array.isArray(t.photos) ? t.photos : [];
     ov.innerHTML = '<div class="dlg" style="width:min(640px,100%)"><h3>📷 טוען…</h3></div>';
     const urls = await htkSign(ps);
-    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📷 תמונות לתקלה · טיקט ${esc(t.ticket || '—')}</h3>
-      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div><img src="${esc(urls[p] || '')}" data-hpv="${k}" alt="תמונה ${k + 1}"><button class="btn sm bad" data-hpd="${k}">מחק</button></div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות לתקלה הזו</div>'}</div>
-      <small style="color:var(--mut)">הטכנאי רואה את התמונות בתקלה באפליקציה – לצפייה בלבד, הן לא נכנסות לדיווח ולא להתחשבנות.</small>
-      <div class="dlg-act">${t.status === 'open' ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונות<input type="file" accept="image/*" multiple hidden data-hpa></label><small style="color:var(--mut);align-self:center">או גרור לכאן כמה תמונות / הדבק צילום מסך</small>` : ''}<button class="btn" data-hpx>סגור</button></div></div>`;
+    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📎 תמונות וקבצים לתקלה · טיקט ${esc(t.ticket || '—')}</h3>
+      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div>${htkIsDoc(p) ? `<a class="htk-doc" href="${esc(urls[p] || '#')}" target="_blank" rel="noopener">${htkDocLbl(p, k)}<small>פתח</small></a>` : `<img src="${esc(urls[p] || '')}" data-hpv="${k}" alt="תמונה ${k + 1}">`}<button class="btn sm bad" data-hpd="${k}">מחק</button></div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות או קבצים לתקלה הזו</div>'}</div>
+      <small style="color:var(--mut)">הטכנאי רואה את התמונות והקבצים (PDF / אקסל) בתקלה באפליקציה – לצפייה בלבד, הם לא נכנסים לדיווח ולא להתחשבנות.</small>
+      <div class="dlg-act">${t.status === 'open' ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונה / PDF / אקסל<input type="file" accept="${HTK_ACC}" multiple hidden data-hpa></label><small style="color:var(--mut);align-self:center">או גרור לכאן כמה קבצים / הדבק צילום מסך</small>` : ''}<button class="btn" data-hpx>סגור</button></div></div>`;
     ov.querySelector('[data-hpx]').onclick = close;
     ov.onclick = e => { if (e.target === ov) close(); };
     ov.querySelectorAll('[data-hpv]').forEach(im => im.onclick = () => {
@@ -6313,13 +6348,13 @@ function htkPhotos(t) {
       const r = await api(`${SB}/rest/v1/hot_tasks?id=eq.${encodeURIComponent(t.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: rest }) });
       if (!r.ok) { showToast('המחיקה נכשלה'); return; }
       try { await api(`${SB}/storage/v1/object/${TPB}`, { method: 'DELETE', body: JSON.stringify({ prefixes: [pth] }) }); } catch (e) {}
-      t.photos = rest; showToast('התמונה נמחקה'); draw();
+      t.photos = rest; showToast('נמחק'); draw();
     });
     const inp = ov.querySelector('[data-hpa]');
     const addFiles = async list => {
-      const files = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || ''));
-      if (!files.length) { showToast('רק קבצי תמונה'); return; }
-      ov.querySelector('h3').textContent = `⏳ מעלה ${files.length} תמונות…`;
+      const files = [...(list || [])].filter(htkOkF);
+      if (!files.length) { showToast('רק תמונות, PDF או אקסל'); return; }
+      ov.querySelector('h3').textContent = `⏳ מעלה ${files.length} קבצים…`;
       const res = await htkUpload(t.id, files, ps);
       if (res.saved) t.photos = res.paths;
       showToast(htkUpMsg(res)); draw();
@@ -6391,8 +6426,9 @@ async function renderHotTasks() {
         <label>מס' הזמנה בזק<input id="hm-bezeq_order"></label>
         <label>הערות<input id="hm-notes"></label>
         <label>טכנאי *<select id="hm-to">${htkOpts('', true)}</select></label>
-        <label class="htk-drop htk-pdrop" id="hm-pdrop" style="grid-column:1/-1"><big>📷</big><b id="hm-pcnt">תמונות התקלה (לא חובה) – בחר או גרור לכאן כמה תמונות</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small>
-          <input type="file" id="hm-photos" accept="image/*" multiple hidden></label>
+        <label style="grid-column:1/-1">🎯 מיקום מדויק – נ.צ או קישור מגוגל מפות / Waze (לא חובה)<input id="hm-geo" dir="ltr" placeholder="32.7940, 34.9896  או הדבק קישור"><span class="jb-geo-st" id="hm-geo-st"></span></label>
+        <label class="htk-drop htk-pdrop" id="hm-pdrop" style="grid-column:1/-1"><big>📎</big><b id="hm-pcnt">תמונות / PDF / אקסל לתקלה (לא חובה) – בחר או גרור לכאן</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small>
+          <input type="file" id="hm-photos" accept="image/*,.pdf,.xlsx,.xls,.csv,application/pdf" multiple hidden></label>
       </div>
       <div style="margin-top:10px"><button class="btn pri" id="hm-add">📤 שליחה לטכנאי</button></div>
     </details>
@@ -6400,8 +6436,8 @@ async function renderHotTasks() {
       <div class="htk-head"><b>📋 תקלות שנשלחו</b>
         <div class="htk-tabs">${[['open', 'פתוחות'], ['done', 'בוצעו'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${htkTab === k ? ' pri' : ''}" data-htab="${k}">${l} (${tasks.filter(t => t.status === k).length})</button>`).join('')}</div></div>
       ${list.length ? `<div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th>טיקט</th><th>סוג</th><th>Optical / עוצמות</th><th>מתחם</th><th>עיר</th><th>כתובת</th><th>ארונית</th><th>תמונות</th><th>טכנאי</th><th>נשלח</th><th>סטטוס</th><th></th></tr></thead><tbody>
-        ${list.map(t => `<tr><td><b>${esc(t.ticket || '—')}</b></td><td>${esc(t.category || '')}</td><td>${esc(t.fault_type || '')}</td><td>${esc(t.mitcham || '')}</td><td>${esc(t.city || '')}</td><td>${esc([t.address, t.house].filter(Boolean).join(' '))}</td><td>${esc(t.cabinet || '')}</td>
-          <td>${(() => { const n = Array.isArray(t.photos) ? t.photos.length : 0; return n || t.status === 'open' ? `<button class="btn sm htk-pbtn${n ? ' pri' : ''}" data-hph="${esc(t.id)}">📷 ${n ? n : '+ צרף'}</button>` : ''; })()}</td>
+        ${list.map(t => `<tr><td><b>${esc(t.ticket || '—')}</b></td><td>${esc(t.category || '')}</td><td>${esc(t.fault_type || '')}</td><td>${esc(t.mitcham || '')}</td><td>${esc(t.city || '')}</td><td>${esc([t.address, t.house].filter(Boolean).join(' '))}${t.lat != null && t.lng != null ? ` <a href="${jbGeoUrl(t)}" target="_blank" rel="noopener" title="נקודה מדויקת – נשלחה לטכנאי">🎯</a>` : ''}</td><td>${esc(t.cabinet || '')}</td>
+          <td>${(() => { const n = Array.isArray(t.photos) ? t.photos.length : 0; return n || t.status === 'open' ? `<button class="btn sm htk-pbtn${n ? ' pri' : ''}" data-hph="${esc(t.id)}">📎 ${n ? n : '+ צרף'}</button>` : ''; })()}</td>
           <td>${t.status === 'open' ? `<select data-hre="${esc(t.id)}">${htkOpts(t.assigned_to, !techBy[t.assigned_to])}</select>` : esc(htkName(techBy[t.assigned_to]))}</td>
           <td>${dtl(t.created_at)}</td>
           <td><span class="htk-st ${t.status}">${t.status === 'open' ? 'פתוחה' : t.status === 'done' ? '✓ בוצעה' : 'בוטלה'}</span>${JOBS_ON && t.status === 'open' ? (t.accepted_at ? `<div style="font-size:12px;font-weight:800;color:#15803d">✋ התקבלה ${dtl(t.accepted_at)}</div>` : `<div style="font-size:12px;font-weight:800;color:#b91c1c">⏳ טרם אושרה</div>`) : ''}${t.status === 'done' && t.report_id ? `<div style="font-size:11px;color:var(--mut)">דיווח ${esc(t.report_id)}</div>` : ''}</td>
@@ -6438,8 +6474,8 @@ async function renderHotTasks() {
   $('#hm-category').onchange = ftSync; ftSync();
   // 17.12: תמונות לתקלה ידנית – בחירה, גרירה של כמה תמונות יחד או הדבקה; נצברות עד השליחה
   let hmFiles = [];
-  const hmShow = () => { const n = hmFiles.length; $('#hm-pcnt').textContent = n ? `📎 ${n} תמונות מוכנות לשליחה · אפשר להוסיף עוד` : 'תמונות התקלה (לא חובה) – בחר או גרור לכאן כמה תמונות'; };
-  const hmAdd = list => { const im = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '')); if (!im.length) { showToast('רק קבצי תמונה'); return; } hmFiles = hmFiles.concat(im); hmShow(); };
+  const hmShow = () => { const n = hmFiles.length; $('#hm-pcnt').textContent = n ? `📎 ${n} קבצים מוכנים לשליחה (${hmFiles.map(f => f.name).join(', ')}) · אפשר להוסיף עוד` : 'תמונות / PDF / אקסל לתקלה (לא חובה) – בחר או גרור לכאן'; };
+  const hmAdd = list => { const im = [...(list || [])].filter(htkOkF); if (!im.length) { showToast('רק תמונות, PDF או אקסל'); return; } hmFiles = hmFiles.concat(im); hmShow(); };
   { const pd = $('#hm-pdrop'), pi = $('#hm-photos');
     pi.onchange = () => { hmAdd(pi.files); pi.value = ''; };
     pd.ondragover = e => { e.preventDefault(); pd.classList.add('over'); };
@@ -6448,14 +6484,20 @@ async function renderHotTasks() {
     const det = pd.closest('details');
     document.onpaste = e => { if (view !== 'tasks' || !det || !det.open || document.querySelector('.dlg-ov')) return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { e.preventDefault(); hmAdd(fs); } };
   }
+  // 21.12: מיקום מדויק לתקלה (כמו בשיבוצים) – הטכנאי מקבל כפתור Waze לנקודה
+  $('#hm-geo').oninput = () => { const g = jbGeo($('#hm-geo').value), el = $('#hm-geo-st'); el.className = 'jb-geo-st' + (g && typeof g === 'object' ? ' ok' : g ? ' bad' : '');
+    el.textContent = !g ? '' : typeof g === 'object' ? `✓ זוהה: ${g.lat}, ${g.lng}` : g === 'short' ? 'קישור מקוצר – פתח אותו בדפדפן והעתק את הקישור המלא, או הדבק נ.צ' : 'לא זוהו קואורדינטות בתחומי הארץ'; };
   $('#hm-add').onclick = async () => {
     const x = {}; HTK_COLS.forEach(([k]) => { const el = document.getElementById('hm-' + k); x[k] = el ? el.value.trim() || null : null; });
     x.assigned_to = $('#hm-to').value;
     if (!x.ticket) { showToast("חסר מס' טיקט"); return; }
     if (!x.assigned_to) { showToast('בחר טכנאי'); return; }
+    const g = jbGeo($('#hm-geo').value);
+    if (g && typeof g !== 'object') { showToast('המיקום המדויק לא זוהה – תקן או מחק אותו'); $('#hm-geo').focus(); return; }
+    if (g) { x.lat = g.lat; x.lng = g.lng; }
     if (openTk.has(x.ticket) && !(await dlg({ title: 'טיקט כבר פתוח', text: 'הטיקט הזה כבר פתוח אצל טכנאי. לשלוח שוב?', ok: 'שלח בכל זאת' }))) return;
     const files = hmFiles.slice();
-    const b = $('#hm-add'); b.disabled = true; if (files.length) b.textContent = `⏳ שולח + מעלה ${files.length} תמונות…`;
+    const b = $('#hm-add'); b.disabled = true; if (files.length) b.textContent = `⏳ שולח + מעלה ${files.length} קבצים…`;
     const res = await htkInsert([x], !!files.length);
     b.disabled = false; b.textContent = '📤 שליחה לטכנאי';
     if (!res) return;
@@ -6561,15 +6603,15 @@ const jbGeoUrl = j => `https://www.google.com/maps/search/?api=1&query=${j.lat},
 async function jbUpload(jobId, files, cur) {
   const paths = [...(cur || [])]; let bad = 0;
   for (const f of files) {
-    const b = typeof htkShrink === 'function' ? await htkShrink(f) : f;
-    const ext = b.type === 'image/jpeg' ? 'jpg' : ((f.name || '').split('.').pop() || 'jpg').toLowerCase();
+    const b = await htkShrink(f), doc = !htkIsImgF(f);   // 21.12: גם PDF / אקסל
+    const ext = doc ? htkExt(f.name) : b.type === 'image/jpeg' ? 'jpg' : (htkExt(f.name) || 'jpg');
     const pth = `job-${jobId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-    try { const r = await api(`${SB}/storage/v1/object/task-photos/${pth}`, { method: 'POST', headers: { 'Content-Type': b.type || 'image/jpeg', 'x-upsert': 'false' }, body: b }); if (r.ok) paths.push(pth); else bad++; } catch (e) { bad++; }
+    try { const r = await api(`${SB}/storage/v1/object/task-photos/${pth}`, { method: 'POST', headers: { 'Content-Type': doc ? HTK_MIME[ext] : (b.type || 'image/jpeg'), 'x-upsert': 'false' }, body: b }); if (r.ok) paths.push(pth); else bad++; } catch (e) { bad++; }
   }
   const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(jobId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: paths }) });
   return { ok: r.ok && !bad, bad, paths, saved: r.ok };
 }
-const jbUpMsg = res => res.ok ? 'התמונות צורפו' : !res.saved ? 'צירוף התמונות נכשל – ודא שהרצת את supabase_jobs_photos.sql' : `${res.bad} תמונות לא עלו`;
+const jbUpMsg = res => res.ok ? 'הקבצים צורפו' : !res.saved ? 'צירוף הקבצים נכשל – ודא שהרצת את supabase_jobs_photos.sql' : `${res.bad} קבצים לא עלו`;
 async function jbSign(paths) {
   const o = {}; if (!paths.length) return o;
   try { const r = await api(`${SB}/storage/v1/object/sign/task-photos`, { method: 'POST', body: JSON.stringify({ expiresIn: 3600, paths }) }); if (r.ok) (await r.json()).forEach(x => { const u = x.signedURL || x.signedUrl; if (u) o[x.path] = /^https?:/.test(u) ? u : SB + '/storage/v1' + u; }); } catch (e) {}
@@ -6583,10 +6625,10 @@ function jbPhotos(j) {
     const ps = Array.isArray(j.photos) ? j.photos : [];
     ov.innerHTML = '<div class="dlg" style="width:min(640px,100%)"><h3>📷 טוען…</h3></div>';
     const urls = await jbSign(ps);
-    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📷 תמונות לשיבוץ · ${esc([j.address, j.house, j.city].filter(Boolean).join(' '))}</h3>
-      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div><img src="${esc(urls[p] || '')}" data-jpv="${k}" alt="תמונה ${k + 1}">${open ? `<button class="btn sm bad" data-jpd="${k}">מחק</button>` : ''}</div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות לשיבוץ הזה</div>'}</div>
-      <small style="color:var(--mut)">הטכנאי רואה את התמונות בכרטיס השיבוץ באפליקציה – לצפייה בלבד.</small>
-      <div class="dlg-act">${open ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונות<input type="file" accept="image/*" multiple hidden data-jpa></label>` : ''}<button class="btn" data-jpx>סגור</button></div></div>`;
+    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📎 תמונות וקבצים לשיבוץ · ${esc([j.address, j.house, j.city].filter(Boolean).join(' '))}</h3>
+      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div>${htkIsDoc(p) ? `<a class="htk-doc" href="${esc(urls[p] || '#')}" target="_blank" rel="noopener">${htkDocLbl(p, k)}<small>פתח</small></a>` : `<img src="${esc(urls[p] || '')}" data-jpv="${k}" alt="תמונה ${k + 1}">`}${open ? `<button class="btn sm bad" data-jpd="${k}">מחק</button>` : ''}</div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות או קבצים לשיבוץ הזה</div>'}</div>
+      <small style="color:var(--mut)">הטכנאי רואה את התמונות והקבצים (PDF / אקסל) בכרטיס השיבוץ באפליקציה – לצפייה בלבד.</small>
+      <div class="dlg-act">${open ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונה / PDF / אקסל<input type="file" accept="${HTK_ACC}" multiple hidden data-jpa></label>` : ''}<button class="btn" data-jpx>סגור</button></div></div>`;
     ov.querySelector('[data-jpx]').onclick = close;
     ov.onclick = e => { if (e.target === ov) close(); };
     ov.querySelectorAll('[data-jpv]').forEach(im => im.onclick = () => { const pv = document.createElement('div'); pv.className = 'htk-pv'; pv.innerHTML = `<img src="${esc(im.src)}" alt="">`; pv.onclick = () => pv.remove(); document.body.appendChild(pv); });
@@ -6596,10 +6638,10 @@ function jbPhotos(j) {
       const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(j.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: rest }) });
       if (!r.ok) { showToast('המחיקה נכשלה'); return; }
       try { await api(`${SB}/storage/v1/object/task-photos`, { method: 'DELETE', body: JSON.stringify({ prefixes: [pth] }) }); } catch (e) {}
-      j.photos = rest; showToast('התמונה נמחקה'); draw();
+      j.photos = rest; showToast('נמחק'); draw();
     });
     const inp = ov.querySelector('[data-jpa]');
-    const add = async list => { const fs = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '')); if (!fs.length) return; ov.querySelector('h3').textContent = `⏳ מעלה ${fs.length} תמונות…`; const res = await jbUpload(j.id, fs, ps); if (res.saved) j.photos = res.paths; showToast(jbUpMsg(res)); draw(); };
+    const add = async list => { const fs = [...(list || [])].filter(htkOkF); if (!fs.length) { showToast('רק תמונות, PDF או אקסל'); return; } ov.querySelector('h3').textContent = `⏳ מעלה ${fs.length} קבצים…`; const res = await jbUpload(j.id, fs, ps); if (res.saved) j.photos = res.paths; showToast(jbUpMsg(res)); draw(); };
     if (inp) { inp.onchange = () => add(inp.files); const box = ov.querySelector('.dlg'); box.ondragover = e => { e.preventDefault(); box.style.outline = '3px dashed #ef4444'; }; box.ondragleave = () => { box.style.outline = ''; }; box.ondrop = e => { e.preventDefault(); box.style.outline = ''; add(e.dataTransfer.files); }; }
   };
   draw();
@@ -6644,7 +6686,7 @@ async function jbNotify(j) {
   const body = [
     `${j.company || ''}${j.work_type ? ' · ' + j.work_type : ''}${j.fault_type ? ' · ' + j.fault_type : ''}${j.ticket ? ' · טיקט ' + j.ticket : ''}`,
     [[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', '),
-    jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.lat ? '🎯 יש נקודה מדויקת לניווט' : '', (j.photos || []).length ? `📷 צורפו ${(j.photos || []).length} תמונות` : '', j.contact ? 'איש קשר: ' + j.contact : '', j.notes || '',
+    jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.lat ? '🎯 יש נקודה מדויקת לניווט' : '', (j.photos || []).length ? `📎 צורפו ${(j.photos || []).length} תמונות/קבצים` : '', j.contact ? 'איש קשר: ' + j.contact : '', j.notes || '',
     'העבודה מחכה לך במסך הבית – לחץ "קיבלתי" ואז "התחל דיווח".'
   ].filter(Boolean).join('\n');
   try {
@@ -6697,7 +6739,7 @@ async function renderJobs() {
         <label>איש קשר / טלפון<input id="jb-ct" inputmode="tel" placeholder="שם ומספר (לא חובה)"></label>
         <label class="wide">הערות לטכנאי<textarea id="jb-nt" rows="2" maxlength="600" placeholder="מה צריך לעשות, דחיפות, גישה למקום…"></textarea></label>
         <label class="wide">🎯 מיקום מדויק – נ.צ או קישור מגוגל מפות / Waze (לא חובה)<input id="jb-geo" dir="ltr" placeholder="32.7940, 34.9896  או הדבק קישור"><span class="jb-geo-st" id="jb-geo-st"></span></label>
-        <label class="htk-drop htk-pdrop wide" id="jb-pdrop"><big>📷</big><b id="jb-pcnt">תמונות לטכנאי (לא חובה) – בחר או גרור לכאן</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small><input type="file" id="jb-photos" accept="image/*" multiple hidden></label>
+        <label class="htk-drop htk-pdrop wide" id="jb-pdrop"><big>📎</big><b id="jb-pcnt">תמונות / PDF / אקסל לטכנאי (לא חובה) – בחר או גרור לכאן</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small><input type="file" id="jb-photos" accept="image/*,.pdf,.xlsx,.xls,.csv,application/pdf" multiple hidden></label>
       </div>
       <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn jb-send" id="jb-send">🚨 שבץ ושלח לטכנאי</button>
         <small style="color:var(--mut)">הטכנאי מקבל הודעה קופצת + התראה לטלפון, והעבודה מופיעה במסך הבית שלו.</small></div>
@@ -6728,8 +6770,8 @@ async function renderJobs() {
   $('#jb-geo').oninput = geoSt;
   // תמונות – נצברות עד השליחה
   let jbFiles = [];
-  const pShow = () => { const n = jbFiles.length; $('#jb-pcnt').textContent = n ? `📎 ${n} תמונות מוכנות לשליחה · אפשר להוסיף עוד` : 'תמונות לטכנאי (לא חובה) – בחר או גרור לכאן'; };
-  const pAdd = list => { const im = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '')); if (!im.length) { showToast('רק קבצי תמונה'); return; } jbFiles = jbFiles.concat(im); pShow(); };
+  const pShow = () => { const n = jbFiles.length; $('#jb-pcnt').textContent = n ? `📎 ${n} קבצים מוכנים לשליחה (${jbFiles.map(f => f.name).join(', ')}) · אפשר להוסיף עוד` : 'תמונות / PDF / אקסל לטכנאי (לא חובה) – בחר או גרור לכאן'; };
+  const pAdd = list => { const im = [...(list || [])].filter(htkOkF); if (!im.length) { showToast('רק תמונות, PDF או אקסל'); return; } jbFiles = jbFiles.concat(im); pShow(); };
   { const pd = $('#jb-pdrop'), pi = $('#jb-photos');
     pi.onchange = () => { pAdd(pi.files); pi.value = ''; };
     pd.ondragover = e => { e.preventDefault(); pd.classList.add('over'); };
@@ -6750,7 +6792,7 @@ async function renderJobs() {
     const files = jbFiles.slice();
     const who = jbName((jbTechs || []).find(u => u.id === j.assigned_to));
     if (!(await dlg({ title: 'שיבוץ עבודה', text: `לשבץ ל${who}?\n${j.company} · ${j.work_type} · ${[j.address, j.house].filter(Boolean).join(' ')} ${j.city}`, ok: 'שבץ ושלח' }))) return;
-    const b = $('#jb-send'); b.disabled = true; b.textContent = files.length ? `⏳ שולח + מעלה ${files.length} תמונות…` : '⏳ שולח…';
+    const b = $('#jb-send'); b.disabled = true; b.textContent = files.length ? `⏳ שולח + מעלה ${files.length} קבצים…` : '⏳ שולח…';
     const r = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(j) });
     if (!r.ok) { b.disabled = false; b.textContent = '🚨 שבץ ושלח לטכנאי'; let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/ticket|fault_type|loc_type|loc_num/.test(m) ? 'צריך להריץ קודם את supabase_jobs_ticket.sql ב-Supabase' : /lat|lng/.test(m) ? 'צריך להריץ קודם את supabase_jobs_photos.sql ב-Supabase' : /jobs/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_jobs.sql ב-Supabase' : 'השיבוץ נכשל' + (m ? ': ' + m : '')); return; }
     const row = (await r.json())[0] || j;
@@ -6777,7 +6819,7 @@ function jbPaintList() {
       <div class="jb-b"><div class="jb-tags"><span class="jb-tag co">${esc(j.company || '—')}</span>${j.work_type ? `<span class="jb-tag">${esc(j.work_type)}</span>` : ''}${j.fault_type ? `<span class="jb-tag">${esc(j.fault_type)}</span>` : ''}${j.ticket ? `<span class="jb-tag">טיקט ${esc(j.ticket)}</span>` : ''}${j.project ? `<span class="jb-tag">${esc(j.project)}</span>` : ''}</div>
         <b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
         <div class="jb-l">${esc([jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.contact ? '📞 ' + j.contact : '', j.notes || ''].filter(Boolean).join(' · '))}</div>
-        <div class="jb-thumbs">${j.lat ? `<span>🎯 <a href="${jbGeoUrl(j)}" target="_blank" rel="noopener" style="color:inherit">נקודה מדויקת</a></span>` : ''}${(() => { const n = Array.isArray(j.photos) ? j.photos.length : 0; return n || grp.open(j) ? `<span><button data-jph="${esc(j.id)}">📷 ${n ? n + ' תמונות' : '+ צרף תמונות'}</button></span>` : ''; })()}</div>
+        <div class="jb-thumbs">${j.lat ? `<span>🎯 <a href="${jbGeoUrl(j)}" target="_blank" rel="noopener" style="color:inherit">נקודה מדויקת</a></span>` : ''}${(() => { const n = Array.isArray(j.photos) ? j.photos.length : 0; return n || grp.open(j) ? `<span><button data-jph="${esc(j.id)}">📎 ${n ? n + ' קבצים' : '+ צרף תמונה / קובץ'}</button></span>` : ''; })()}</div>
         <div class="jb-l">שובץ ${dtl(j.created_at)} · ${jbAgo(m)}${j.report_id ? ` · דיווח <b>${esc(j.report_id)}</b>` : ''}</div></div>
       <div class="jb-side"><span class="jb-st ${esc(j.status)}">${esc(st)}</span>
         ${grp.open(j) ? `<select data-jre="${esc(j.id)}" title="העברה לטכנאי אחר">${jbOpts(j.assigned_to, !techBy[j.assigned_to])}</select><button class="btn sm bad" data-jcan="${esc(j.id)}">ביטול</button>` : `<small style="color:var(--mut)">${esc(jbName(techBy[j.assigned_to]))}</small>`}
@@ -6833,7 +6875,7 @@ if (JOBS_ON) {
 .pl-drop.over{background:rgba(124,58,237,.16)}
 .pl-drop b{color:#6d28d9}
 .pl-wrap{overflow-x:auto;margin-top:10px;border:1px solid var(--line);border-radius:12px}
-.pl-t{border-collapse:collapse;width:100%;min-width:1100px;font-size:13px}
+.pl-t{border-collapse:collapse;width:100%;min-width:1250px;font-size:13px}
 .pl-t th{background:rgba(124,58,237,.08);padding:6px;text-align:start;white-space:nowrap;font-weight:800}
 .pl-t td{padding:3px;border-top:1px solid var(--line)}
 .pl-t td input,.pl-t td select{width:100%;min-width:70px;min-height:32px;padding:4px 6px;font-size:13px;box-sizing:border-box}
@@ -6873,7 +6915,7 @@ const plTomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); if 
 const plDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return iso || ''; const wd = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'][new Date(+m[1], m[2] - 1, +m[3]).getDay()]; return `יום ${wd} ${m[3]}/${m[2]}`; };
 const PL_COLS = [['to', 'טכנאי', /טכנאי|קבלן|עובד/], ['date', 'תאריך', /תאריך/], ['company', 'חברה', /חברה|לקוח/], ['work_type', 'סוג עבודה', /סוג.?עבוד|עבודה/], ['project', 'פרויקט', /פרויקט|מפה|מתחם/],
   ['city', 'עיר', /עיר|ישוב|יישוב/], ['address', 'כתובת', /כתובת|רחוב/], ['house', 'מספר בית', /בית/], ['loc_type', 'סוג מיקום', /סוג.?מיקום/], ['loc_num', 'מספר מיקום', /מספר.?(מיקום|גוב|עמוד|ארונית|קלוז)/],
-  ['ticket', 'טיקט', /טיקט/], ['contact', 'איש קשר', /קשר|טלפון/], ['notes', 'הערות', /הערות|משימה|תיאור|פירוט/]];
+  ['geo', 'נ.צ', /נ\.?צ|קואורד|gps|waze|google|מיקום מדויק/i], ['ticket', 'טיקט', /טיקט/], ['contact', 'איש קשר', /קשר|טלפון/], ['notes', 'הערות', /הערות|משימה|תיאור|פירוט/]];
 const plTechOf = v => { v = String(v || '').trim().toLowerCase(); if (!v) return ''; const L = jbTechs || [];
   const hit = L.find(u => [u.full_name, u.contractor_name, u.email, String(u.email || '').split('@')[0]].some(x => x && String(x).trim().toLowerCase() === v))
     || L.find(u => [u.full_name, u.contractor_name].some(x => x && (String(x).toLowerCase().includes(v) || v.includes(String(x).toLowerCase())))); return hit ? hit.id : ''; };
@@ -6894,13 +6936,14 @@ const plFtOf = v => /optical/i.test(v) ? 'Optical issue' : /עוצמ|sp/i.test(S
 const plFtOpts = co => co === 'UNIGAEA' ? ['עוצמות אור'] : ['עוצמות אור', 'Optical issue'];
 function plCheck(r) {
   const e = [];
+  if (r.geo && typeof jbGeo(r.geo) !== 'object') e.push('נ.צ תקין (או קישור עם נקודה)');   // 21.12
   if (!plOkDate(r.date)) e.push('תאריך תקין (מאתמול ועד 3 חודשים קדימה)');
   if (!r.to) e.push('טכנאי'); if (!r.company || !jbCos().includes(r.company)) e.push('חברה'); if (!r.work_type) e.push('סוג עבודה'); if (!r.city) e.push('עיר');
   if (r.loc_num && !r.loc_type) e.push('סוג מיקום'); if (r.loc_type && !r.loc_num) e.push('מספר מיקום');
   return e.length ? 'חסר: ' + e.join(', ') : '';
 }
 function plTemplate() {
-  const aoa = [PL_COLS.map(c => c[1]), ['', plDmy(plTomorrow()).replace(/^יום \S+ /, ''), 'HOT', 'תחזוקה', '', 'חיפה', 'הרצל', '12', 'ארונית', '305', '', '', 'מה צריך לעשות']];
+  const aoa = [PL_COLS.map(c => c[1]), ['', plDmy(plTomorrow()).replace(/^יום \S+ /, ''), 'HOT', 'תחזוקה', '', 'חיפה', 'הרצל', '12', 'ארונית', '305', '', '', '', 'מה צריך לעשות']];
   const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = PL_COLS.map(() => ({ wch: 14 })); ws['!views'] = [{ RTL: true }];
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.utils.book_append_sheet(wb, ws, 'סידור עבודה'); XLSX.writeFile(wb, 'תבנית סידור עבודה.xlsx');
 }
@@ -6919,7 +6962,7 @@ async function plReadFile(f) {
       if (!r.some(x => String(x).trim())) return;
       const g = k => idx[k] == null ? '' : String(r[idx[k]] == null ? '' : r[idx[k]]).trim();
       const row = { to: plTechOf(g('to')) || defTo, toRaw: plTechOf(g('to')) ? '' : g('to'), date: plDateOf(idx.date == null ? '' : r[idx.date]) || defDate, company: plCoOf(g('company')) || jbCo, work_type: g('work_type'), project: g('project'),
-        city: g('city'), address: g('address'), house: g('house'), loc_type: g('loc_type'), loc_num: g('loc_num'), fault_type: '', ticket: g('ticket'), contact: g('contact'), notes: g('notes') };
+        city: g('city'), address: g('address'), house: g('house'), loc_type: g('loc_type'), loc_num: g('loc_num'), fault_type: '', geo: g('geo'), ticket: g('ticket'), contact: g('contact'), notes: g('notes') };
       plRows.push(row); n++;
     });
     showToast(n ? `נטענו ${n} משימות מהקובץ – בדוק ושלח` : 'לא נמצאו שורות בקובץ');
@@ -6931,7 +6974,7 @@ function plPaintRows() {
   if ($('#pl-clr')) $('#pl-clr').style.display = plRows.length ? '' : 'none';
   if (!plRows.length) { box.innerHTML = ''; $('#pl-sendb') && ($('#pl-sendb').style.display = 'none'); return; }
   const opt = (L, v) => `<option value="">—</option>` + L.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
-  box.innerHTML = `<div class="pl-wrap"><table class="pl-t"><thead><tr><th><input type="checkbox" id="pl-all" title="סמן / בטל הכל"${plRows.every(r => !r.off) ? ' checked' : ''}></th><th>#</th><th>טכנאי *</th><th>תאריך *</th><th>חברה *</th><th>סוג עבודה *</th><th>פרויקט</th><th>עיר *</th><th>כתובת</th><th>בית</th><th>סוג מיקום</th><th>מספר</th><th>סוג תקלה</th><th>טיקט</th><th>איש קשר</th><th>הערות</th><th></th><th></th></tr></thead><tbody>${plRows.map((r, k) => {
+  box.innerHTML = `<div class="pl-wrap"><table class="pl-t"><thead><tr><th><input type="checkbox" id="pl-all" title="סמן / בטל הכל"${plRows.every(r => !r.off) ? ' checked' : ''}></th><th>#</th><th>טכנאי *</th><th>תאריך *</th><th>חברה *</th><th>סוג עבודה *</th><th>פרויקט</th><th>עיר *</th><th>כתובת</th><th>בית</th><th>סוג מיקום</th><th>מספר</th><th>סוג תקלה</th><th>נ.צ</th><th>טיקט</th><th>איש קשר</th><th>הערות</th><th></th><th></th></tr></thead><tbody>${plRows.map((r, k) => {
     const er = plCheck(r);
     return `<tr class="${er && !r.off ? 'bad' : ''}${r.off ? ' off' : ''}" data-k="${k}"><td><input type="checkbox" data-sel="${k}"${r.off ? '' : ' checked'}></td><td>${k + 1}</td>
       <td><select data-f="to" title="${esc(r.toRaw || '')}">${(r.toRaw && !r.to ? `<option value="">⚠ ${esc(r.toRaw)} – לא נמצא</option>` : `<option value="">—</option>`) + (jbTechs || []).map(u => `<option value="${esc(u.id)}"${u.id === r.to ? ' selected' : ''}>${esc(jbName(u))}</option>`).join('')}</select></td>
@@ -6942,6 +6985,7 @@ function plPaintRows() {
       <td><select data-f="loc_type">${opt(jbLocTypes(r.company), r.loc_type)}</select></td>
       <td><input data-f="loc_num" value="${esc(r.loc_num)}" dir="ltr"></td>
       <td><select data-f="fault_type"${r.work_type === 'תחזוקה' ? '' : ' disabled title="רק בתחזוקה"'}>${opt(plFtOpts(r.company), r.work_type === 'תחזוקה' ? r.fault_type : '')}</select></td>
+      <td><input data-f="geo" value="${esc(r.geo || '')}" dir="ltr" placeholder="32.79, 34.98 או קישור" style="min-width:150px"></td>
       ${['ticket', 'contact', 'notes'].map(f => `<td><input data-f="${f}" value="${esc(r[f])}"${f === 'loc_num' ? ' dir="ltr"' : ''}></td>`).join('')}
       <td class="err">${esc(er)}</td><td><button class="x" data-del="${k}" title="הסר שורה">✕</button></td></tr>`; }).join('')}</tbody></table></div>
     ${jbCos().map(c => `<datalist id="pl-wkl-${esc(c)}">${jbWorks(c).map(w => `<option value="${esc(w)}">`).join('')}</datalist>`).join('')}`;
@@ -6979,19 +7023,24 @@ async function plSend() {
   const body = SEL.map(r => { const key = r.to + '|' + r.date; seq[key] = (seq[key] || 0) + 1;
     const nz = v => (String(v || '').trim() || null);
     return { assigned_to: r.to, urgent: false, planned_date: r.date, sort_order: seq[key], company: r.company, work_type: nz(r.work_type), project: nz(r.project), city: nz(r.city), address: nz(r.address), house: nz(r.house),
+      ...(typeof jbGeo(r.geo) === 'object' && jbGeo(r.geo) ? { lat: jbGeo(r.geo).lat, lng: jbGeo(r.geo).lng } : {}),
       loc_type: nz(r.loc_type), loc_num: nz(r.loc_num), fault_type: r.work_type === 'תחזוקה' ? nz(r.fault_type) : null, ticket: nz(r.ticket), contact: nz(r.contact), notes: nz(r.notes) }; });
   const res = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
   if (!res.ok) { b.disabled = false; plSendTxt(); let m = ''; try { m = (await res.json()).message || ''; } catch (e) {} showToast('השליחה נכשלה' + (m ? ': ' + m : '')); return; }
   const saved = await res.json();
-  // הודעה אחת לכל טכנאי (לכל תאריך)
+  // 21.12: הודעה אחת לכל טכנאי בכל שליחה – כל הימים שלו בתוכה (קודם: הודעה לכל יום, וקובץ עם 10 ימים הקפיץ 10 הודעות)
   const grp = {};
-  saved.forEach(j => { const key = j.assigned_to + '|' + j.planned_date; (grp[key] = grp[key] || []).push(j); });
+  saved.forEach(j => { (grp[j.assigned_to] = grp[j.assigned_to] || []).push(j); });
   let pushed = 0;
-  for (const key of Object.keys(grp)) {
-    const L = grp[key].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), j0 = L[0];
-    const lines = L.map(j => `${j.sort_order}. ${[[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ')} – ${[j.company, j.work_type].filter(Boolean).join(' · ')}`);
+  const lineOf = j => `${j.sort_order}. ${[[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ')} – ${[j.company, j.work_type].filter(Boolean).join(' · ')}`;
+  for (const uid of Object.keys(grp)) {
+    const L = grp[uid].sort((a, c) => String(a.planned_date).localeCompare(String(c.planned_date)) || (a.sort_order || 0) - (c.sort_order || 0));
+    const days = [...new Set(L.map(j => j.planned_date))];
+    const lines = days.length === 1 ? L.map(lineOf)
+      : days.flatMap((d, k) => [...(k ? [''] : []), `${plDmy(d)}:`, ...L.filter(j => j.planned_date === d).map(lineOf)]);
+    const title = days.length === 1 ? `📅 סידור עבודה ל${plDmy(days[0])} · ${L.length} משימות` : `📅 סידור עבודה ל-${days.length} ימים · ${L.length} משימות`;
     try {
-      const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ title: `📅 סידור עבודה ל${plDmy(j0.planned_date)} · ${L.length} משימות`, body: [...lines, '', 'הסידור מחכה לך במסך הבית – סמן ✓ על כל משימה שביצעת.'].join('\n'), audience: 'user', target_user: j0.assigned_to }) });
+      const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ title, body: [...lines, '', 'הסידור מחכה לך במסך הבית – סמן ✓ על כל משימה שביצעת.'].join('\n'), audience: 'user', target_user: uid }) });
       if (d.ok) { const a = (await d.json())[0]; const pr = await api(`${SB}/functions/v1/send-push`, { method: 'POST', body: JSON.stringify({ announcement_id: a.id }) }); if (pr.ok) pushed++; }
     } catch (e) {}
   }
@@ -7015,7 +7064,7 @@ function plPaint() {
     <div class="pl-act"><button class="btn pl-send" id="pl-sendb" style="display:none"></button></div>
     <div id="pl-list"></div>
   </div>`;
-  const add = () => { plRows.push({ to: $('#pl-to').value, date: $('#pl-date').value || plTomorrow(), company: jbCo || jbCos()[0], work_type: '', project: '', city: '', address: '', house: '', loc_type: '', loc_num: '', fault_type: '', ticket: '', contact: '', notes: '' }); plPaintRows(); };
+  const add = () => { plRows.push({ to: $('#pl-to').value, date: $('#pl-date').value || plTomorrow(), company: jbCo || jbCos()[0], work_type: '', project: '', city: '', address: '', house: '', loc_type: '', loc_num: '', fault_type: '', geo: '', ticket: '', contact: '', notes: '' }); plPaintRows(); };
   $('#pl-add').onclick = add; $('#pl-tpl').onclick = plTemplate; $('#pl-sendb').onclick = plSend;
   $('#pl-clr').onclick = async () => { if (!(await dlg({ title: 'ניקוי הטבלה', text: `למחוק את ${plRows.length} השורות מהטבלה? (משימות שכבר נשלחו לא נפגעות)`, ok: 'נקה' }))) return; plRows = []; plPaintRows(); };
   // 20.12: טכנאי שנבחר למעלה נכנס לכל השורות שאין בהן טכנאי מזוהה
@@ -7026,6 +7075,7 @@ function plPaint() {
   dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) plReadFile(f); };
   plPaintRows(); plPaintList();
 }
+const plSel = new Set();   // 21.12: משימות שסומנו למחיקה מרוכזת
 function plPaintList() {
   const box = $('#pl-list'); if (!box || !PLAN_ON) return;
   const today = plIso(new Date()), wk = (() => { const d = new Date(); d.setDate(d.getDate() - 7); return plIso(d); })();
@@ -7038,26 +7088,32 @@ function plPaintList() {
   const L = live.filter(j => j.planned_date === plDay), by = {};
   L.forEach(j => { (by[j.assigned_to] = by[j.assigned_to] || []).push(j); });
   const ST = { sent: 'נשלח', accepted: 'התקבל', done: '✓ בוצע', cancelled: 'נמחק' };
-  box.innerHTML = `<div class="pl-days">${days.slice(-14).map(d => { const n = jbPlan.filter(j => j.planned_date === d && j.status !== 'cancelled'), dn = n.filter(j => j.status === 'done').length;
+  const isOpen = j => j.status === 'sent' || j.status === 'accepted';
+  [...plSel].forEach(id => { const j = jbPlan.find(x => x.id === id); if (!j || !isOpen(j)) plSel.delete(id); });
+  box.innerHTML = `${plSel.size ? `<div class="pl-selbar"><b>☑️ ${plSel.size} משימות סומנו</b><button class="btn sm bad" id="pl-seldel">🗑️ מחק את המסומנות</button><button class="btn sm" id="pl-selclr">בטל סימון</button></div>` : ''}<div class="pl-days">${days.slice(-14).map(d => { const n = jbPlan.filter(j => j.planned_date === d && j.status !== 'cancelled'), dn = n.filter(j => j.status === 'done').length;
       return `<button class="btn sm${d === plDay ? ' pri' : ''}" data-pday="${d}">${plDmy(d)}${d === today ? ' (היום)' : ''} · ${dn}/${n.length}</button>`; }).join('')}</div>
     ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = A.filter(j => j.status !== 'cancelled'), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
       return `<div class="pl-tech"><div class="pl-th"><b>👷 ${esc(jbName(techBy[id]))}</b><span class="pl-st ${acc ? 'accepted' : ''}">${acc ? '✋ קיבל את הסידור' : 'עוד לא אישר'}</span>
           <div class="pl-bar"><i style="width:${act.length ? Math.round(dn * 100 / act.length) : 0}%"></i></div><b>${dn}/${act.length} בוצעו</b>
-          ${act.some(j => j.status === 'sent' || j.status === 'accepted') ? `<button class="btn sm bad" data-pdall="${esc(id)}">🗑️ מחק את כל הפתוחות</button>` : ''}</div>
-        ${A.map(j => `<div class="pl-it ${esc(j.status)}"><span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
+          ${act.some(isOpen) ? `<label class="pl-ck" title="סמן את כל הפתוחות של הטכנאי ביום הזה"><input type="checkbox" data-pselall="${esc(id)}"${act.filter(isOpen).every(j => plSel.has(j.id)) ? ' checked' : ''}> סמן הכל</label>` : ''}</div>
+        ${A.map(j => `<div class="pl-it ${esc(j.status)}${plSel.has(j.id) ? ' sel' : ''}">${isOpen(j) ? `<input type="checkbox" class="pl-cb" data-psel="${esc(j.id)}"${plSel.has(j.id) ? ' checked' : ''} title="סמן למחיקה">` : ''}<span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
           <div class="pl-tx"><b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
-            <small>${esc([j.company, j.work_type, j.fault_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + esc(dtl(j.done_at)) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
+            <small>${j.lat != null && j.lng != null ? `<a href="${esc(jbGeoUrl(j))}" target="_blank" rel="noopener">🎯 נקודה</a> · ` : ''}${esc([j.company, j.work_type, j.fault_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + esc(dtl(j.done_at)) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
           <div style="display:flex;gap:6px;align-items:center"><span class="pl-st ${esc(j.status)}">${ST[j.status] || ''}</span>${j.status === 'sent' || j.status === 'accepted' ? `<button class="btn sm bad" data-pdel="${esc(j.id)}">🗑️ מחק משימה</button>` : ''}</div></div>`).join('')}</div>`; }).join('') || '<div class="empty">אין משימות ביום הזה</div>'}`;
   box.querySelectorAll('[data-pday]').forEach(b => b.onclick = () => { plDay = b.dataset.pday; plPaintList(); });
-  // 20.12: מחיקת כל המשימות הפתוחות של טכנאי ביום הזה
-  box.querySelectorAll('[data-pdall]').forEach(b => b.onclick = async () => {
-    const ids = live.filter(j => j.planned_date === plDay && j.assigned_to === b.dataset.pdall && (j.status === 'sent' || j.status === 'accepted')).map(j => j.id);
-    if (!ids.length || !(await dlg({ title: 'מחיקת משימות', text: `למחוק ${ids.length} משימות פתוחות של ${jbName(techBy[b.dataset.pdall])} ב${plDmy(plDay)}?\nהן ייעלמו מהטכנאי.`, ok: 'מחק' }))) return;
-    b.disabled = true;
+  // 21.12: סימון כמה משימות (גם מכמה טכנאים וכמה ימים) ומחיקה בבת אחת
+  box.querySelectorAll('[data-psel]').forEach(c => c.onchange = () => { c.checked ? plSel.add(c.dataset.psel) : plSel.delete(c.dataset.psel); plPaintList(); });
+  box.querySelectorAll('[data-pselall]').forEach(c => c.onchange = () => { live.filter(j => j.planned_date === plDay && j.assigned_to === c.dataset.pselall && isOpen(j)).forEach(j => c.checked ? plSel.add(j.id) : plSel.delete(j.id)); plPaintList(); });
+  if ($('#pl-selclr')) $('#pl-selclr').onclick = () => { plSel.clear(); plPaintList(); };
+  if ($('#pl-seldel')) $('#pl-seldel').onclick = async () => {
+    const ids = [...plSel], nd = new Set(ids.map(id => (jbPlan.find(j => j.id === id) || {}).planned_date)).size;
+    if (!ids.length || !(await dlg({ title: 'מחיקת משימות שסומנו', text: `למחוק ${ids.length} משימות${nd > 1 ? ` (מ-${nd} ימים)` : ''}?\nהן ייעלמו מהטכנאים.`, ok: 'מחק' }))) return;
+    const b = $('#pl-seldel'); b.disabled = true;
     const r = await api(`${SB}/rest/v1/jobs?id=in.(${ids.map(encodeURIComponent).join(',')})`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) });
     if (!r.ok) { b.disabled = false; showToast('המחיקה נכשלה'); return; }
-    jbPlan.forEach(j => { if (ids.includes(j.id)) j.status = 'cancelled'; }); showToast(`נמחקו ${ids.length} משימות`); plPaintList();
-  });
+    jbPlan.forEach(j => { if (plSel.has(j.id)) j.status = 'cancelled'; }); plSel.clear(); showToast(`נמחקו ${ids.length} משימות`); plPaintList();
+  };
+  // 21.12: "מחק את כל הפתוחות" הוסר – "סמן הכל" + "מחק את המסומנות" עושים אותו דבר
   box.querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => {
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'למחוק? בטוח'; setTimeout(() => { if (document.body.contains(b)) { b.dataset.sure = ''; b.textContent = '🗑️ מחק משימה'; } }, 4000); return; }
     b.disabled = true;
@@ -7066,6 +7122,232 @@ function plPaintList() {
     const j = jbPlan.find(x => x.id === b.dataset.pdel); if (j) j.status = 'cancelled';
     showToast('המשימה נמחקה – היא נעלמת מהטכנאי'); plPaintList();
   });
+}
+</script>
+<style>
+.pl-selbar{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border-radius:12px;background:#fef2f2;border:1.5px solid #fca5a5;color:#991b1b}
+.pl-selbar b{margin-inline-end:auto}
+.pl-cb{width:20px;height:20px;flex:0 0 auto;cursor:pointer;accent-color:#dc2626}
+.pl-it.sel{outline:2px solid #f87171;background:#fff1f2}
+.pl-ck{display:inline-flex;gap:4px;align-items:center;font-size:13px;font-weight:700;cursor:pointer}
+/* ===== 21.12 סבב ניקוי ===== */
+.flt-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.flt-row>.filters{display:contents}
+.flt-row select,.flt-row label input{min-height:34px}
+.flt-row label{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.flt-row select{max-width:140px;padding-top:6px!important;padding-bottom:6px!important}
+.flt-row .filters label{padding:4px 10px!important;min-height:0!important}
+.flt-row .filters label input[type=date]{width:118px;padding:2px!important;min-height:0!important;font-size:13px}
+.flt-row .filters select{padding:6px 10px!important;min-height:0!important;flex:0 1 auto!important}
+.flt-row .btn.sm{padding-inline:10px}
+.flt-row .quick-dates{margin:0}
+details.flt{flex:1 1 auto;min-width:0}
+details.flt>summary{list-style:none;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+details.flt>summary::-webkit-details-marker{display:none}
+details.flt[open]>summary{background:var(--card-alt)!important}
+details.flt>.filters{margin-top:10px}
+details.pr-more{position:relative;display:inline-block}
+details.pr-more>summary{list-style:none;cursor:pointer;min-width:38px;justify-content:center}
+details.pr-more>summary::-webkit-details-marker{display:none}
+details.pr-more>.btn{position:absolute;bottom:calc(100% + 6px);inset-inline-start:0;white-space:nowrap;z-index:5;box-shadow:var(--shadow-sm)}
+#appr-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:linear-gradient(135deg,rgba(245,158,11,.12),rgba(245,158,11,.04));border:1px solid rgba(245,158,11,.45);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
+#appr-bar b{font-size:16px}
+#appr-bar .btn.pri{margin-inline-start:auto;font-size:15px;padding:10px 18px}
+details#qc-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+details#qc-card>summary{cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+details#qc-card .qc-sec{margin-top:10px}
+details#qc-card .qc-sec>b{display:block;margin-bottom:2px}
+details#qc-card .qc-l{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line);cursor:pointer}
+details#qc-card .qc-tag{font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--card-alt)}
+</style>
+<script>
+/* ===== 21.12 סבב ניקוי: בראש מסך הדיווחים – פס אישורים + כרטיס בקרת איכות אחד =====
+   במקום מסך "טיפול": פס "⏳ X ממתינים לאישור" עם "⚡ אישור מהיר" (רק כשיש ממתינים),
+   ומתחתיו כרטיס מקופל אחד של בקרת איכות (30 הימים האחרונים) שמופיע רק כשיש בו משהו. */
+(() => {
+  let qcOpen = false, qcCache = null, qcKey = '';
+  function qcData() {
+    const key = (allReports && allReports.length) + '|' + deptOf() + '|' + reports.filter(r => !r.approval_status).length + '|' + Math.floor(Date.now() / 120000);
+    if (qcCache && qcKey === key) return qcCache;
+    const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+    const recent = reports.filter(r => { const d = pDate(r.date); return d && Math.round((day0 - d) / 864e5) <= 30; });
+    const offC = new Map(); recent.filter(cityOff).forEach(r => { const c = String(r.city).trim(); offC.set(c, (offC.get(c) || 0) + 1); });
+    qcCache = [
+      ['⚠️ כפולים אפשריים שממתינים לאישור', recent.filter(r => dupsOf(r).length && !r.approval_status)],
+      ['📷 ללא תמונות', recent.filter(r => !photosOf(r).length)],
+      ['📍 ללא GPS', recent.filter(r => !gpsOf(r))],
+      ['📍 מיקום לא מאומת', recent.filter(gpsUnver)],
+      ['🕓 תמונות שלא צולמו בתאריך הביצוע', recent.filter(r => oldPhotosOf(r).length)],
+      ['🏠 כתובות לא מאומתות', recent.filter(addrOff)],
+      ['🏙️ ערים שלא ברשימה', null, offC]
+    ];
+    qcKey = key; return qcCache;
+  }
+  function paintTop() {
+    if (view !== 'list' || !canApprove()) return;
+    const list = document.getElementById('list'); if (!list) return;
+    ['appr-bar', 'qc-card'].forEach(id => { const o = document.getElementById(id); if (o) o.remove(); });
+    const pend = reports.filter(r => !r.approval_status).length;
+    const frag = document.createDocumentFragment();
+    if (pend) {
+      const bar = document.createElement('div'); bar.id = 'appr-bar';
+      bar.innerHTML = `<span>⏳</span><b>${pend} ממתינים לאישור</b><button type="button" class="btn sm" id="ab-show">${fStatus === 'pending' ? 'הצג הכל' : 'הצג ברשימה'}</button><button type="button" class="btn pri" id="ab-quick">⚡ אישור מהיר</button>`;
+      frag.appendChild(bar);
+    }
+    let tot = 0;
+    const secs = qcData().map(([t, arr, cities]) => {
+      if (cities) { if (!cities.size) return ''; tot += cities.size;
+        return `<div class="qc-sec"><b>${t} <span class="qc-tag">${cities.size}</span></b>${[...cities].sort((a, b) => b[1] - a[1]).map(([c, n]) => `<div class="qc-l" style="cursor:default"><span style="font-weight:600">${esc(c)}</span><span style="color:var(--mut);font-size:12px">${n} דיווחים</span><span style="margin-inline-start:auto">${addCityBtn(c)}</span></div>`).join('')}</div>`; }
+      if (!arr.length) return ''; tot += arr.length;
+      return `<div class="qc-sec"><b>${t} <span class="qc-tag">${arr.length}</span></b>${arr.slice(0, 8).map(r => `<div class="qc-l" data-qop="${esc(r.report_id)}" role="button" tabindex="0"><span style="font-weight:600">${esc(r.project || r.report_id || '')}</span><span style="color:var(--mut);font-size:12px">${esc(r.contractor_name || '')} · ${esc(r.date || '')}</span></div>`).join('')}${arr.length > 8 ? `<div style="color:var(--mut);font-size:12px;padding-top:6px">ועוד ${arr.length - 8}…</div>` : ''}</div>`;
+    }).join('');
+    if (tot) {
+      const qc = document.createElement('details'); qc.id = 'qc-card'; qc.open = qcOpen;
+      qc.innerHTML = `<summary>🔎 בקרת איכות – 30 הימים האחרונים <span class="qc-tag">${tot}</span><small style="color:var(--mut);font-weight:500">לבדוק לפני אישור · לחץ לפתיחה</small></summary>${secs}`;
+      qc.ontoggle = () => { qcOpen = qc.open; };
+      frag.appendChild(qc);
+    }
+    list.prepend(frag);
+    const g = id => document.getElementById(id);
+    if (g('ab-quick')) g('ab-quick').onclick = () => { if (typeof window.openQuickApprove === 'function') window.openQuickApprove(); };
+    if (g('ab-show')) g('ab-show').onclick = () => { view = 'list'; fStatus = fStatus === 'pending' ? '' : 'pending'; refresh(); };
+    list.querySelectorAll('[data-qop]').forEach(b => b.onclick = () => openDetail(b.dataset.qop));
+  }
+  const orig = renderList;
+  renderList = function () { const r = orig.apply(this, arguments); try { paintTop(); } catch (e) {} return r; };
+})();
+</script>
+<style>
+.jb-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.jb-tabs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:9px 16px;font:inherit;font-weight:800;cursor:pointer;color:var(--tx)}
+.jb-tabs button.on{background:#0f4c81;color:#fff;border-color:#0f4c81}
+details#mq-wrap{margin-bottom:14px}
+details#mq-wrap>summary{cursor:pointer;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;font-weight:700}
+details#mq-wrap>summary::-webkit-details-marker{display:none}
+details#mq-wrap[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
+</style>
+<script>
+/* ===== 21.12 סבב ניקוי: מסך שיבוצים בשלוש לשוניות; "כמויות לפי סעיף וקבלן" מקופל בסיכום החודשי ===== */
+(() => {
+  let jbView = (() => { try { return localStorage.getItem('jb_tab') || 'new'; } catch (e) { return 'new'; } })();
+  function tabs() {
+    const L = document.getElementById('list'); if (!L || view !== 'jobs') return;
+    const heads = [...L.querySelectorAll('.htk-head b')];
+    const cardOf = t => { const b = heads.find(x => x.textContent.includes(t)); return b ? b.closest('.htk-card') : null; };
+    const parts = { new: cardOf('שיבוץ חדש'), list: cardOf('📋 שיבוצים'), plan: document.getElementById('jb-plan-card') };
+    if (!parts.new || !parts.list) return;
+    let bar = document.getElementById('jb-ptabs');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'jb-ptabs'; bar.className = 'jb-tabs';
+      const hero = L.querySelector('.jb-hero'); (hero ? hero.parentNode : L).insertBefore(bar, hero ? hero.nextSibling : L.firstChild);
+    }
+    const defs = [['new', '⚡ שיבוץ דחוף'], ['list', '📋 שיבוצים'], ...(parts.plan && typeof PLAN_ON !== 'undefined' && PLAN_ON ? [['plan', '📅 סידור עבודה מראש']] : [])];
+    if (!defs.some(d => d[0] === jbView)) jbView = 'new';
+    bar.innerHTML = defs.map(([k, t]) => `<button type="button" data-jt="${k}" class="${k === jbView ? 'on' : ''}">${t}</button>`).join('');
+    bar.querySelectorAll('[data-jt]').forEach(b => b.onclick = () => { jbView = b.dataset.jt; try { localStorage.setItem('jb_tab', jbView); } catch (e) {} tabs(); });
+    Object.entries(parts).forEach(([k, el]) => { if (el) el.style.display = k === jbView ? '' : 'none'; });
+  }
+  const origJ = renderJobs;
+  renderJobs = async function () { const r = await origJ.apply(this, arguments); try { tabs(); } catch (e) {} return r; };
+  // אחרי שליחת שיבוץ דחוף – עוברים ללשונית "שיבוצים" כדי לראות אותו
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#jb-send'); if (b) { setTimeout(() => { jbView = 'list'; try { localStorage.setItem('jb_tab', 'list'); } catch (er) {} }, 0); } }, true);
+
+  let mqOpen = false;
+  const origM = renderMonthly;
+  renderMonthly = function () {
+    const r = origM.apply(this, arguments);
+    try {
+      const b = [...document.querySelectorAll('#list b')].find(x => x.textContent.startsWith('🧮 כמויות לפי סעיף וקבלן'));
+      const card = b && b.parentElement && b.parentElement.parentElement;
+      if (card && !card.closest('#mq-wrap')) {
+        const d = document.createElement('details'); d.id = 'mq-wrap'; d.open = mqOpen;
+        d.innerHTML = '<summary>🧮 כמויות לפי סעיף וקבלן ▾ <small style="color:var(--mut);font-weight:500">פירוט שחופף לטבלאות ההתחשבנות · לחץ לפתיחה</small></summary>';
+        card.parentNode.insertBefore(d, card); d.appendChild(card);
+        d.ontoggle = () => { mqOpen = d.open; };
+      }
+    } catch (e) {}
+    return r;
+  };
+})();
+</script>
+<style>
+.tm-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.tm-h h2{margin:0;font-size:20px}
+.tm-per{display:flex;gap:6px;margin-inline-start:auto}
+.tm-per button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer;color:var(--tx)}
+.tm-per button.on{background:#0f4c81;color:#fff;border-color:#0f4c81}
+.tm-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.tm-kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.tm-kpi b{display:block;font-size:24px}.tm-kpi small{color:var(--mut)}
+.tm-kpi .up{color:#16a34a;font-weight:700}.tm-kpi .dn{color:#dc2626;font-weight:700}
+.tm-t td,.tm-t th{white-space:nowrap}
+.tm-t .bad{color:#dc2626;font-weight:800}.tm-t .ok{color:#16a34a;font-weight:800}
+.tm-t .wk{white-space:normal;font-size:12px;color:var(--mut);min-width:160px}
+</style>
+<script>
+/* ===== 21.12 ביצועי צוות (במקום "ניתוח וסטטיסטיקה") =====
+   לכל טכנאי: כמה דיווחים, אושרו, הוחזרו לתיקון, ממתינים, זמן עד "קיבלתי" בשיבוץ דחוף, השלמת סידור עבודה, וסוגי העבודות שלו.
+   מנהל מערכת רואה את כולם; מנהל רואה רק טכנאים שמשויכים אליו (מנהל צוות, במסך המשתמשים). טכנאים לא רואים את המסך. */
+var tmPer = 'month';
+async function renderTeam() {
+  const L = $('#list'); if (!L) return;
+  L.innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
+  let profs = [], jobs = [];
+  try { const r = await api(`${SB}/rest/v1/profiles?select=*&role=eq.contractor`); if (r.ok) profs = await r.json(); } catch (e) {}
+  const hasTm = profs.some(p => 'team_manager' in p);
+  const isAdm = userRole === 'admin';
+  const mine = isAdm ? profs : profs.filter(p => p.team_manager === userId);
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const iso = d => d.toLocaleDateString('sv-SE');
+  const range = tmPer === 'month' ? [iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))] : tmPer === 'prev' ? [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))] : [iso(new Date(Date.now() - 30 * 864e5)), iso(now)];
+  const prevRange = tmPer === 'month' ? [iso(new Date(y, m - 1, 1)), iso(new Date(y, m - 1, Math.min(now.getDate(), new Date(y, m, 0).getDate())))] : tmPer === 'prev' ? [iso(new Date(y, m - 2, 1)), iso(new Date(y, m - 1, 0))] : [iso(new Date(Date.now() - 60 * 864e5)), iso(new Date(Date.now() - 31 * 864e5))];
+  try { const r = await api(`${SB}/rest/v1/jobs?select=assigned_to,urgent,status,created_at,accepted_at,planned_date&created_at=gte.${range[0]}T00:00:00&limit=5000`); if (r.ok) jobs = await r.json(); } catch (e) {}
+  if (view !== 'analytics') return;
+  const dOf = r => { const d = pDate(r.date); return d ? iso(d) : ''; };
+  const inR = (r, R) => { const d = dOf(r); return d && d >= R[0] && d <= R[1]; };
+  const ids = new Set(mine.map(p => p.id));
+  const scope = r => isAdm ? true : ids.has(r.user_id);
+  const reps = reports.filter(r => scope(r) && inR(r, range)), prevN = reports.filter(r => scope(r) && inR(r, prevRange)).length;
+  const nameOf = id => { const p = profs.find(x => x.id === id); return p ? (p.contractor_name || p.full_name || p.email) : null; };
+  // שורה לכל טכנאי (לפי user_id, ואם אין – לפי שם הקבלן)
+  const by = new Map();
+  const row = key => { if (!by.has(key)) by.set(key, { name: nameOf(key) || key, n: 0, ok: 0, rej: 0, pend: 0, wk: new Map(), acc: [], plan: 0, planDone: 0 }); return by.get(key); };
+  if (!isAdm) mine.forEach(p => row(p.id));
+  reps.forEach(r => { const o = row(r.user_id || r.contractor_name || '—'); o.n++; if (r.approval_status === 'approved') o.ok++; else if (r.approval_status === 'rejected') o.rej++; else o.pend++; const w = r.work_type || (detOf(r).raw && detOf(r).raw.hm1) || r.company || ''; if (w) o.wk.set(w, (o.wk.get(w) || 0) + 1); });
+  jobs.filter(j => isAdm || ids.has(j.assigned_to)).forEach(j => {
+    const o = by.get(j.assigned_to) || (isAdm ? row(j.assigned_to) : null); if (!o) return;
+    if (j.urgent !== false && j.accepted_at) o.acc.push((new Date(j.accepted_at) - new Date(j.created_at)) / 60000);
+    if (j.urgent === false && j.status !== 'cancelled' && j.planned_date && j.planned_date >= range[0] && j.planned_date <= range[1]) { o.plan++; if (j.status === 'done') o.planDone++; }
+  });
+  const rowsT = [...by.values()].filter(o => o.n || o.plan || o.acc.length || !isAdm).sort((a, b) => b.n - a.n);
+  const tot = reps.length, okN = reps.filter(r => r.approval_status === 'approved').length, rejN = reps.filter(r => r.approval_status === 'rejected').length;
+  const diff = prevN ? Math.round((tot - prevN) * 100 / prevN) : null;
+  const med = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  const minTxt = v => v == null ? '—' : v < 60 ? Math.round(v) + ' דק׳' : (v / 60).toFixed(1) + ' שע׳';
+  // סיבות לאי-אישור
+  const why = new Map(); reps.filter(r => r.approval_status === 'rejected' && r.approval_note).forEach(r => { const k = String(r.approval_note).trim().slice(0, 60); why.set(k, (why.get(k) || 0) + 1); });
+  const whyTop = [...why].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const perLbl = { month: 'החודש', prev: 'החודש הקודם', '30': '30 ימים' };
+  L.innerHTML = `
+    <div class="tm-h"><h2>📊 ביצועי צוות</h2><small style="color:var(--mut)">${isAdm ? 'כל הטכנאים' : 'הטכנאים שבצוות שלך'} · ${esc(perLbl[tmPer])}</small>
+      <div class="tm-per">${Object.entries(perLbl).map(([k, t]) => `<button type="button" data-tp="${k}" class="${k === tmPer ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    ${!isAdm && !hasTm ? `<div class="err">עוד לא הוגדר שיוך של טכנאים למנהלי צוות. מנהל המערכת צריך להריץ את <b>supabase_team_manager.sql</b> ולשייך טכנאים במסך המשתמשים.</div>` : ''}
+    ${!isAdm && hasTm && !mine.length ? `<div class="err">עוד לא שויכו אליך טכנאים. מנהל המערכת משייך טכנאים למנהל צוות במסך המשתמשים.</div>` : ''}
+    <div class="tm-kpis">
+      <div class="tm-kpi"><small>דיווחים</small><b>${tot}</b>${diff != null ? `<small class="${diff >= 0 ? 'up' : 'dn'}">${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff)}% מול התקופה הקודמת</small>` : '<small>אין נתונים להשוואה</small>'}</div>
+      <div class="tm-kpi"><small>אושרו</small><b>${okN}</b><small>${tot ? Math.round(okN * 100 / tot) : 0}% מהדיווחים</small></div>
+      <div class="tm-kpi"><small>הוחזרו לתיקון</small><b>${rejN}</b><small>${tot ? Math.round(rejN * 100 / tot) : 0}% מהדיווחים</small></div>
+      <div class="tm-kpi"><small>ממתינים לאישור</small><b>${tot - okN - rejN}</b><small>בתקופה הזו</small></div>
+    </div>
+    <div class="htk-card" style="overflow-x:auto"><div class="htk-head"><b>👷 לכל טכנאי</b><small style="color:var(--mut)">לחיצה על שם פותחת את הדיווחים שלו · כלי בקרה ועזרה, לא דירוג</small></div>
+      <table class="work-table tm-t"><thead><tr><th>טכנאי</th><th>דיווחים</th><th>אושרו</th><th>הוחזרו לתיקון</th><th>ממתינים</th><th>זמן עד "קיבלתי"</th><th>סידור עבודה</th><th>סוגי עבודות</th></tr></thead>
+      <tbody>${rowsT.length ? rowsT.map(o => { const rp = o.n ? Math.round(o.rej * 100 / o.n) : 0;
+        return `<tr><td><a href="#" data-tmn="${esc(o.name)}">${esc(o.name)}</a></td><td><b>${o.n}</b></td><td>${o.ok}</td><td class="${rp >= 20 ? 'bad' : ''}">${o.rej}${o.n ? ` <small>(${rp}%)</small>` : ''}</td><td>${o.pend}</td><td>${minTxt(med(o.acc))}${o.acc.length ? ` <small style="color:var(--mut)">(${o.acc.length})</small>` : ''}</td><td>${o.plan ? `<span class="${o.planDone === o.plan ? 'ok' : ''}">${o.planDone}/${o.plan}</span>` : '—'}</td><td class="wk">${[...o.wk].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, c]) => esc(w) + ' ' + c).join(' · ') || '—'}</td></tr>`; }).join('') : '<tr><td colspan="8" style="color:var(--mut)">אין נתונים בתקופה הזו</td></tr>'}</tbody></table>
+      <small style="color:var(--mut);display:block;margin-top:8px">באדום: 20% ומעלה הוחזרו לתיקון. "זמן עד קיבלתי" – החציון בשיבוצים דחופים. טכנאי שעושה עבודות מורכבות יותר יקבל באופן טבעי יותר החזרות – כדאי לקרוא את המספרים יחד עם סוגי העבודות.</small></div>
+    <div class="htk-card"><div class="htk-head"><b>✕ סיבות לאי-אישור</b><small style="color:var(--mut)">מה לחדד מול הטכנאים</small></div>
+      ${whyTop.length ? whyTop.map(([t, n]) => `<div style="display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><span>${esc(t)}</span><b style="margin-inline-start:auto">${n}</b></div>`).join('') : '<div style="color:var(--mut);margin-top:6px">לא נרשמו סיבות לאי-אישור בתקופה הזו</div>'}</div>`;
+  L.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { tmPer = b.dataset.tp; renderTeam(); });
+  L.querySelectorAll('[data-tmn]').forEach(a => a.onclick = e => { e.preventDefault(); goList({ c: a.dataset.tmn }); });
 }
 </script>
 </body>
