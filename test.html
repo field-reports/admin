@@ -6568,15 +6568,15 @@ const jbGeoUrl = j => `https://www.google.com/maps/search/?api=1&query=${j.lat},
 async function jbUpload(jobId, files, cur) {
   const paths = [...(cur || [])]; let bad = 0;
   for (const f of files) {
-    const b = typeof htkShrink === 'function' ? await htkShrink(f) : f;
-    const ext = b.type === 'image/jpeg' ? 'jpg' : ((f.name || '').split('.').pop() || 'jpg').toLowerCase();
+    const b = await htkShrink(f), doc = !htkIsImgF(f);   // 21.12: גם PDF / אקסל
+    const ext = doc ? htkExt(f.name) : b.type === 'image/jpeg' ? 'jpg' : (htkExt(f.name) || 'jpg');
     const pth = `job-${jobId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-    try { const r = await api(`${SB}/storage/v1/object/task-photos/${pth}`, { method: 'POST', headers: { 'Content-Type': b.type || 'image/jpeg', 'x-upsert': 'false' }, body: b }); if (r.ok) paths.push(pth); else bad++; } catch (e) { bad++; }
+    try { const r = await api(`${SB}/storage/v1/object/task-photos/${pth}`, { method: 'POST', headers: { 'Content-Type': doc ? HTK_MIME[ext] : (b.type || 'image/jpeg'), 'x-upsert': 'false' }, body: b }); if (r.ok) paths.push(pth); else bad++; } catch (e) { bad++; }
   }
   const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(jobId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: paths }) });
   return { ok: r.ok && !bad, bad, paths, saved: r.ok };
 }
-const jbUpMsg = res => res.ok ? 'התמונות צורפו' : !res.saved ? 'צירוף התמונות נכשל – ודא שהרצת את supabase_jobs_photos.sql' : `${res.bad} תמונות לא עלו`;
+const jbUpMsg = res => res.ok ? 'הקבצים צורפו' : !res.saved ? 'צירוף הקבצים נכשל – ודא שהרצת את supabase_jobs_photos.sql' : `${res.bad} קבצים לא עלו`;
 async function jbSign(paths) {
   const o = {}; if (!paths.length) return o;
   try { const r = await api(`${SB}/storage/v1/object/sign/task-photos`, { method: 'POST', body: JSON.stringify({ expiresIn: 3600, paths }) }); if (r.ok) (await r.json()).forEach(x => { const u = x.signedURL || x.signedUrl; if (u) o[x.path] = /^https?:/.test(u) ? u : SB + '/storage/v1' + u; }); } catch (e) {}
@@ -6590,10 +6590,10 @@ function jbPhotos(j) {
     const ps = Array.isArray(j.photos) ? j.photos : [];
     ov.innerHTML = '<div class="dlg" style="width:min(640px,100%)"><h3>📷 טוען…</h3></div>';
     const urls = await jbSign(ps);
-    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📷 תמונות לשיבוץ · ${esc([j.address, j.house, j.city].filter(Boolean).join(' '))}</h3>
-      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div><img src="${esc(urls[p] || '')}" data-jpv="${k}" alt="תמונה ${k + 1}">${open ? `<button class="btn sm bad" data-jpd="${k}">מחק</button>` : ''}</div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות לשיבוץ הזה</div>'}</div>
-      <small style="color:var(--mut)">הטכנאי רואה את התמונות בכרטיס השיבוץ באפליקציה – לצפייה בלבד.</small>
-      <div class="dlg-act">${open ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונות<input type="file" accept="image/*" multiple hidden data-jpa></label>` : ''}<button class="btn" data-jpx>סגור</button></div></div>`;
+    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📎 תמונות וקבצים לשיבוץ · ${esc([j.address, j.house, j.city].filter(Boolean).join(' '))}</h3>
+      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div>${htkIsDoc(p) ? `<a class="htk-doc" href="${esc(urls[p] || '#')}" target="_blank" rel="noopener">${htkDocLbl(p, k)}<small>פתח</small></a>` : `<img src="${esc(urls[p] || '')}" data-jpv="${k}" alt="תמונה ${k + 1}">`}${open ? `<button class="btn sm bad" data-jpd="${k}">מחק</button>` : ''}</div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות או קבצים לשיבוץ הזה</div>'}</div>
+      <small style="color:var(--mut)">הטכנאי רואה את התמונות והקבצים (PDF / אקסל) בכרטיס השיבוץ באפליקציה – לצפייה בלבד.</small>
+      <div class="dlg-act">${open ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונה / PDF / אקסל<input type="file" accept="${HTK_ACC}" multiple hidden data-jpa></label>` : ''}<button class="btn" data-jpx>סגור</button></div></div>`;
     ov.querySelector('[data-jpx]').onclick = close;
     ov.onclick = e => { if (e.target === ov) close(); };
     ov.querySelectorAll('[data-jpv]').forEach(im => im.onclick = () => { const pv = document.createElement('div'); pv.className = 'htk-pv'; pv.innerHTML = `<img src="${esc(im.src)}" alt="">`; pv.onclick = () => pv.remove(); document.body.appendChild(pv); });
@@ -6603,10 +6603,10 @@ function jbPhotos(j) {
       const r = await api(`${SB}/rest/v1/jobs?id=eq.${encodeURIComponent(j.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: rest }) });
       if (!r.ok) { showToast('המחיקה נכשלה'); return; }
       try { await api(`${SB}/storage/v1/object/task-photos`, { method: 'DELETE', body: JSON.stringify({ prefixes: [pth] }) }); } catch (e) {}
-      j.photos = rest; showToast('התמונה נמחקה'); draw();
+      j.photos = rest; showToast('נמחק'); draw();
     });
     const inp = ov.querySelector('[data-jpa]');
-    const add = async list => { const fs = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '')); if (!fs.length) return; ov.querySelector('h3').textContent = `⏳ מעלה ${fs.length} תמונות…`; const res = await jbUpload(j.id, fs, ps); if (res.saved) j.photos = res.paths; showToast(jbUpMsg(res)); draw(); };
+    const add = async list => { const fs = [...(list || [])].filter(htkOkF); if (!fs.length) { showToast('רק תמונות, PDF או אקסל'); return; } ov.querySelector('h3').textContent = `⏳ מעלה ${fs.length} קבצים…`; const res = await jbUpload(j.id, fs, ps); if (res.saved) j.photos = res.paths; showToast(jbUpMsg(res)); draw(); };
     if (inp) { inp.onchange = () => add(inp.files); const box = ov.querySelector('.dlg'); box.ondragover = e => { e.preventDefault(); box.style.outline = '3px dashed #ef4444'; }; box.ondragleave = () => { box.style.outline = ''; }; box.ondrop = e => { e.preventDefault(); box.style.outline = ''; add(e.dataTransfer.files); }; }
   };
   draw();
@@ -6651,7 +6651,7 @@ async function jbNotify(j) {
   const body = [
     `${j.company || ''}${j.work_type ? ' · ' + j.work_type : ''}${j.fault_type ? ' · ' + j.fault_type : ''}${j.ticket ? ' · טיקט ' + j.ticket : ''}`,
     [[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', '),
-    jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.lat ? '🎯 יש נקודה מדויקת לניווט' : '', (j.photos || []).length ? `📷 צורפו ${(j.photos || []).length} תמונות` : '', j.contact ? 'איש קשר: ' + j.contact : '', j.notes || '',
+    jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.lat ? '🎯 יש נקודה מדויקת לניווט' : '', (j.photos || []).length ? `📎 צורפו ${(j.photos || []).length} תמונות/קבצים` : '', j.contact ? 'איש קשר: ' + j.contact : '', j.notes || '',
     'העבודה מחכה לך במסך הבית – לחץ "קיבלתי" ואז "התחל דיווח".'
   ].filter(Boolean).join('\n');
   try {
@@ -6704,7 +6704,7 @@ async function renderJobs() {
         <label>איש קשר / טלפון<input id="jb-ct" inputmode="tel" placeholder="שם ומספר (לא חובה)"></label>
         <label class="wide">הערות לטכנאי<textarea id="jb-nt" rows="2" maxlength="600" placeholder="מה צריך לעשות, דחיפות, גישה למקום…"></textarea></label>
         <label class="wide">🎯 מיקום מדויק – נ.צ או קישור מגוגל מפות / Waze (לא חובה)<input id="jb-geo" dir="ltr" placeholder="32.7940, 34.9896  או הדבק קישור"><span class="jb-geo-st" id="jb-geo-st"></span></label>
-        <label class="htk-drop htk-pdrop wide" id="jb-pdrop"><big>📷</big><b id="jb-pcnt">תמונות לטכנאי (לא חובה) – בחר או גרור לכאן</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small><input type="file" id="jb-photos" accept="image/*" multiple hidden></label>
+        <label class="htk-drop htk-pdrop wide" id="jb-pdrop"><big>📎</big><b id="jb-pcnt">תמונות / PDF / אקסל לטכנאי (לא חובה) – בחר או גרור לכאן</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small><input type="file" id="jb-photos" accept="image/*,.pdf,.xlsx,.xls,.csv,application/pdf" multiple hidden></label>
       </div>
       <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn jb-send" id="jb-send">🚨 שבץ ושלח לטכנאי</button>
         <small style="color:var(--mut)">הטכנאי מקבל הודעה קופצת + התראה לטלפון, והעבודה מופיעה במסך הבית שלו.</small></div>
@@ -6735,8 +6735,8 @@ async function renderJobs() {
   $('#jb-geo').oninput = geoSt;
   // תמונות – נצברות עד השליחה
   let jbFiles = [];
-  const pShow = () => { const n = jbFiles.length; $('#jb-pcnt').textContent = n ? `📎 ${n} תמונות מוכנות לשליחה · אפשר להוסיף עוד` : 'תמונות לטכנאי (לא חובה) – בחר או גרור לכאן'; };
-  const pAdd = list => { const im = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '')); if (!im.length) { showToast('רק קבצי תמונה'); return; } jbFiles = jbFiles.concat(im); pShow(); };
+  const pShow = () => { const n = jbFiles.length; $('#jb-pcnt').textContent = n ? `📎 ${n} קבצים מוכנים לשליחה (${jbFiles.map(f => f.name).join(', ')}) · אפשר להוסיף עוד` : 'תמונות / PDF / אקסל לטכנאי (לא חובה) – בחר או גרור לכאן'; };
+  const pAdd = list => { const im = [...(list || [])].filter(htkOkF); if (!im.length) { showToast('רק תמונות, PDF או אקסל'); return; } jbFiles = jbFiles.concat(im); pShow(); };
   { const pd = $('#jb-pdrop'), pi = $('#jb-photos');
     pi.onchange = () => { pAdd(pi.files); pi.value = ''; };
     pd.ondragover = e => { e.preventDefault(); pd.classList.add('over'); };
@@ -6757,7 +6757,7 @@ async function renderJobs() {
     const files = jbFiles.slice();
     const who = jbName((jbTechs || []).find(u => u.id === j.assigned_to));
     if (!(await dlg({ title: 'שיבוץ עבודה', text: `לשבץ ל${who}?\n${j.company} · ${j.work_type} · ${[j.address, j.house].filter(Boolean).join(' ')} ${j.city}`, ok: 'שבץ ושלח' }))) return;
-    const b = $('#jb-send'); b.disabled = true; b.textContent = files.length ? `⏳ שולח + מעלה ${files.length} תמונות…` : '⏳ שולח…';
+    const b = $('#jb-send'); b.disabled = true; b.textContent = files.length ? `⏳ שולח + מעלה ${files.length} קבצים…` : '⏳ שולח…';
     const r = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(j) });
     if (!r.ok) { b.disabled = false; b.textContent = '🚨 שבץ ושלח לטכנאי'; let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/ticket|fault_type|loc_type|loc_num/.test(m) ? 'צריך להריץ קודם את supabase_jobs_ticket.sql ב-Supabase' : /lat|lng/.test(m) ? 'צריך להריץ קודם את supabase_jobs_photos.sql ב-Supabase' : /jobs/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_jobs.sql ב-Supabase' : 'השיבוץ נכשל' + (m ? ': ' + m : '')); return; }
     const row = (await r.json())[0] || j;
@@ -6784,7 +6784,7 @@ function jbPaintList() {
       <div class="jb-b"><div class="jb-tags"><span class="jb-tag co">${esc(j.company || '—')}</span>${j.work_type ? `<span class="jb-tag">${esc(j.work_type)}</span>` : ''}${j.fault_type ? `<span class="jb-tag">${esc(j.fault_type)}</span>` : ''}${j.ticket ? `<span class="jb-tag">טיקט ${esc(j.ticket)}</span>` : ''}${j.project ? `<span class="jb-tag">${esc(j.project)}</span>` : ''}</div>
         <b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
         <div class="jb-l">${esc([jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.contact ? '📞 ' + j.contact : '', j.notes || ''].filter(Boolean).join(' · '))}</div>
-        <div class="jb-thumbs">${j.lat ? `<span>🎯 <a href="${jbGeoUrl(j)}" target="_blank" rel="noopener" style="color:inherit">נקודה מדויקת</a></span>` : ''}${(() => { const n = Array.isArray(j.photos) ? j.photos.length : 0; return n || grp.open(j) ? `<span><button data-jph="${esc(j.id)}">📷 ${n ? n + ' תמונות' : '+ צרף תמונות'}</button></span>` : ''; })()}</div>
+        <div class="jb-thumbs">${j.lat ? `<span>🎯 <a href="${jbGeoUrl(j)}" target="_blank" rel="noopener" style="color:inherit">נקודה מדויקת</a></span>` : ''}${(() => { const n = Array.isArray(j.photos) ? j.photos.length : 0; return n || grp.open(j) ? `<span><button data-jph="${esc(j.id)}">📎 ${n ? n + ' קבצים' : '+ צרף תמונה / קובץ'}</button></span>` : ''; })()}</div>
         <div class="jb-l">שובץ ${dtl(j.created_at)} · ${jbAgo(m)}${j.report_id ? ` · דיווח <b>${esc(j.report_id)}</b>` : ''}</div></div>
       <div class="jb-side"><span class="jb-st ${esc(j.status)}">${esc(st)}</span>
         ${grp.open(j) ? `<select data-jre="${esc(j.id)}" title="העברה לטכנאי אחר">${jbOpts(j.assigned_to, !techBy[j.assigned_to])}</select><button class="btn sm bad" data-jcan="${esc(j.id)}">ביטול</button>` : `<small style="color:var(--mut)">${esc(jbName(techBy[j.assigned_to]))}</small>`}
