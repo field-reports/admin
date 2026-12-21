@@ -7000,15 +7000,19 @@ async function plSend() {
   const res = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
   if (!res.ok) { b.disabled = false; plSendTxt(); let m = ''; try { m = (await res.json()).message || ''; } catch (e) {} showToast('השליחה נכשלה' + (m ? ': ' + m : '')); return; }
   const saved = await res.json();
-  // הודעה אחת לכל טכנאי (לכל תאריך)
+  // 21.12: הודעה אחת לכל טכנאי בכל שליחה – כל הימים שלו בתוכה (קודם: הודעה לכל יום, וקובץ עם 10 ימים הקפיץ 10 הודעות)
   const grp = {};
-  saved.forEach(j => { const key = j.assigned_to + '|' + j.planned_date; (grp[key] = grp[key] || []).push(j); });
+  saved.forEach(j => { (grp[j.assigned_to] = grp[j.assigned_to] || []).push(j); });
   let pushed = 0;
-  for (const key of Object.keys(grp)) {
-    const L = grp[key].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), j0 = L[0];
-    const lines = L.map(j => `${j.sort_order}. ${[[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ')} – ${[j.company, j.work_type].filter(Boolean).join(' · ')}`);
+  const lineOf = j => `${j.sort_order}. ${[[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ')} – ${[j.company, j.work_type].filter(Boolean).join(' · ')}`;
+  for (const uid of Object.keys(grp)) {
+    const L = grp[uid].sort((a, c) => String(a.planned_date).localeCompare(String(c.planned_date)) || (a.sort_order || 0) - (c.sort_order || 0));
+    const days = [...new Set(L.map(j => j.planned_date))];
+    const lines = days.length === 1 ? L.map(lineOf)
+      : days.flatMap((d, k) => [...(k ? [''] : []), `${plDmy(d)}:`, ...L.filter(j => j.planned_date === d).map(lineOf)]);
+    const title = days.length === 1 ? `📅 סידור עבודה ל${plDmy(days[0])} · ${L.length} משימות` : `📅 סידור עבודה ל-${days.length} ימים · ${L.length} משימות`;
     try {
-      const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ title: `📅 סידור עבודה ל${plDmy(j0.planned_date)} · ${L.length} משימות`, body: [...lines, '', 'הסידור מחכה לך במסך הבית – סמן ✓ על כל משימה שביצעת.'].join('\n'), audience: 'user', target_user: j0.assigned_to }) });
+      const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ title, body: [...lines, '', 'הסידור מחכה לך במסך הבית – סמן ✓ על כל משימה שביצעת.'].join('\n'), audience: 'user', target_user: uid }) });
       if (d.ok) { const a = (await d.json())[0]; const pr = await api(`${SB}/functions/v1/send-push`, { method: 'POST', body: JSON.stringify({ announcement_id: a.id }) }); if (pr.ok) pushed++; }
     } catch (e) {}
   }
