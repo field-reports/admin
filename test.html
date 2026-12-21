@@ -7096,8 +7096,7 @@ function plPaintList() {
     ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = A.filter(j => j.status !== 'cancelled'), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
       return `<div class="pl-tech"><div class="pl-th"><b>👷 ${esc(jbName(techBy[id]))}</b><span class="pl-st ${acc ? 'accepted' : ''}">${acc ? '✋ קיבל את הסידור' : 'עוד לא אישר'}</span>
           <div class="pl-bar"><i style="width:${act.length ? Math.round(dn * 100 / act.length) : 0}%"></i></div><b>${dn}/${act.length} בוצעו</b>
-          ${act.some(isOpen) ? `<label class="pl-ck" title="סמן את כל הפתוחות של הטכנאי ביום הזה"><input type="checkbox" data-pselall="${esc(id)}"${act.filter(isOpen).every(j => plSel.has(j.id)) ? ' checked' : ''}> סמן הכל</label>` : ''}
-          ${act.some(j => j.status === 'sent' || j.status === 'accepted') ? `<button class="btn sm bad" data-pdall="${esc(id)}">🗑️ מחק את כל הפתוחות</button>` : ''}</div>
+          ${act.some(isOpen) ? `<label class="pl-ck" title="סמן את כל הפתוחות של הטכנאי ביום הזה"><input type="checkbox" data-pselall="${esc(id)}"${act.filter(isOpen).every(j => plSel.has(j.id)) ? ' checked' : ''}> סמן הכל</label>` : ''}</div>
         ${A.map(j => `<div class="pl-it ${esc(j.status)}${plSel.has(j.id) ? ' sel' : ''}">${isOpen(j) ? `<input type="checkbox" class="pl-cb" data-psel="${esc(j.id)}"${plSel.has(j.id) ? ' checked' : ''} title="סמן למחיקה">` : ''}<span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
           <div class="pl-tx"><b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
             <small>${j.lat != null && j.lng != null ? `<a href="${esc(jbGeoUrl(j))}" target="_blank" rel="noopener">🎯 נקודה</a> · ` : ''}${esc([j.company, j.work_type, j.fault_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + esc(dtl(j.done_at)) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
@@ -7115,15 +7114,7 @@ function plPaintList() {
     if (!r.ok) { b.disabled = false; showToast('המחיקה נכשלה'); return; }
     jbPlan.forEach(j => { if (plSel.has(j.id)) j.status = 'cancelled'; }); plSel.clear(); showToast(`נמחקו ${ids.length} משימות`); plPaintList();
   };
-  // 20.12: מחיקת כל המשימות הפתוחות של טכנאי ביום הזה
-  box.querySelectorAll('[data-pdall]').forEach(b => b.onclick = async () => {
-    const ids = live.filter(j => j.planned_date === plDay && j.assigned_to === b.dataset.pdall && (j.status === 'sent' || j.status === 'accepted')).map(j => j.id);
-    if (!ids.length || !(await dlg({ title: 'מחיקת משימות', text: `למחוק ${ids.length} משימות פתוחות של ${jbName(techBy[b.dataset.pdall])} ב${plDmy(plDay)}?\nהן ייעלמו מהטכנאי.`, ok: 'מחק' }))) return;
-    b.disabled = true;
-    const r = await api(`${SB}/rest/v1/jobs?id=in.(${ids.map(encodeURIComponent).join(',')})`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) });
-    if (!r.ok) { b.disabled = false; showToast('המחיקה נכשלה'); return; }
-    jbPlan.forEach(j => { if (ids.includes(j.id)) j.status = 'cancelled'; }); showToast(`נמחקו ${ids.length} משימות`); plPaintList();
-  });
+  // 21.12: "מחק את כל הפתוחות" הוסר – "סמן הכל" + "מחק את המסומנות" עושים אותו דבר
   box.querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => {
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'למחוק? בטוח'; setTimeout(() => { if (document.body.contains(b)) { b.dataset.sure = ''; b.textContent = '🗑️ מחק משימה'; } }, 4000); return; }
     b.disabled = true;
