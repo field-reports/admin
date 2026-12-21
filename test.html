@@ -1244,6 +1244,8 @@ input[type=date]::-webkit-datetime-edit { direction: ltr; unicode-bidi: isolate;
   .row-side { width: auto; }
   .row-info { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.htk-doc{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:110px;border-radius:12px;background:#fff7ed;border:2px solid #fdba74;color:#9a3412;font-weight:900;font-size:16px;text-decoration:none}
+.htk-doc small{font-weight:700;color:#c2410c;text-decoration:underline}
 </style>
 </head>
 <body>
@@ -6250,7 +6252,17 @@ async function htkInsert(items, rep) {
 /* ===== 17.12 תמונות לתקלה – המנהל מצרף, הטכנאי רואה באפליקציה (לצפייה בלבד) =====
    נשמרות בתיקייה הפרטית task-photos/<מזהה התקלה>/ (supabase_hot_task_photos.sql) ורשימתן בעמודה hot_tasks.photos */
 const TPB = 'task-photos';
+/* 21.12: לתקלה בודדת אפשר לצרף גם PDF ואקסל (לא רק תמונות) */
+const HTK_ACC = 'image/*,.pdf,.xlsx,.xls,.csv,application/pdf';
+const HTK_MIME = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel', csv: 'text/csv' };
+const htkExt = n => (String(n || '').split('.').pop() || '').toLowerCase();
+const htkIsImgF = f => /^image\//.test(f.type) || /^(jpe?g|png|webp|heic|heif)$/.test(htkExt(f.name));
+const htkOkF = f => htkIsImgF(f) || !!HTK_MIME[htkExt(f.name)];
+const htkIsDoc = p => !!HTK_MIME[htkExt(p)];
+const htkDocIc = p => htkExt(p) === 'pdf' ? '📄' : '📊';
+const htkDocLbl = (p, k) => `${htkDocIc(p)} ${htkExt(p) === 'pdf' ? 'PDF' : 'Excel'} ${k + 1}`;
 async function htkShrink(f) {
+  if (!htkIsImgF(f)) return f;
   try {
     const bmp = await createImageBitmap(f);
     const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
@@ -6264,11 +6276,11 @@ async function htkShrink(f) {
 async function htkUpload(taskId, files, cur) {
   const paths = [...(cur || [])]; let bad = 0;
   for (const f of files) {
-    const b = await htkShrink(f);
-    const ext = b.type === 'image/jpeg' ? 'jpg' : ((f.name || '').split('.').pop() || 'jpg').toLowerCase();
+    const b = await htkShrink(f), doc = !htkIsImgF(f);
+    const ext = doc ? htkExt(f.name) : b.type === 'image/jpeg' ? 'jpg' : (htkExt(f.name) || 'jpg');
     const pth = `${taskId}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
     try {
-      const r = await api(`${SB}/storage/v1/object/${TPB}/${pth}`, { method: 'POST', headers: { 'Content-Type': b.type || 'image/jpeg', 'x-upsert': 'false' }, body: b });
+      const r = await api(`${SB}/storage/v1/object/${TPB}/${pth}`, { method: 'POST', headers: { 'Content-Type': doc ? HTK_MIME[ext] : (b.type || 'image/jpeg'), 'x-upsert': 'false' }, body: b });
       if (r.ok) paths.push(pth); else bad++;
     } catch (e) { bad++; }
   }
@@ -6283,7 +6295,7 @@ async function htkSign(paths) {
   } catch (e) {}
   return o;
 }
-const htkUpMsg = res => res.ok ? 'התמונות נשמרו – הטכנאי יראה אותן בתקלה' : !res.saved ? 'שמירת התמונות נכשלה – ודא שהרצת את supabase_hot_task_photos.sql' : `${res.bad} תמונות לא עלו – נסה שוב`;
+const htkUpMsg = res => res.ok ? 'הקבצים נשמרו – הטכנאי יראה אותם בתקלה' : !res.saved ? 'שמירת הקבצים נכשלה – ודא שהרצת את supabase_hot_task_photos.sql' : `${res.bad} קבצים לא עלו – אם זה PDF/אקסל, ודא שהרצת את supabase_task_files.sql`;
 function htkPhotos(t) {
   const ov = document.createElement('div'); ov.className = 'dlg-ov'; ov.setAttribute('dir', 'rtl');
   document.body.appendChild(ov);
@@ -6292,10 +6304,10 @@ function htkPhotos(t) {
     const ps = Array.isArray(t.photos) ? t.photos : [];
     ov.innerHTML = '<div class="dlg" style="width:min(640px,100%)"><h3>📷 טוען…</h3></div>';
     const urls = await htkSign(ps);
-    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📷 תמונות לתקלה · טיקט ${esc(t.ticket || '—')}</h3>
-      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div><img src="${esc(urls[p] || '')}" data-hpv="${k}" alt="תמונה ${k + 1}"><button class="btn sm bad" data-hpd="${k}">מחק</button></div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות לתקלה הזו</div>'}</div>
-      <small style="color:var(--mut)">הטכנאי רואה את התמונות בתקלה באפליקציה – לצפייה בלבד, הן לא נכנסות לדיווח ולא להתחשבנות.</small>
-      <div class="dlg-act">${t.status === 'open' ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונות<input type="file" accept="image/*" multiple hidden data-hpa></label><small style="color:var(--mut);align-self:center">או גרור לכאן כמה תמונות / הדבק צילום מסך</small>` : ''}<button class="btn" data-hpx>סגור</button></div></div>`;
+    ov.innerHTML = `<div class="dlg" style="width:min(640px,100%);max-height:92vh;overflow:auto"><h3>📎 תמונות וקבצים לתקלה · טיקט ${esc(t.ticket || '—')}</h3>
+      <div class="htk-ph">${ps.length ? ps.map((p, k) => `<div>${htkIsDoc(p) ? `<a class="htk-doc" href="${esc(urls[p] || '#')}" target="_blank" rel="noopener">${htkDocLbl(p, k)}<small>פתח</small></a>` : `<img src="${esc(urls[p] || '')}" data-hpv="${k}" alt="תמונה ${k + 1}">`}<button class="btn sm bad" data-hpd="${k}">מחק</button></div>`).join('') : '<div class="empty" style="grid-column:1/-1">עדיין אין תמונות או קבצים לתקלה הזו</div>'}</div>
+      <small style="color:var(--mut)">הטכנאי רואה את התמונות והקבצים (PDF / אקסל) בתקלה באפליקציה – לצפייה בלבד, הם לא נכנסים לדיווח ולא להתחשבנות.</small>
+      <div class="dlg-act">${t.status === 'open' ? `<label class="btn pri" style="cursor:pointer">➕ הוסף תמונה / PDF / אקסל<input type="file" accept="${HTK_ACC}" multiple hidden data-hpa></label><small style="color:var(--mut);align-self:center">או גרור לכאן כמה קבצים / הדבק צילום מסך</small>` : ''}<button class="btn" data-hpx>סגור</button></div></div>`;
     ov.querySelector('[data-hpx]').onclick = close;
     ov.onclick = e => { if (e.target === ov) close(); };
     ov.querySelectorAll('[data-hpv]').forEach(im => im.onclick = () => {
@@ -6308,13 +6320,13 @@ function htkPhotos(t) {
       const r = await api(`${SB}/rest/v1/hot_tasks?id=eq.${encodeURIComponent(t.id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ photos: rest }) });
       if (!r.ok) { showToast('המחיקה נכשלה'); return; }
       try { await api(`${SB}/storage/v1/object/${TPB}`, { method: 'DELETE', body: JSON.stringify({ prefixes: [pth] }) }); } catch (e) {}
-      t.photos = rest; showToast('התמונה נמחקה'); draw();
+      t.photos = rest; showToast('נמחק'); draw();
     });
     const inp = ov.querySelector('[data-hpa]');
     const addFiles = async list => {
-      const files = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || ''));
-      if (!files.length) { showToast('רק קבצי תמונה'); return; }
-      ov.querySelector('h3').textContent = `⏳ מעלה ${files.length} תמונות…`;
+      const files = [...(list || [])].filter(htkOkF);
+      if (!files.length) { showToast('רק תמונות, PDF או אקסל'); return; }
+      ov.querySelector('h3').textContent = `⏳ מעלה ${files.length} קבצים…`;
       const res = await htkUpload(t.id, files, ps);
       if (res.saved) t.photos = res.paths;
       showToast(htkUpMsg(res)); draw();
@@ -6386,8 +6398,8 @@ async function renderHotTasks() {
         <label>מס' הזמנה בזק<input id="hm-bezeq_order"></label>
         <label>הערות<input id="hm-notes"></label>
         <label>טכנאי *<select id="hm-to">${htkOpts('', true)}</select></label>
-        <label class="htk-drop htk-pdrop" id="hm-pdrop" style="grid-column:1/-1"><big>📷</big><b id="hm-pcnt">תמונות התקלה (לא חובה) – בחר או גרור לכאן כמה תמונות</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small>
-          <input type="file" id="hm-photos" accept="image/*" multiple hidden></label>
+        <label class="htk-drop htk-pdrop" id="hm-pdrop" style="grid-column:1/-1"><big>📎</big><b id="hm-pcnt">תמונות / PDF / אקסל לתקלה (לא חובה) – בחר או גרור לכאן</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small>
+          <input type="file" id="hm-photos" accept="image/*,.pdf,.xlsx,.xls,.csv,application/pdf" multiple hidden></label>
       </div>
       <div style="margin-top:10px"><button class="btn pri" id="hm-add">📤 שליחה לטכנאי</button></div>
     </details>
@@ -6396,7 +6408,7 @@ async function renderHotTasks() {
         <div class="htk-tabs">${[['open', 'פתוחות'], ['done', 'בוצעו'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${htkTab === k ? ' pri' : ''}" data-htab="${k}">${l} (${tasks.filter(t => t.status === k).length})</button>`).join('')}</div></div>
       ${list.length ? `<div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th>טיקט</th><th>סוג</th><th>Optical / עוצמות</th><th>מתחם</th><th>עיר</th><th>כתובת</th><th>ארונית</th><th>תמונות</th><th>טכנאי</th><th>נשלח</th><th>סטטוס</th><th></th></tr></thead><tbody>
         ${list.map(t => `<tr><td><b>${esc(t.ticket || '—')}</b></td><td>${esc(t.category || '')}</td><td>${esc(t.fault_type || '')}</td><td>${esc(t.mitcham || '')}</td><td>${esc(t.city || '')}</td><td>${esc([t.address, t.house].filter(Boolean).join(' '))}</td><td>${esc(t.cabinet || '')}</td>
-          <td>${(() => { const n = Array.isArray(t.photos) ? t.photos.length : 0; return n || t.status === 'open' ? `<button class="btn sm htk-pbtn${n ? ' pri' : ''}" data-hph="${esc(t.id)}">📷 ${n ? n : '+ צרף'}</button>` : ''; })()}</td>
+          <td>${(() => { const n = Array.isArray(t.photos) ? t.photos.length : 0; return n || t.status === 'open' ? `<button class="btn sm htk-pbtn${n ? ' pri' : ''}" data-hph="${esc(t.id)}">📎 ${n ? n : '+ צרף'}</button>` : ''; })()}</td>
           <td>${t.status === 'open' ? `<select data-hre="${esc(t.id)}">${htkOpts(t.assigned_to, !techBy[t.assigned_to])}</select>` : esc(htkName(techBy[t.assigned_to]))}</td>
           <td>${dtl(t.created_at)}</td>
           <td><span class="htk-st ${t.status}">${t.status === 'open' ? 'פתוחה' : t.status === 'done' ? '✓ בוצעה' : 'בוטלה'}</span>${JOBS_ON && t.status === 'open' ? (t.accepted_at ? `<div style="font-size:12px;font-weight:800;color:#15803d">✋ התקבלה ${dtl(t.accepted_at)}</div>` : `<div style="font-size:12px;font-weight:800;color:#b91c1c">⏳ טרם אושרה</div>`) : ''}${t.status === 'done' && t.report_id ? `<div style="font-size:11px;color:var(--mut)">דיווח ${esc(t.report_id)}</div>` : ''}</td>
@@ -6433,8 +6445,8 @@ async function renderHotTasks() {
   $('#hm-category').onchange = ftSync; ftSync();
   // 17.12: תמונות לתקלה ידנית – בחירה, גרירה של כמה תמונות יחד או הדבקה; נצברות עד השליחה
   let hmFiles = [];
-  const hmShow = () => { const n = hmFiles.length; $('#hm-pcnt').textContent = n ? `📎 ${n} תמונות מוכנות לשליחה · אפשר להוסיף עוד` : 'תמונות התקלה (לא חובה) – בחר או גרור לכאן כמה תמונות'; };
-  const hmAdd = list => { const im = [...(list || [])].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '')); if (!im.length) { showToast('רק קבצי תמונה'); return; } hmFiles = hmFiles.concat(im); hmShow(); };
+  const hmShow = () => { const n = hmFiles.length; $('#hm-pcnt').textContent = n ? `📎 ${n} קבצים מוכנים לשליחה (${hmFiles.map(f => f.name).join(', ')}) · אפשר להוסיף עוד` : 'תמונות / PDF / אקסל לתקלה (לא חובה) – בחר או גרור לכאן'; };
+  const hmAdd = list => { const im = [...(list || [])].filter(htkOkF); if (!im.length) { showToast('רק תמונות, PDF או אקסל'); return; } hmFiles = hmFiles.concat(im); hmShow(); };
   { const pd = $('#hm-pdrop'), pi = $('#hm-photos');
     pi.onchange = () => { hmAdd(pi.files); pi.value = ''; };
     pd.ondragover = e => { e.preventDefault(); pd.classList.add('over'); };
@@ -6450,7 +6462,7 @@ async function renderHotTasks() {
     if (!x.assigned_to) { showToast('בחר טכנאי'); return; }
     if (openTk.has(x.ticket) && !(await dlg({ title: 'טיקט כבר פתוח', text: 'הטיקט הזה כבר פתוח אצל טכנאי. לשלוח שוב?', ok: 'שלח בכל זאת' }))) return;
     const files = hmFiles.slice();
-    const b = $('#hm-add'); b.disabled = true; if (files.length) b.textContent = `⏳ שולח + מעלה ${files.length} תמונות…`;
+    const b = $('#hm-add'); b.disabled = true; if (files.length) b.textContent = `⏳ שולח + מעלה ${files.length} קבצים…`;
     const res = await htkInsert([x], !!files.length);
     b.disabled = false; b.textContent = '📤 שליחה לטכנאי';
     if (!res) return;
