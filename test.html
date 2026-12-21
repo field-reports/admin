@@ -7047,6 +7047,7 @@ function plPaint() {
   dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) plReadFile(f); };
   plPaintRows(); plPaintList();
 }
+const plSel = new Set();   // 21.12: משימות שסומנו למחיקה מרוכזת
 function plPaintList() {
   const box = $('#pl-list'); if (!box || !PLAN_ON) return;
   const today = plIso(new Date()), wk = (() => { const d = new Date(); d.setDate(d.getDate() - 7); return plIso(d); })();
@@ -7059,17 +7060,32 @@ function plPaintList() {
   const L = live.filter(j => j.planned_date === plDay), by = {};
   L.forEach(j => { (by[j.assigned_to] = by[j.assigned_to] || []).push(j); });
   const ST = { sent: 'נשלח', accepted: 'התקבל', done: '✓ בוצע', cancelled: 'נמחק' };
-  box.innerHTML = `<div class="pl-days">${days.slice(-14).map(d => { const n = jbPlan.filter(j => j.planned_date === d && j.status !== 'cancelled'), dn = n.filter(j => j.status === 'done').length;
+  const isOpen = j => j.status === 'sent' || j.status === 'accepted';
+  [...plSel].forEach(id => { const j = jbPlan.find(x => x.id === id); if (!j || !isOpen(j)) plSel.delete(id); });
+  box.innerHTML = `${plSel.size ? `<div class="pl-selbar"><b>☑️ ${plSel.size} משימות סומנו</b><button class="btn sm bad" id="pl-seldel">🗑️ מחק את המסומנות</button><button class="btn sm" id="pl-selclr">בטל סימון</button></div>` : ''}<div class="pl-days">${days.slice(-14).map(d => { const n = jbPlan.filter(j => j.planned_date === d && j.status !== 'cancelled'), dn = n.filter(j => j.status === 'done').length;
       return `<button class="btn sm${d === plDay ? ' pri' : ''}" data-pday="${d}">${plDmy(d)}${d === today ? ' (היום)' : ''} · ${dn}/${n.length}</button>`; }).join('')}</div>
     ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = A.filter(j => j.status !== 'cancelled'), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
       return `<div class="pl-tech"><div class="pl-th"><b>👷 ${esc(jbName(techBy[id]))}</b><span class="pl-st ${acc ? 'accepted' : ''}">${acc ? '✋ קיבל את הסידור' : 'עוד לא אישר'}</span>
           <div class="pl-bar"><i style="width:${act.length ? Math.round(dn * 100 / act.length) : 0}%"></i></div><b>${dn}/${act.length} בוצעו</b>
+          ${act.some(isOpen) ? `<label class="pl-ck" title="סמן את כל הפתוחות של הטכנאי ביום הזה"><input type="checkbox" data-pselall="${esc(id)}"${act.filter(isOpen).every(j => plSel.has(j.id)) ? ' checked' : ''}> סמן הכל</label>` : ''}
           ${act.some(j => j.status === 'sent' || j.status === 'accepted') ? `<button class="btn sm bad" data-pdall="${esc(id)}">🗑️ מחק את כל הפתוחות</button>` : ''}</div>
-        ${A.map(j => `<div class="pl-it ${esc(j.status)}"><span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
+        ${A.map(j => `<div class="pl-it ${esc(j.status)}${plSel.has(j.id) ? ' sel' : ''}">${isOpen(j) ? `<input type="checkbox" class="pl-cb" data-psel="${esc(j.id)}"${plSel.has(j.id) ? ' checked' : ''} title="סמן למחיקה">` : ''}<span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
           <div class="pl-tx"><b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
             <small>${j.lat != null && j.lng != null ? `<a href="${esc(jbGeoUrl(j))}" target="_blank" rel="noopener">🎯 נקודה</a> · ` : ''}${esc([j.company, j.work_type, j.fault_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + esc(dtl(j.done_at)) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
           <div style="display:flex;gap:6px;align-items:center"><span class="pl-st ${esc(j.status)}">${ST[j.status] || ''}</span>${j.status === 'sent' || j.status === 'accepted' ? `<button class="btn sm bad" data-pdel="${esc(j.id)}">🗑️ מחק משימה</button>` : ''}</div></div>`).join('')}</div>`; }).join('') || '<div class="empty">אין משימות ביום הזה</div>'}`;
   box.querySelectorAll('[data-pday]').forEach(b => b.onclick = () => { plDay = b.dataset.pday; plPaintList(); });
+  // 21.12: סימון כמה משימות (גם מכמה טכנאים וכמה ימים) ומחיקה בבת אחת
+  box.querySelectorAll('[data-psel]').forEach(c => c.onchange = () => { c.checked ? plSel.add(c.dataset.psel) : plSel.delete(c.dataset.psel); plPaintList(); });
+  box.querySelectorAll('[data-pselall]').forEach(c => c.onchange = () => { live.filter(j => j.planned_date === plDay && j.assigned_to === c.dataset.pselall && isOpen(j)).forEach(j => c.checked ? plSel.add(j.id) : plSel.delete(j.id)); plPaintList(); });
+  if ($('#pl-selclr')) $('#pl-selclr').onclick = () => { plSel.clear(); plPaintList(); };
+  if ($('#pl-seldel')) $('#pl-seldel').onclick = async () => {
+    const ids = [...plSel], nd = new Set(ids.map(id => (jbPlan.find(j => j.id === id) || {}).planned_date)).size;
+    if (!ids.length || !(await dlg({ title: 'מחיקת משימות שסומנו', text: `למחוק ${ids.length} משימות${nd > 1 ? ` (מ-${nd} ימים)` : ''}?\nהן ייעלמו מהטכנאים.`, ok: 'מחק' }))) return;
+    const b = $('#pl-seldel'); b.disabled = true;
+    const r = await api(`${SB}/rest/v1/jobs?id=in.(${ids.map(encodeURIComponent).join(',')})`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) });
+    if (!r.ok) { b.disabled = false; showToast('המחיקה נכשלה'); return; }
+    jbPlan.forEach(j => { if (plSel.has(j.id)) j.status = 'cancelled'; }); plSel.clear(); showToast(`נמחקו ${ids.length} משימות`); plPaintList();
+  };
   // 20.12: מחיקת כל המשימות הפתוחות של טכנאי ביום הזה
   box.querySelectorAll('[data-pdall]').forEach(b => b.onclick = async () => {
     const ids = live.filter(j => j.planned_date === plDay && j.assigned_to === b.dataset.pdall && (j.status === 'sent' || j.status === 'accepted')).map(j => j.id);
@@ -7090,6 +7106,11 @@ function plPaintList() {
 }
 </script>
 <style>
+.pl-selbar{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border-radius:12px;background:#fef2f2;border:1.5px solid #fca5a5;color:#991b1b}
+.pl-selbar b{margin-inline-end:auto}
+.pl-cb{width:20px;height:20px;flex:0 0 auto;cursor:pointer;accent-color:#dc2626}
+.pl-it.sel{outline:2px solid #f87171;background:#fff1f2}
+.pl-ck{display:inline-flex;gap:4px;align-items:center;font-size:13px;font-weight:700;cursor:pointer}
 /* ===== 21.12 סבב ניקוי ===== */
 .flt-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .flt-row>.filters{display:contents}
