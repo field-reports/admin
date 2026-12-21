@@ -6244,7 +6244,7 @@ async function htkInsert(items, rep) {
   if (!htkHasFt) items = items.map(({ fault_type, ...x }) => x);
   let r = await api(`${SB}/rest/v1/hot_tasks`, { method: 'POST', headers: { Prefer: rep ? 'return=representation' : 'return=minimal' }, body: JSON.stringify(items) });
   if (!r.ok && htkHasFt) { let t = ''; try { t = await r.clone().text(); } catch (e) {} if (/fault_type/.test(t)) { htkHasFt = false; return htkInsert(items, rep); } }
-  if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/hot_tasks/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_hot_tasks.sql ב-Supabase' : 'השליחה נכשלה' + (m ? ': ' + m : '')); return false; }
+  if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) {} showToast(/\blat\b|\blng\b/.test(m) ? 'כדי לשלוח מיקום צריך להריץ קודם את supabase_hot_tasks_geo.sql' : /hot_tasks/.test(m) || r.status === 404 ? 'צריך להריץ קודם את supabase_hot_tasks.sql ב-Supabase' : 'השליחה נכשלה' + (m ? ': ' + m : '')); return false; }
   if (rep) { try { return await r.json(); } catch (e) { return []; } }
   return true;
 }
@@ -6398,6 +6398,7 @@ async function renderHotTasks() {
         <label>מס' הזמנה בזק<input id="hm-bezeq_order"></label>
         <label>הערות<input id="hm-notes"></label>
         <label>טכנאי *<select id="hm-to">${htkOpts('', true)}</select></label>
+        <label style="grid-column:1/-1">🎯 מיקום מדויק – נ.צ או קישור מגוגל מפות / Waze (לא חובה)<input id="hm-geo" dir="ltr" placeholder="32.7940, 34.9896  או הדבק קישור"><span class="jb-geo-st" id="hm-geo-st"></span></label>
         <label class="htk-drop htk-pdrop" id="hm-pdrop" style="grid-column:1/-1"><big>📎</big><b id="hm-pcnt">תמונות / PDF / אקסל לתקלה (לא חובה) – בחר או גרור לכאן</b><small>אפשר גם להדביק צילום מסך (Ctrl+V)</small>
           <input type="file" id="hm-photos" accept="image/*,.pdf,.xlsx,.xls,.csv,application/pdf" multiple hidden></label>
       </div>
@@ -6407,7 +6408,7 @@ async function renderHotTasks() {
       <div class="htk-head"><b>📋 תקלות שנשלחו</b>
         <div class="htk-tabs">${[['open', 'פתוחות'], ['done', 'בוצעו'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${htkTab === k ? ' pri' : ''}" data-htab="${k}">${l} (${tasks.filter(t => t.status === k).length})</button>`).join('')}</div></div>
       ${list.length ? `<div style="overflow-x:auto"><table class="work-table htk-tbl"><thead><tr><th>טיקט</th><th>סוג</th><th>Optical / עוצמות</th><th>מתחם</th><th>עיר</th><th>כתובת</th><th>ארונית</th><th>תמונות</th><th>טכנאי</th><th>נשלח</th><th>סטטוס</th><th></th></tr></thead><tbody>
-        ${list.map(t => `<tr><td><b>${esc(t.ticket || '—')}</b></td><td>${esc(t.category || '')}</td><td>${esc(t.fault_type || '')}</td><td>${esc(t.mitcham || '')}</td><td>${esc(t.city || '')}</td><td>${esc([t.address, t.house].filter(Boolean).join(' '))}</td><td>${esc(t.cabinet || '')}</td>
+        ${list.map(t => `<tr><td><b>${esc(t.ticket || '—')}</b></td><td>${esc(t.category || '')}</td><td>${esc(t.fault_type || '')}</td><td>${esc(t.mitcham || '')}</td><td>${esc(t.city || '')}</td><td>${esc([t.address, t.house].filter(Boolean).join(' '))}${t.lat != null && t.lng != null ? ` <a href="${jbGeoUrl(t)}" target="_blank" rel="noopener" title="נקודה מדויקת – נשלחה לטכנאי">🎯</a>` : ''}</td><td>${esc(t.cabinet || '')}</td>
           <td>${(() => { const n = Array.isArray(t.photos) ? t.photos.length : 0; return n || t.status === 'open' ? `<button class="btn sm htk-pbtn${n ? ' pri' : ''}" data-hph="${esc(t.id)}">📎 ${n ? n : '+ צרף'}</button>` : ''; })()}</td>
           <td>${t.status === 'open' ? `<select data-hre="${esc(t.id)}">${htkOpts(t.assigned_to, !techBy[t.assigned_to])}</select>` : esc(htkName(techBy[t.assigned_to]))}</td>
           <td>${dtl(t.created_at)}</td>
@@ -6455,11 +6456,17 @@ async function renderHotTasks() {
     const det = pd.closest('details');
     document.onpaste = e => { if (view !== 'tasks' || !det || !det.open || document.querySelector('.dlg-ov')) return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { e.preventDefault(); hmAdd(fs); } };
   }
+  // 21.12: מיקום מדויק לתקלה (כמו בשיבוצים) – הטכנאי מקבל כפתור Waze לנקודה
+  $('#hm-geo').oninput = () => { const g = jbGeo($('#hm-geo').value), el = $('#hm-geo-st'); el.className = 'jb-geo-st' + (g && typeof g === 'object' ? ' ok' : g ? ' bad' : '');
+    el.textContent = !g ? '' : typeof g === 'object' ? `✓ זוהה: ${g.lat}, ${g.lng}` : g === 'short' ? 'קישור מקוצר – פתח אותו בדפדפן והעתק את הקישור המלא, או הדבק נ.צ' : 'לא זוהו קואורדינטות בתחומי הארץ'; };
   $('#hm-add').onclick = async () => {
     const x = {}; HTK_COLS.forEach(([k]) => { const el = document.getElementById('hm-' + k); x[k] = el ? el.value.trim() || null : null; });
     x.assigned_to = $('#hm-to').value;
     if (!x.ticket) { showToast("חסר מס' טיקט"); return; }
     if (!x.assigned_to) { showToast('בחר טכנאי'); return; }
+    const g = jbGeo($('#hm-geo').value);
+    if (g && typeof g !== 'object') { showToast('המיקום המדויק לא זוהה – תקן או מחק אותו'); $('#hm-geo').focus(); return; }
+    if (g) { x.lat = g.lat; x.lng = g.lng; }
     if (openTk.has(x.ticket) && !(await dlg({ title: 'טיקט כבר פתוח', text: 'הטיקט הזה כבר פתוח אצל טכנאי. לשלוח שוב?', ok: 'שלח בכל זאת' }))) return;
     const files = hmFiles.slice();
     const b = $('#hm-add'); b.disabled = true; if (files.length) b.textContent = `⏳ שולח + מעלה ${files.length} קבצים…`;
