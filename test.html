@@ -6907,7 +6907,7 @@ if (JOBS_ON) {
 <script>
 /* ===== 20.12 סידור עבודה מראש (בניסיון – test.html בלבד) =====
    מנהל מעלה סידור ליום: מקובץ אקסל (עמודות: טכנאי, תאריך, חברה, סוג עבודה, פרויקט, עיר, כתובת, מספר בית, סוג מיקום, מספר מיקום, טיקט, איש קשר, הערות)
-   או בשורות ידניות. כל טכנאי מקבל הודעה אחת עם כל המשימות שלו. הטכנאי מסמן ✓ על מה שביצע – הסידור נשאר אצלו עד שהכל סומן.
+   או בשורות ידניות. כל טכנאי מקבל הודעה אחת עם כל המשימות שלו. משימה נסגרת רק כשנשלח עליה דיווח – הסידור נשאר אצלו עד שהכל נסגר.
    מנהל יכול למחוק משימה (היא נעלמת מהטכנאי). נשמר בטבלת jobs: urgent=false, planned_date, sort_order. דורש supabase_jobs_plan.sql. */
 var PLAN_ON = true;   // 20.12 עלה לאוויר
 var plRows = [], plDay = '';
@@ -7052,7 +7052,7 @@ function plPaint() {
   const box = $('#jb-plan-card'); if (!box || !PLAN_ON) return;
   box.innerHTML = `<div class="htk-card pl-card">
     <div class="htk-head"><b style="font-size:16px">📅 סידור עבודה מראש</b>
-      <small style="color:var(--mut)">כל טכנאי מקבל הודעה אחת עם כל המשימות שלו, ומסמן ✓ על מה שביצע</small></div>
+      <small style="color:var(--mut)">כל טכנאי מקבל הודעה אחת עם כל המשימות שלו, ומשימה נסגרת כשנשלח עליה דיווח</small></div>
     <div class="pl-top">
       <label>תאריך הסידור<input type="date" id="pl-date" value="${esc(plTomorrow())}"></label>
       <label>טכנאי (לשורות בלי טכנאי)<select id="pl-to">${jbOpts('', true)}</select></label>
@@ -7099,7 +7099,7 @@ function plPaintList() {
           ${act.some(isOpen) ? `<label class="pl-ck" title="סמן את כל הפתוחות של הטכנאי ביום הזה"><input type="checkbox" data-pselall="${esc(id)}"${act.filter(isOpen).every(j => plSel.has(j.id)) ? ' checked' : ''}> סמן הכל</label>` : ''}</div>
         ${A.map(j => `<div class="pl-it ${esc(j.status)}${plSel.has(j.id) ? ' sel' : ''}">${isOpen(j) ? `<input type="checkbox" class="pl-cb" data-psel="${esc(j.id)}"${plSel.has(j.id) ? ' checked' : ''} title="סמן למחיקה">` : ''}<span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
           <div class="pl-tx"><b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b>
-            <small>${j.lat != null && j.lng != null ? `<a href="${esc(jbGeoUrl(j))}" target="_blank" rel="noopener">🎯 נקודה</a> · ` : ''}${esc([j.company, j.work_type, j.fault_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + esc(dtl(j.done_at)) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
+            <small>${j.lat != null && j.lng != null ? `<a href="${esc(jbGeoUrl(j))}" target="_blank" rel="noopener">🎯 נקודה</a> · ` : ''}${esc([j.company, j.work_type, j.fault_type, j.project, jbLocTxt(j) ? '📍 ' + jbLocTxt(j) : '', j.ticket ? 'טיקט ' + j.ticket : '', j.contact ? '📞 ' + j.contact : '', j.notes].filter(Boolean).join(' · '))}${j.status === 'done' && j.done_at ? ' · בוצע ' + dtl(j.done_at) : ''}${j.report_id ? ' · דיווח ' + esc(j.report_id) : ''}</small></div>
           <div style="display:flex;gap:6px;align-items:center"><span class="pl-st ${esc(j.status)}">${ST[j.status] || ''}</span>${j.status === 'sent' || j.status === 'accepted' ? `<button class="btn sm bad" data-pdel="${esc(j.id)}">🗑️ מחק משימה</button>` : ''}</div></div>`).join('')}</div>`; }).join('') || '<div class="empty">אין משימות ביום הזה</div>'}`;
   box.querySelectorAll('[data-pday]').forEach(b => b.onclick = () => { plDay = b.dataset.pday; plPaintList(); });
   // 21.12: סימון כמה משימות (גם מכמה טכנאים וכמה ימים) ומחיקה בבת אחת
