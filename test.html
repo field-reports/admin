@@ -4546,7 +4546,7 @@ function psHtml() {
     rows.forEach(r => {
       let w; try { w = wtRow(r); } catch (e) { w = []; }
       const n = i => +w[i] || 0;
-      const v = [n(8) + n(9) + n(10), n(13) + n(14), n(15), n(11), n(16) + n(17) + n(18) + n(19) + (/פנל \d+ סיב/.test(String(w[20] || '')) ? 1 : 0), 1];
+      const v = [n(8) + n(9) + n(10), n(13) + n(14), n(15), n(11), n(16) + n(17) + n(18) + n(19) + (/פנל \d+ סיב/.test(String(w[20] || '')) ? 1 : 0), r._hd === 'act' ? 0 : 1];
       const co = r.company || 'ללא חברה', c = r.contractor_name || 'ללא קבלן';
       if (!by.has(co)) by.set(co, new Map());
       const m = by.get(co), t = m.get(c) || [0, 0, 0, 0, 0, 0];
@@ -7362,7 +7362,8 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
 </style>
 <script>
 /* ===== 21.12 "סגירת יום HOT" (בניסיון – test.html בלבד; דורש supabase_day_close.sql) =====
-   מורשה לוחץ "סגירת יום": דיווחי HOT (אופטיקה) שנקלטים אחרי הלחיצה נספרים ליום העבודה הבא (חמישי → ראשון).
+   מורשה לוחץ "סגירת יום": הפעלות HOT (אופטיקה) שנקלטות אחרי הלחיצה נספרות ליום העבודה הבא (חמישי → ראשון).
+   22.12: רק הפעלות עוברות. דיווח בלי הפעלה (ארונית, קלוז׳ר...) נשאר תמיד ביום הביצוע; בארונית + הפעלה – רק ההפעלה עוברת, הארונית נשארת.
    התאריך שהטכנאי דיווח לא משתנה. "יום הספירה" משפיע רק על: סינון לפי תאריך ברשימה, סיכום יומי/שבועי, אקסל "הפעלות HOT לפי יישוב".
    התחשבנות, תשלום לקבלנים ואקסל חודשי – ממשיכים לפי תאריך הביצוע. */
 (() => {
@@ -7374,7 +7375,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
   const isHot = r => /hot|הוט/i.test(String(r.company || '')) && !isMtRep(r);
   function hotDay(r) {
     let k = String(r.date || '').slice(0, 10);
-    if (!days.size || !/^\d{4}-\d{2}-\d{2}$/.test(k) || !isHot(r)) return k;
+    if (!days.size || !/^\d{4}-\d{2}-\d{2}$/.test(k) || !isHot(r) || !days.has(k) || !acts([r])) return k;
     for (let i = 0; i < 400 && days.has(k) && +r.id > +days.get(k).last_report_id; i++) k = nextWork(k);
     return k;
   }
@@ -7389,6 +7390,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
     const A = rows.filter(r => acts([r]) > 0), u = A.reduce((s, r) => s + unitsOf(r), 0), no = A.filter(r => !unitsOf(r)).length;
     return { a: acts(rows), u, no: no ? ` (${no === 1 ? 'הפעלה אחת' : no + ' הפעלות'} בלי יח״ד רשום)` : '' };
   };
+  const inR = k => { k = String(k || '').slice(0, 10); return (!fFrom || k >= fFrom) && (!fTo || k <= fTo); };
   const dm = k => dmy(k).slice(0, 5), hm = t => new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });
   const wd = k => 'יום ' + ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'][new Date(k + 'T12:00:00').getDay()];
 
@@ -7419,18 +7421,18 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
       await loadDays(); await reloadReports(); refresh();   // קודם מרעננים – נסגר בדיוק מה שרואים על המסך
       const k = curDay(); if (days.has(k)) { showToast('היום כבר נסגר'); return; }
       const last = allReports.reduce((m, r) => Math.max(m, +r.id || 0), 0), rows = ofDay(k), nx = nextWork(k), T = sumTxt(rows);
-      if (!(await dlg({ title: `לסגור את ${wd(k)} ${dm(k)}?`, text: `ביום הזה יש ${rows.length} דיווחי HOT, מתוכם ${T.a} הפעלות, סה״כ ${T.u} יח״ד${T.no}. כל דיווח HOT שייכנס מעכשיו ייספר ל${wd(nx)} ${dm(nx)}.`, ok: 'סגור את היום' }))) return;
+      if (!(await dlg({ title: `לסגור את ${wd(k)} ${dm(k)}?`, text: `ביום הזה יש ${rows.length} דיווחי HOT, מתוכם ${T.a} הפעלות, סה״כ ${T.u} יח״ד${T.no}. כל הפעלת HOT שתיכנס מעכשיו תיספר ל${wd(nx)} ${dm(nx)}. שאר הדיווחים נשארים בתאריך הביצוע.`, ok: 'סגור את היום' }))) return;
       const r = await api(`${SB}/rest/v1/rpc/hot_day_close`, { method: 'POST', body: JSON.stringify({ p_day: k, p_last_id: last }) });
       const j = r.ok ? await r.json() : null;
       await loadDays(); await reloadReports().catch(() => {}); refresh();
-      showToast(j === true ? `היום נסגר. דיווחי HOT חדשים נספרים ל-${dm(nx)}` : j === false ? 'היום כבר נסגר על ידי מנהל אחר' : 'הסגירה נכשלה – נסה שוב');
+      showToast(j === true ? `היום נסגר. הפעלות HOT חדשות נספרות ל-${dm(nx)}` : j === false ? 'היום כבר נסגר על ידי מנהל אחר' : 'הסגירה נכשלה – נסה שוב');
     } catch (e) { showToast('הסגירה נכשלה – בדוק חיבור לאינטרנט'); } finally { busy = false; }
   }
   async function reopenDay() {
     if (busy) return; busy = true;
     try {
       const k = curDay();
-      if (!(await dlg({ title: 'לבטל את סגירת היום?', text: `דיווחים שעברו ליום הבא יחזרו להיספר ל${wd(k)} ${dm(k)}.`, ok: 'בטל את הסגירה', danger: true }))) return;
+      if (!(await dlg({ title: 'לבטל את סגירת היום?', text: `הפעלות שעברו ליום הבא יחזרו להיספר ל${wd(k)} ${dm(k)}.`, ok: 'בטל את הסגירה', danger: true }))) return;
       const r = await api(`${SB}/rest/v1/rpc/hot_day_reopen`, { method: 'POST', body: JSON.stringify({ p_day: k }) });
       await loadDays(); refresh(); showToast(r.ok ? 'הסגירה בוטלה – היום פתוח' : 'הביטול נכשל – נסה שוב');
     } catch (e) { showToast('הביטול נכשל – בדוק חיבור לאינטרנט'); } finally { busy = false; }
@@ -7443,7 +7445,10 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
     const by = new Map(reports.map(r => [String(r.report_id), r]));
     list.querySelectorAll('.row[data-id]').forEach(el => {
       const r = by.get(el.dataset.id), s = r && shifted(r); if (!r || s === r) return;
-      const t = document.createElement('span'); t.className = 'badge hd-tag'; t.textContent = 'נספר ל-' + dm(s.date); t.title = 'הדיווח נקלט אחרי סגירת היום. תאריך הביצוע לא השתנה';
+      const cab = el.dataset.part === 'cab';   // שורת הארונית בדיווח ארונית + הפעלה – נשארת ביום הביצוע
+      if ((fFrom || fTo) && !inR(cab ? r.date : s.date)) { el.remove(); return; }
+      if (cab) return;
+      const t = document.createElement('span'); t.className = 'badge hd-tag'; t.textContent = 'נספר ל-' + dm(s.date); t.title = 'ההפעלה נקלטה אחרי סגירת היום. תאריך הביצוע לא השתנה';
       const box = el.querySelector('.meta-end'); if (box) box.prepend(t);
     });
     const bar = document.createElement('div'); bar.id = 'hd-bar';
@@ -7457,10 +7462,10 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
     if (c) {
       const nx = nextWork(k), mv = reports.filter(r => !isTestRep(r) && isHot(r) && +r.id > +c.last_report_id && hotDay(r) === nx).length;
       bar.className = 'closed';
-      bar.innerHTML = `<b>✓ יום HOT ${dm(k)} נסגר ב-${hm(c.closed_at)}</b><span>${c.closed_name ? 'סגירה: ' + esc(c.closed_name) + ' · ' : ''}${sum} · ${mv ? (mv === 1 ? 'דיווח אחד שהגיע אחרי נספר ל-' : mv + ' דיווחים שהגיעו אחרי נספרים ל-') + dm(nx) : 'דיווחים חדשים ייספרו ל-' + dm(nx)}</span><button type="button" class="btn sm" id="hd-undo">ביטול הסגירה</button>`;
+      bar.innerHTML = `<b>✓ יום HOT ${dm(k)} נסגר ב-${hm(c.closed_at)}</b><span>${c.closed_name ? 'סגירה: ' + esc(c.closed_name) + ' · ' : ''}${sum} · ${mv ? (mv === 1 ? 'הפעלה אחת שהגיעה אחרי נספרת ל-' : mv + ' הפעלות שהגיעו אחרי נספרות ל-') + dm(nx) : 'הפעלות חדשות ייספרו ל-' + dm(nx)}</span><button type="button" class="btn sm" id="hd-undo">ביטול הסגירה</button>`;
     } else {
       const cr = rows.filter(r => shifted(r) !== r).length;
-      bar.innerHTML = `<b>HOT היום ${dm(k)}</b><span>${sum}${cr ? ` · ${cr} מהם עברו מיום קודם` : ''}</span><button type="button" class="btn pri" id="hd-close">🔒 סגירת יום</button>`;
+      bar.innerHTML = `<b>HOT היום ${dm(k)}</b><span>${sum}${cr ? ` · ${cr === 1 ? 'הפעלה אחת עברה' : cr + ' הפעלות עברו'} מיום קודם` : ''}</span><button type="button" class="btn pri" id="hd-close">🔒 סגירת יום</button>`;
     }
     list.prepend(bar);
     const g = id => document.getElementById(id);
@@ -7470,9 +7475,10 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
 
   const oList = renderList; renderList = function () { const x = oList.apply(this, arguments); try { paint(); } catch (e) { console.error(e); } return x; };
   // סינון "מתאריך / עד" ברשימה – לפי יום הספירה
-  const oMatch = matchF; matchF = r => oMatch(fFrom || fTo ? shifted(r) : r);
-  // סיכום יומי / שבועי
-  const oPs = psHtml; psHtml = function () { const keep = reports; reports = keep.map(shifted); try { return oPs.apply(this, arguments); } finally { reports = keep; } };
+  const oMatch = matchF; matchF = r => { if (!fFrom && !fTo) return oMatch(r); const s = shifted(r); return oMatch(s) || (s !== r && isCabAct(r) && oMatch(r)); };
+  // סיכום יומי / שבועי. ארונית + הפעלה שנקלטה אחרי הסגירה: הארונית (והפק״ע) ביום הביצוע, ההפעלה ביום הבא
+  const oWt = wtRow; wtRow = function (r) { const w = oWt.apply(this, arguments); return r && r._hd ? w.map((x, i) => i < 8 || (r._hd === 'act') === (i === 15) ? x : '') : w; };
+  const oPs = psHtml; psHtml = function () { const keep = reports; reports = keep.flatMap(r => { const s = shifted(r); return s !== r && isCabAct(r) ? [{ ...r, _hd: 'cab' }, { ...s, _hd: 'act' }] : [s]; }); try { return oPs.apply(this, arguments); } finally { reports = keep; } };
   // אקסל "הפעלות HOT לפי יישוב"
   const oMon = renderMonthly; renderMonthly = function () {
     const x = oMon.apply(this, arguments), b = document.getElementById('m-hotact');
