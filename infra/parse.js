@@ -85,6 +85,24 @@ const cableLayer=(C,lay)=>{const ps=C.flatMap(c=>c.p.filter(Boolean)).slice(0,12
   const ok=all.filter(l=>wide(l)>need).map(l=>({...l,m:score(l)})).filter(l=>l.m<6);
   ok.sort((a,b)=>(/כבל|cable/i.test(b.n)&&!/קיים/.test(b.n))-(/כבל|cable/i.test(a.n)&&!/קיים/.test(a.n))||a.m-b.m);return ok[0]?ok[0].s:[]};
 
+// כמה גיליונות של אותו ציר: מיישר אותם לגיליון אחד לפי גובים שמופיעים בשניהם (הזזה, סיבוב וקנה מידה)
+function align(A,B){const s=Object.keys(A.pos).filter(g=>B.pos[g]&&A.pos[g].length===1&&B.pos[g].length===1),a=s.map(g=>A.pos[g][0]),b=s.map(g=>B.pos[g][0]);if(s.length<4)return null;
+  const T=(z,t)=>p=>[z[0]*p[0]-z[1]*p[1]+t[0],z[1]*p[0]+z[0]*p[1]+t[1]],two=(i,j)=>{const x=b[j][0]-b[i][0],y=b[j][1]-b[i][1],l=x*x+y*y;if(l<900)return null;const u=a[j][0]-a[i][0],v=a[j][1]-a[i][1],z=[(u*x+v*y)/l,(v*x-u*y)/l];return[z,[a[i][0]-z[0]*b[i][0]+z[1]*b[i][1],a[i][1]-z[1]*b[i][0]-z[0]*b[i][1]]]};
+  let best=[],sd=7;const rnd=n=>(sd=sd*16807%2147483647)%n;for(let k=0;k<600;k++){const i=rnd(s.length),j=rnd(s.length);if(i===j)continue;const t=two(i,j);if(!t)continue;const f=T(...t),o=[];for(let q=0;q<s.length;q++)if(dist(f(b[q]),a[q])<4)o.push(q);if(o.length>best.length)best=o}
+  if(best.length<4||best.length<s.length*.3)return null;
+  const n=best.length,m=(P,k)=>best.reduce((t,i)=>t+P[i][k],0)/n,ax=m(a,0),ay=m(a,1),bx=m(b,0),by=m(b,1);let l=0,c=0,d=0;for(const i of best){const x=b[i][0]-bx,y=b[i][1]-by,u=a[i][0]-ax,v=a[i][1]-ay;l+=x*x+y*y;c+=u*x+v*y;d+=v*x-u*y}const z=[c/l,d/l],f=T(z,[ax-z[0]*bx+z[1]*by,ay-z[1]*bx-z[0]*by]);
+  return{f,n,err:med(best.map(i=>dist(f(b[i]),a[i])))}}
+function merge(M,C){if(M.length===1)return{m:M[0],left:[]};const G=[...new Set(C.flatMap(c=>c.g))],cnt=m=>G.filter(g=>m.pos[g]).length,todo=M.map((m,i)=>({m,i,n:cnt(m)})).sort((a,b)=>b.n-a.n);
+  const box=m=>{const p=Object.values(m.pos).flat(),x=p.map(q=>q[0]).sort((a,b)=>a-b),y=p.map(q=>q[1]).sort((a,b)=>a-b),k=p.length*.005|0;return[x[k],y[k],x[x.length-1-k],y[y.length-1-k]]},inv=(f)=>{const o=f([0,0]),u=f([1,0]),z=[u[0]-o[0],u[1]-o[1]],l=z[0]*z[0]+z[1]*z[1];return p=>{const x=p[0]-o[0],y=p[1]-o[1];return[(x*z[0]+y*z[1])/l,(y*z[0]-x*z[1])/l]}};
+  const put=(m,f)=>{const pos={};for(const g in m.pos)pos[g]=m.pos[g].map(f);return{m,f,g:inv(f),b:box(m),pos}},on=[put(todo.shift().m,p=>p)];
+  while(todo.length){let b=null;for(const t of todo)for(const o of on){const r=align({pos:o.pos},t.m);if(r&&(!b||r.n>b.r.n))b={t,r}}if(!b)break;on.push(put(b.t.m,b.r.f));todo.splice(todo.indexOf(b.t),1)}
+  // גיליון שלא מוסיף גובים של הציר (מפת-על) עוזר רק ביישור
+  const seen=new Set,use=[];for(const o of [...on].sort((a,b)=>cnt(b.m)-cnt(a.m))){const w=G.filter(g=>o.pos[g]&&!seen.has(g));if(use.length&&!w.length)continue;w.forEach(g=>seen.add(g));use.push(o)}
+  const pos={},lay={};use.forEach((o,k)=>{for(const g in o.pos)for(const p of o.pos[g]){const z=pos[g]??=[];if(z.every(q=>dist(p,q)>8))z.push(p)}
+    const cover=p=>use.slice(0,k).some(u=>{const q=u.g(p);return q[0]>u.b[0]&&q[1]>u.b[1]&&q[0]<u.b[2]&&q[1]<u.b[3]});
+    for(const[n,e]of Object.entries(o.m.lay)){const cab=/כבל|cable|enclos|קלוז/i.test(n),x=lay[n]??={line:[],fill:[],gray:0},mv=P=>{const q=P.map(o.f);if(P.z)q.z=P.z;return q};for(const P of e.line){const q=mv(P);if(q.length&&(cab||!cover(q[q.length>>1])))x.line.push(q)}for(const P of e.fill)x.fill.push(mv(P));x.gray+=e.gray*(e.line.length?1:0)}});
+  return{m:{pos,lay,ext:use[0].m.ext},left:todo.map(t=>t.i),used:use.length}}
+
 // C: sketch cables, m: result of readMap. Returns the stored project (metres, y up)
 function build(C,m,name){
   C=C.map(c=>({...c}));place(C,m.pos);
@@ -104,6 +122,6 @@ function build(C,m,name){
 function extend(proj,C){const N=C.map(c=>({...c}));place(N,proj.mh);const miss=N.filter(c=>c.p.filter(Boolean).length<2).map(c=>c.n),ok=N.filter(c=>!miss.includes(c.n));trace(ok,proj.line,1);
   const q=p=>p.map(v=>Math.round(v*10)/10),add=ok.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1).map(q)),len:c.path.map(P=>P?Math.round(len(P)):null)}));
   return{proj:{...proj,cables:[...proj.cables.filter(c=>!add.some(a=>a.n===c.n)),...add].sort((a,b)=>a.n-b.n)},add:add.map(c=>c.n),miss}}
-const api={items,sketchPage,readMap,build,extend};
+const api={items,sketchPage,readMap,align,merge,build,extend};
 if(typeof module!=='undefined')module.exports=api;else root.Parse=api;
 })(typeof self!=='undefined'?self:this);
