@@ -934,6 +934,9 @@ header h1 { font-weight: 700; }
 .lh-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .8fr) minmax(0, 1fr); gap: 8px 16px; }
 .list-head button { font: inherit; font-size: 12.5px; font-weight: 600; color: var(--mut); background: none; border: 0; padding: 4px 0; cursor: pointer; text-align: start; }
 .list-head button:hover { color: var(--tx); }
+#list-more { text-align: center; padding: 14px 0 22px; }
+#part-bar { padding: 9px 14px; margin: 0 0 8px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: var(--mut); border: 1px solid var(--line); }
+#part-bar.fail { color: #b91c1c; border-color: #ef4444; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .lh-side { font-size: 12.5px; font-weight: 600; color: var(--mut); padding: 4px 0 4px 14px; box-sizing: border-box; }
 .sel-cb { width: 22px; }
 @media (max-width: 1150px) { .list-head { display: none; } .row small { display: block; font-size: 11.5px; } }
@@ -1370,6 +1373,7 @@ function loadScript(src) {
 }
 function loadLibs() { return Promise.all([loadScript('https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'), loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js')]); }
 async function needLibs() {
+  if (REPS_STATE !== 'ok') { showToast('ממתין לטעינת כל הדיווחים…'); if (!(await repsReady())) { showToast('לא כל הדיווחים נטענו, ולכן הקובץ לא הופק. נסה שוב'); return false; } }
   try { await loadLibs(); return true; }
   catch (e) { showToast('לא ניתן לטעון את ספריית הייצוא – בדוק חיבור לאינטרנט ונסה שוב'); return false; }
 }
@@ -1426,6 +1430,7 @@ const hydrateImgs = (() => {
 })();
 try { new MutationObserver(m => { if (m.some(x => x.addedNodes.length)) hydrateImgs(); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
 
+let _renewP = null;
 async function api(url, opts = {}, retry = true) {
   const r = await fetch(url, {
     ...opts,
@@ -1438,9 +1443,13 @@ async function api(url, opts = {}, retry = true) {
   });
   if (r.status === 401 && retry && session.refresh_token) {
     try {
-      const ns = await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
-      if (jwtAal(ns.access_token) !== 'aal2') throw new Error('mfa required');   // חובה אימות דו-שלבי
-      saveSession(ns);
+      /* 23.12: כמה בקשות במקביל – חידוש כניסה אחד משותף לכולן */
+      if (!_renewP) _renewP = (async () => {
+        const ns = await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+        if (jwtAal(ns.access_token) !== 'aal2') throw new Error('mfa required');   // חובה אימות דו-שלבי
+        saveSession(ns);
+      })().finally(() => { _renewP = null; });
+      await _renewP;
       return api(url, opts, false);
     } catch (e) {
       saveSession(null);
@@ -1529,32 +1538,92 @@ async function loadRole() {
   } catch (e) {}
 }
 
+/* ===== טעינה במנות (23.12) =====
+   השרת מחזיר מספר מוגבל של שורות בכל בקשה (בדרך כלל 1,000). לכן מבקשים מנה אחרי מנה עד שהכול מגיע, ולא סומכים על גודל המנה.
+   אם מנה נכשלה – זורקים שגיאה, ולא ממשיכים בשקט עם נתונים חלקיים. */
+const PAGE_N = 1000;
+const totalOf = r => { const m = /\/(\d+)$/.exec(r.headers.get('content-range') || ''); return m ? +m[1] : null; };
+async function repPage(before) {   // דיווחים מהחדש לישן; before = רק דיווחים שקדמו למספר הזה
+  const r = await api(`${SB}/rest/v1/reports?select=*&order=id.desc&limit=${PAGE_N}${before != null ? '&id=lt.' + before : ''}`, { headers: { Prefer: 'count=exact' } });
+  if (!r.ok) { const e = new Error('reports ' + r.status); e.res = r; throw e; }
+  const txt = await r.text(), rows = JSON.parse(txt), total = totalOf(r);
+  return { rows, txt, more: rows.length > 0 && (total == null || total > rows.length) };
+}
+async function repRest(p, onTxt) {   // כל המנות שאחרי p
+  const out = [];
+  while (p.more) { p = await repPage(p.rows[p.rows.length - 1].id); out.push(...p.rows); if (onTxt) onTxt(p.txt); }
+  return out;
+}
+async function repAll() { const p = await repPage(), t = [p.txt], rest = await repRest(p, x => t.push(x)); return { rows: [...p.rows, ...rest], txt: t.join('\n') }; }
+async function pageAll(path) {   // טבלאות אחרות; ב-path חייב להיות order קבוע
+  const out = [];
+  for (;;) {
+    const r = await api(`${SB}/rest/v1/${path}&limit=${PAGE_N}&offset=${out.length}`, { headers: { Prefer: 'count=exact' } });
+    if (!r.ok) { if (r.status === 416) return out; const e = new Error(path + ' ' + r.status); e.res = r; throw e; }
+    const rows = await r.json(), total = totalOf(r); out.push(...rows);
+    if (!rows.length || (total != null && out.length >= total)) return out;
+  }
+}
+const uniqReps = rows => { const m = new Map(); rows.forEach(x => { if (!m.has(x.report_id)) m.set(x.report_id, x); }); return [...m.values()]; };
+/* 'ok' – כל הדיווחים כאן · 'part' – הישנים עוד נטענים ברקע · 'fail' – הטעינה ברקע נכשלה */
+let REPS_STATE = 'ok', _restP = null, _loadSeq = 0;
+const NEED_ALL = ['map', 'places', 'monthly', 'gallery', 'analytics', 'todo'];   // מסכים שמסכמים – רק עם כל הדיווחים
+async function repsReady() { if (REPS_STATE === 'fail') loadRest(); if (_restP) await _restP; return REPS_STATE === 'ok'; }
+function loadRest() {
+  if (_restP) return _restP;
+  const seq = _loadSeq, live = () => session && seq === _loadSeq;
+  const last = allReports.reduce((m, r) => (m == null || +r.id < m ? +r.id : m), null);
+  REPS_STATE = 'part'; paintPart();
+  const me = _restP = (async () => {
+    try {
+      const rest = await repRest({ more: true, rows: [{ id: last }] });
+      if (!live() || REPS_STATE === 'ok') return;
+      setReps(uniqReps([...allReports, ...rest])); REPS_STATE = 'ok';
+    } catch (e) { if (!live() || REPS_STATE === 'ok') return; REPS_STATE = 'fail'; }
+    finally { if (_restP === me) _restP = null; }
+    paintPart();
+    if ($('#list') && (view === 'list' || NEED_ALL.includes(view))) { if (REPS_STATE === 'ok') syncCoOpts(); refresh(); }
+  })();
+  return me;
+}
+function paintPart() {   // פס קטן מעל הרשימה, רק כשעוד לא הכול נטען
+  let b = document.getElementById('part-bar'); const L = $('#list');
+  if (REPS_STATE === 'ok' || !L) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'part-bar'; L.before(b); }
+  b.className = REPS_STATE;
+  b.innerHTML = REPS_STATE === 'part' ? 'טוען גם את הדיווחים הישנים יותר…' : 'הדיווחים הישנים לא נטענו, והרשימה חלקית. <button type="button" class="btn sm">נסה שוב</button>';
+  const x = b.querySelector('button'); if (x) x.onclick = () => { loadRest(); if (NEED_ALL.includes(view)) refresh(); };
+}
+
 async function load() {
-  await loadRole();
+  const seq = ++_loadSeq; _restP = null; REPS_STATE = 'ok';
+  $('#app').innerHTML = '<div class="sk-wrap" aria-busy="true"><div class="sk sk-h"></div><div class="sk-grid"><div class="sk sk-c"></div><div class="sk sk-c"></div><div class="sk sk-c"></div><div class="sk sk-c"></div></div>' + '<div class="sk sk-r"></div>'.repeat(6) + '</div>';
+  /* 23.12: הבקשות יוצאות יחד במקום אחת אחרי השנייה. ההצגה עדיין מחכה לבדיקת ההרשאה */
+  const roleP = loadRole(), repP = repPage().then(p => ({ p }), e => ({ e })), cityP = loadExtraCities();
+  let shDone = false; const shP = loadShares().then(() => { shDone = true; });
+  await roleP;
+  if (seq !== _loadSeq || !session) return;
   if (userRole !== 'admin' && userRole !== 'manager') {   // רק מנהלים נכנסים לפורטל; קבלן – אפליקציית שטח בלבד
     saveSession(null);
     renderLogin('אין לך הרשאת כניסה לפורטל הניהול. הכניסה מיועדת למנהלים בלבד.');
     return;
   }
-  $('#app').innerHTML = '<div class="sk-wrap" aria-busy="true"><div class="sk sk-h"></div><div class="sk-grid"><div class="sk sk-c"></div><div class="sk sk-c"></div><div class="sk sk-c"></div><div class="sk sk-c"></div></div>' + '<div class="sk sk-r"></div>'.repeat(6) + '</div>';
-  let r = await api(`${SB}/rest/v1/reports?select=*&order=id.desc&limit=2000`);
-  if (r.status === 400) r = await api(`${SB}/rest/v1/reports?select=*&limit=2000`);
-  if (!r.ok) {
-    let body = ''; try { body = await r.text(); } catch (e) {}
-    renderShell(`<div class="err">שגיאה ${r.status} מ-Supabase:
+  const { p, e } = await repP; await cityP;
+  if (seq !== _loadSeq || !session) return;
+  if (e) {
+    let body = ''; try { body = e.res ? await e.res.text() : ''; } catch (x) {}
+    renderShell(`<div class="err">${e.res ? `שגיאה ${e.res.status} מ-Supabase:
 ${esc(body.slice(0, 400))}
 
-${esc(SQL_HINT)}</div>`);
+${esc(SQL_HINT)}` : 'הדיווחים לא נטענו. בדוק חיבור לאינטרנט ורענן את הדף.'}</div>`);
     return;
   }
-  const rows = await r.json();
-  await loadShares();
-  const seen = new Map();
-  rows.forEach(x => { if (!seen.has(x.report_id)) seen.set(x.report_id, x); });
-  setReps([...seen.values()]);
-  await loadExtraCities();
+  setReps(uniqReps(p.rows));
+  if (p.more) REPS_STATE = 'part';
   lastRefresh = Date.now();
   renderShell();
+  if (p.more) loadRest();
+  if (!shDone) shP.then(() => { if (seq === _loadSeq && session && $('#list') && view === 'list') refresh(); });   // תוויות "לא שותף" מצטרפות כשהן מגיעות
   if (canApprove()) setTimeout(startLocSync, 6000);
   setTimeout(askName, 600);
   setTimeout(preloadPdfLibs, 1500);   // טעינה מראש – שמירת PDF נפתחת מהר
@@ -2276,7 +2345,9 @@ function _refreshInner() {
   if (view !== 'list') { const sb = document.getElementById('selbar'); if (sb) sb.remove(); }
 
   { const hideTop = view === 'jobs' || view === 'analytics' || view === 'todo' || view === 'storage'; const sx = $('#stats'), cc = document.querySelector('.controls-card'); if (sx) sx.style.display = hideTop ? 'none' : ''; if (cc) cc.style.display = hideTop ? 'none' : ''; }   // 19.12 מסך שיבוצים – בלי כרטיסי הסטטיסטיקה והחיפוש
-  if (view === 'map') renderMap(rows);
+  paintPart();
+  if (REPS_STATE !== 'ok' && NEED_ALL.includes(view)) $('#list').innerHTML = REPS_STATE === 'part' ? '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(4) + '</div>' : '';   // מסך מסכם לא מוצג על נתונים חלקיים
+  else if (view === 'map') renderMap(rows);
   else if (view === 'places') renderPlaces(rows);
   else if (view === 'users' && userRole === 'admin') renderUsers();
   else if (view === 'users' && isMtMgr()) renderMtUsers();
@@ -2608,7 +2679,7 @@ async function renderBin() {
 async function backupReports() {
   showToast('מכין גיבוי…');
   let all = [];
-  try { const r = await api(`${SB}/rest/v1/reports?select=*&order=id.desc&limit=5000`); if (r.ok) all = await r.json(); else { showToast('הגיבוי נכשל'); return; } } catch (e) { showToast('הגיבוי נכשל'); return; }
+  try { all = (await repAll()).rows; } catch (e) { showToast('הגיבוי נכשל'); return; }
   if (!(await needLibs())) return;
   try {
     XLSX.writeFile(buildWorkbook(all, 'גיבוי כל הדיווחים', `${all.length} דיווחים · הופק ב-${new Date().toLocaleDateString('he-IL')}`), `גיבוי-דיווחים-${new Date().toISOString().slice(0, 10)}.xlsx`);
@@ -2848,9 +2919,8 @@ async function renderUsers() {
 var SHARES = null;
 async function loadShares() {
   try {
-    const r = await api(`${SB}/rest/v1/report_shares?select=report_id,part,via,shared_at&order=id.desc&limit=20000`);
-    if (!r.ok) { SHARES = null; return; }
-    const m = new Map(); (await r.json()).forEach(x => { const k = String(x.report_id); if (!m.has(k)) m.set(k, new Map()); m.get(k).set(x.part, x); });
+    const all = await pageAll('report_shares?select=report_id,part,via,shared_at&order=id.desc');
+    const m = new Map(); all.forEach(x => { const k = String(x.report_id); if (!m.has(k)) m.set(k, new Map()); m.get(k).set(x.part, x); });
     SHARES = m;
   } catch (e) { SHARES = null; }
 }
@@ -3309,6 +3379,8 @@ function updateSelBar() {
     sel.clear(); showToast('אושרו הדיווחים הנבחרים'); refresh();
   };
 }
+const LIST_STEP = 100;
+let _listKey = '', _listN = LIST_STEP, _listIO = null;
 function renderList(rows) {
   rows = sortRows(rows);
   const arrow = k => (sortKey === k ? (sortDir > 0 ? ' ▲' : ' ▼') : '');
@@ -3323,7 +3395,10 @@ function renderList(rows) {
   // סינון "טרם נשמרו" / "נשמרו": בארונית + הפעלה כל שורה לפי הקובץ שלה (ארון / הפעלה)
   const partOk = (r, p) => !fSaved || isSaved(r) ? true : (fSaved === 'no' ? !partSaved(r, p) : partSaved(r, p));
   rows.forEach(r => { if (isCabAct(r)) ['cab', 'act'].forEach(p => { if (partOk(r, p)) items.push([r, p]); }); else items.push([r, '']); });
-  $('#list').innerHTML = items.length ? head + items.map(([r, part]) => {
+  /* 23.12: מציירים 100 שורות ומוסיפים עוד בגלילה. ברענון של אותה רשימה נשארות כל השורות שכבר נפתחו */
+  const lk = JSON.stringify([deptOf(), query, fCompany, fContractor, fProject, fCity, fFrom, fTo, fStatus, fSaved, sortKey, sortDir]);
+  if (lk !== _listKey) { _listKey = lk; _listN = LIST_STEP; }
+  const rowHtml = ([r, part]) => {
     const phCount = photosOf(r).length;
     const locStr = [r.city, r.address].filter(Boolean).join(', ');
     const id = esc(r.report_id);
@@ -3352,18 +3427,36 @@ function renderList(rows) {
       </div>
       ${sideActions(r, part)}
     </div>`;
-  }).join('') : `<div class="empty">${ic('inbox', 40)}<div><b>לא נמצאו דיווחים</b></div><div class="muted">${anyFilter ? 'אין דיווחים התואמים לחיפוש או לסינון הנוכחי.' : 'עדיין לא התקבלו דיווחים.'}</div>${anyFilter ? '<button type="button" class="btn pri" id="emptyClr">ניקוי סינון</button>' : ''}</div>`;
+  };
+  $('#list').innerHTML = items.length ? head + items.slice(0, _listN).map(rowHtml).join('') : `<div class="empty">${ic('inbox', 40)}<div><b>לא נמצאו דיווחים</b></div><div class="muted">${anyFilter ? 'אין דיווחים התואמים לחיפוש או לסינון הנוכחי.' : 'עדיין לא התקבלו דיווחים.'}</div>${anyFilter ? '<button type="button" class="btn pri" id="emptyClr">ניקוי סינון</button>' : ''}</div>`;
   if ($('#emptyClr')) $('#emptyClr').onclick = () => $('#fx').click();
   document.querySelectorAll('[data-sort]').forEach(bt => bt.onclick = () => { const k = bt.dataset.sort; if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'date' ? -1 : 1; } refresh(); });
 
-  document.querySelectorAll('.row').forEach(el => el.onclick = () => openDetail(el.dataset.id, el.dataset.part || ''));
-  document.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => {
+  const bindRows = els => els.forEach(el => { el.onclick = () => openDetail(el.dataset.id, el.dataset.part || ''); el.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => {
     cb.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel);
     // ארונית + הפעלה: שתי השורות של אותו דיווח נבחרות יחד
     document.querySelectorAll('[data-sel]').forEach(o => { if (o.dataset.sel === cb.dataset.sel) { o.checked = cb.checked; o.closest('.row').classList.toggle('sel-on', cb.checked); } });
     updateSelBar();
-  });
+  }); });
+  bindRows([...document.querySelectorAll('#list .row')]);
   updateSelBar();
+  if (_listIO) { _listIO.disconnect(); _listIO = null; }
+  if (items.length > _listN) {
+    const more = document.createElement('div'); more.id = 'list-more';
+    const lbl = () => { more.innerHTML = `<button type="button" class="btn sm">הצג עוד (${items.length - _listN})</button>`; more.firstChild.onclick = add; };
+    const add = () => {
+      if (!more.isConnected) return;
+      const t = document.createElement('template'); t.innerHTML = items.slice(_listN, _listN + LIST_STEP).map(rowHtml).join('');
+      const els = [...t.content.querySelectorAll('.row')]; _listN += LIST_STEP;
+      more.before(t.content); bindRows(els);
+      try { if (window._rowTags) window._rowTags(els); } catch (e) { console.error(e); }
+      if (_listIO) _listIO.unobserve(more);
+      if (_listN >= items.length) { more.remove(); return; }
+      lbl(); if (_listIO) _listIO.observe(more);   // אם הסוף עדיין קרוב למסך – ממשיכים
+    };
+    lbl(); $('#list').append(more);
+    if (window.IntersectionObserver) { _listIO = new IntersectionObserver(x => { if (x.some(i => i.isIntersecting)) add(); }, { rootMargin: '1200px' }); _listIO.observe(more); }
+  }
 }
 
 /* Smart Logical Sort Gallery Hub (Company -> Project / Category / Flat) */
@@ -3679,9 +3772,7 @@ const locRowOf = r => {
 };
 async function loadSavedLocs() {
   try {
-    const r = await api(`${SB}/rest/v1/saved_locations?select=*&limit=10000`);
-    if (!r.ok) { locTableOk = false; return; }
-    savedLocs = await r.json(); locTableOk = true;
+    savedLocs = await pageAll('saved_locations?select=*&order=report_id.asc'); locTableOk = true;
     try { const t = await api(`${SB}/rest/v1/saved_locations?select=report_id,dept&limit=1`); locDeptOk = t.ok; } catch (e) { locDeptOk = false; }
   } catch (e) { locTableOk = false; }
 }
@@ -3724,7 +3815,7 @@ async function delSavedLoc(id) {
 /* סנכרון המיקומים רץ פעם אחת בכל כניסה, ברקע כמה שניות אחרי שהאתר עלה – כדי לא להאט את הפתיחה */
 let _locP = null;
 function startLocSync() {
-  if (!_locP) _locP = (async () => { await loadSavedLocs(); await syncLocations(); if (view === 'places' || view === 'map') refresh(); })().catch(() => { _locP = null; });
+  if (!_locP) _locP = (async () => { await repsReady(); await loadSavedLocs(); await syncLocations(); if (view === 'places' || view === 'map') refresh(); })().catch(() => { _locP = null; });
   return _locP;
 }
 
@@ -5076,17 +5167,14 @@ async function softRefresh() {
       if (h.ok) { const top = await h.json(); fp = (top[0] ? top[0].id : 0) + '/' + (h.headers.get('content-range') || ''); }
     } catch (e) {}
     if (fp && fp === _refFp && Date.now() - _lastFull < FULL_MS) { lastRefresh = Date.now(); try { const b = shSig(); await loadShares(); if (shSig() !== b) refresh(); } catch (e) {} return; }   // 17.12: תוויות "לא שותף" מתעדכנות בלי לרענן
-    let r = await api(`${SB}/rest/v1/reports?select=*&order=id.desc&limit=2000`);
-    if (r.status === 400) r = await api(`${SB}/rest/v1/reports?select=*&limit=2000`);
-    if (!r.ok) return;
-    const txt = await r.text();
+    if (_restP) return;                                                       // הטעינה הראשונה עוד רצה ברקע
+    const seq = _loadSeq, { rows, txt } = await repAll();                     // כל המנות; אם אחת נכשלה – נשארים עם מה שיש
+    if (seq !== _loadSeq || !session) return;
     _refFp = fp; _lastFull = lastRefresh = Date.now();
     const _sb = shSig(); try { await loadShares(); } catch (e) {}
-    if (txt === _refTxt) { try { if (shSig() !== _sb) refresh(); } catch (e) {} return; }         // 17.12: הדיווחים לא השתנו – רק מעדכנים תוויות שיתוף
+    if (txt === _refTxt && REPS_STATE === 'ok') { try { if (shSig() !== _sb) refresh(); } catch (e) {} return; }         // 17.12: הדיווחים לא השתנו – רק מעדכנים תוויות שיתוף
     _refTxt = txt;
-    const rows = JSON.parse(txt), seenIds = new Map();
-    rows.forEach(x => { if (!seenIds.has(x.report_id)) seenIds.set(x.report_id, x); });
-    setReps([...seenIds.values()]);
+    setReps(uniqReps(rows)); REPS_STATE = 'ok';
     refresh();
   } catch (e) {}
 }
@@ -5098,8 +5186,12 @@ setInterval(() => { if (document.visibilityState === 'visible') { checkMsgs(); u
 /* ===== עדכון גרסה אוטומטי: כשעולה גרסה חדשה של האתר – הדף נטען מחדש לבד, רק כשבטוח ===== */
 (function () {
   const CHECK_MS = 3 * 60 * 1000;
-  let base = null, pending = false;
-  const getSrc = async () => { try { const r = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }); return r.ok ? await r.text() : null; } catch (e) { return null; } };
+  let base = null, tag = null, newTag = null, pending = false;
+  /* 23.12: קודם שואלים רק "השתנה משהו?" (כמה בתים), ומורידים את הדף רק אם כן. בפעם הראשונה – מהעותק שהדפדפן כבר שמר */
+  const tagOf = r => (r.headers.get('etag') || '').replace(/^W\//, '');
+  const first = async () => { try { const r = await fetch(location.pathname, { cache: 'force-cache' }); if (r.ok) { tag = tagOf(r); base = await r.text(); } } catch (e) {} };
+  const same = async () => { if (!tag) return false; try { const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }); return r.ok && tagOf(r) === tag; } catch (e) { return true; } };
+  const getSrc = async () => { try { const r = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return null; newTag = tagOf(r); return await r.text(); } catch (e) { return null; } };
   const safe = () => {
     if ($('#modal') && $('#modal').classList.contains('open')) return false;                  // חלון דיווח פתוח
     if (document.querySelector('.dlg-ov, #msg-pop, #lightbox.open')) return false;           // חלון שאלה / הודעה / תמונה פתוח
@@ -5112,8 +5204,10 @@ setInterval(() => { if (document.visibilityState === 'visible') { checkMsgs(); u
   const tryReload = () => { if (!pending || !safe()) return; try { sessionStorage.setItem('dash_view', view); } catch (e) {} location.reload(); };
   const check = async () => {
     if (pending) { tryReload(); return; }
+    if (base === null) { await first(); if (base === null) return; }
+    if (await same()) return;
     const t = await getSrc(); if (!t) return;
-    if (base === null) { base = t; return; }
+    if (t === base) tag = newTag;
     if (t !== base) { pending = true; tryReload(); }
   };
   setTimeout(check, 20000);
@@ -5129,7 +5223,7 @@ async function renderMsgs() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
   const [ra, rr, rp] = await Promise.all([
     api(`${SB}/rest/v1/announcements?select=*&order=created_at.desc&limit=50`),
-    api(`${SB}/rest/v1/announcement_reads?select=announcement_id,user_id,read_at&limit=5000`),
+    pageAll('announcement_reads?select=announcement_id,user_id,read_at&order=announcement_id.asc,user_id.asc').then(j => ({ ok: true, json: async () => j }), () => ({ ok: false })),
     api(`${SB}/rest/v1/profiles?select=id,email,full_name,role,contractor_name`)
   ]);
   if (!ra.ok) { $('#list').innerHTML = '<div class="err">לא ניתן לטעון הודעות. ודא שהרצת את supabase_announcements.sql.</div>'; return; }
@@ -7515,10 +7609,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
     } catch (e) { return false; }
   }
   async function reloadReports() {
-    const r = await api(`${SB}/rest/v1/reports?select=*&order=id.desc&limit=2000`);
-    if (!r.ok) throw new Error('reports');
-    const seen = new Map(); (await r.json()).forEach(x => { if (!seen.has(x.report_id)) seen.set(x.report_id, x); });
-    setReps([...seen.values()]);
+    setReps(uniqReps((await repAll()).rows)); REPS_STATE = 'ok';
   }
   const ofDay = k => reports.filter(r => !isTestRep(r) && isHot(r) && hotDay(r) === k);
 
@@ -7545,12 +7636,11 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
     } catch (e) { showToast('הביטול נכשל – בדוק חיבור לאינטרנט'); } finally { busy = false; }
   }
 
-  function paint() {
-    const old = document.getElementById('hd-bar'); if (old) old.remove();
-    const list = document.getElementById('list'); if (!list || view !== 'list' || deptOf() === 'hotmt') return;
+  const rowTags = window._rowTags = els => {
+    if (view !== 'list' || deptOf() === 'hotmt') return;
     // תווית בשורה של דיווח שעבר ליום הבא (לכל המנהלים)
     const by = new Map(reports.map(r => [String(r.report_id), r]));
-    list.querySelectorAll('.row[data-id]').forEach(el => {
+    els.forEach(el => {
       const r = by.get(el.dataset.id), s = r && shifted(r); if (!r || s === r) return;
       const cab = el.dataset.part === 'cab';   // שורת הארונית בדיווח ארונית + הפעלה – נשארת ביום הביצוע
       if ((fFrom || fTo) && !inR(cab ? r.date : s.date)) { el.remove(); return; }
@@ -7558,6 +7648,11 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
       const t = document.createElement('span'); t.className = 'badge hd-tag'; t.textContent = 'נספר ל-' + dm(s.date); t.title = 'ההפעלה נקלטה אחרי סגירת היום. תאריך הביצוע לא השתנה';
       const box = el.querySelector('.meta-end'); if (box) box.prepend(t);
     });
+  };
+  function paint() {
+    const old = document.getElementById('hd-bar'); if (old) old.remove();
+    const list = document.getElementById('list'); if (!list || view !== 'list' || deptOf() === 'hotmt') return;
+    rowTags([...list.querySelectorAll('.row[data-id]')]);
     const bar = document.createElement('div'); bar.id = 'hd-bar';
     if (state === 'missing') {
       if (!jbIsAvi()) return;
