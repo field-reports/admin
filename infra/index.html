@@ -31,7 +31,7 @@ h1{margin:0;font-weight:700;font-size:clamp(22px,5.6vw,28px);line-height:1.1}#pi
 .ln{display:grid;grid-template-columns:1fr auto;font-size:15px;color:var(--mut)}.ln b{color:var(--ink);font-weight:600}.ln small{font-weight:400;color:var(--mut);font-size:13px}.ln i{grid-column:1/-1;height:6px;border-radius:3px;background:#dde6e8;margin-top:4px;overflow:hidden}.ln i::before{content:"";display:block;height:100%;width:var(--w);background:var(--cy)}.pf{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;font-size:14px;color:var(--mut);border-top:1px solid var(--line);padding-top:10px}.pf strong{color:#b3132a;font-weight:600}
 </style>
 <header><div><div class="nv"><a id="home" href="../test.html">חזרה לאתר הניהול</a><button id="all" hidden>כל הפרויקטים</button><span id="bdg" hidden>גרסת ניסיון</span></div><h1 id="ttl">מפת השחלות</h1><select id="pick" aria-label="בחירת ציר" hidden></select></div>
-<div id="kp"><div><b id="k1">–</b>כבלים הושחלו<i></i></div><div><b id="k2">–</b>ק״מ תוואי<i></i></div><div><b id="k3">–</b>קלוז'רים בוצעו<i></i></div></div>
+<div id="kp"><div><b id="k1">–</b>כבלים הושחלו<i></i></div><div><b id="k2">–</b>ק״מ כבל<i></i></div><div><b id="k3">–</b>קלוז'רים בוצעו<i></i></div></div>
 <div class="act"><label class="b y">העלאת סקיצות<input id="up" type="file" multiple accept=".pdf,image/*"></label><button class="b" id="new">מפה חדשה</button></div></header>
 <section id="add" hidden><form id="af"><h2>מפה חדשה</h2>
 <p class="n">צריך שני קובצי PDF של המתכנן: המפה הכללית והסקיצות. הדף מוצא לבד את הכבלים, הגובים והמרחקים.</p>
@@ -63,6 +63,7 @@ td input{width:100%;min-height:42px;border:1px solid #9fb3b9;border-radius:7px;p
 .ch{border:1px solid #9fb3b9;background:#fff;border-radius:8px;min-height:44px;padding:6px 14px;font-size:15px}.ch[aria-pressed=true]{background:#4b2fd6;border-color:#4b2fd6;color:#fff;font-weight:500}
 .br{display:grid;grid-template-columns:minmax(0,1fr) 84px auto;gap:6px 8px;align-items:end;margin-bottom:10px}.br .n{grid-column:1/-1}
 .jt{direction:rtl;text-align:center;padding:1px 5px!important}.jt b{display:block;font-weight:500}.jt b:empty{display:none}.jt span{display:block;color:#3b22b8;font-weight:600;white-space:normal;width:max-content;max-width:190px;margin:auto}
+td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 .o{background:var(--soft);border-radius:10px;padding:12px;margin:8px 0 12px}
 .leaflet-tooltip.k{background:#fff;color:var(--ink);border:1px solid var(--deep);box-shadow:0 1px 3px #0003;padding:2px 6px;font:13px/1.25 Rubik,Arial;border-radius:6px;text-align:center;direction:rtl;margin:0}.k b{display:block;font-weight:600}.k span{color:var(--mut)}.k .dn{color:#11622b;font-weight:600}.leaflet-tooltip.k::before,.leaflet-tooltip.g::before{display:none}
 .leaflet-tooltip.g{background:#fffd;border:0;box-shadow:none;padding:0 3px;font:13px Rubik,Arial;color:#0a5f9e}
