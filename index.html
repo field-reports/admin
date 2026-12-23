@@ -5100,6 +5100,7 @@ setInterval(() => { if (document.visibilityState === 'visible') { checkMsgs(); u
     if ($('#modal') && $('#modal').classList.contains('open')) return false;                  // חלון דיווח פתוח
     if (document.querySelector('.dlg-ov, #msg-pop, #lightbox.open')) return false;           // חלון שאלה / הודעה / תמונה פתוח
     const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value) return false;   // באמצע הקלדה
+    if (typeof plUnsaved === 'function' && plUnsaved()) return false;                            // 23.12: סידור עבודה שעוד לא נשמר
     if (typeof _pdfBusy !== 'undefined' && _pdfBusy) return false;                               // באמצע הכנת קבצים
     if (typeof sel !== 'undefined' && sel.size) return false;                                    // יש דיווחים מסומנים
     return true;
@@ -6707,7 +6708,7 @@ async function renderJobs() {
   if (view !== 'jobs') return;
   jbsBadgeSet();
   if (jbTimer) clearInterval(jbTimer);
-  jbTimer = setInterval(async () => { if (view !== 'jobs') { clearInterval(jbTimer); jbTimer = null; return; } if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; await jbFetch(); jbsBadgeSet(); jbPaintList(); if (typeof plPaintList === 'function') plPaintList(); }, 30000);
+  jbTimer = setInterval(async () => { if (view !== 'jobs') { clearInterval(jbTimer); jbTimer = null; return; } if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; await jbFetch(); jbsBadgeSet(); jbPaintList(); if (typeof plPaintList === 'function') { plPaintList(); plPull(); } }, 30000);
   if (!jbCo) jbCo = jbCos()[0];
   const { projects, cities } = coOpts();
   const late = jbJobs.filter(jbLate).length, nSent = jbJobs.filter(j => j.status === 'sent').length, nAcc = jbJobs.filter(j => j.status === 'accepted').length;
@@ -6804,11 +6805,13 @@ async function renderJobs() {
   };
 }
 
+// 23.12: עבודה שבוצעה מוצגת עד סוף יום הביצוע, ומלמחרת יורדת מהמסך (רק תצוגה – המשימה והדיווח נשארים שמורים)
+const jbOldDone = j => { if (j.status !== 'done') return false; const t = j.done_at || j.accepted_at || j.created_at; return !!t && new Date(t).toLocaleDateString('sv-SE') < new Date().toLocaleDateString('sv-SE'); };
 function jbPaintList() {
   const box = $('#jb-list'), tabs = $('#jb-tabs'); if (!box || !tabs) return;
   const techBy = Object.fromEntries((jbTechs || []).map(u => [u.id, u]));
-  const grp = { open: j => j.status === 'sent' || j.status === 'accepted', done: j => j.status === 'done', cancelled: j => j.status === 'cancelled' };
-  tabs.innerHTML = [['open', 'פתוחים'], ['done', 'בוצעו'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${jbTab === k ? ' pri' : ''}" data-jtab="${k}">${l} (${jbJobs.filter(grp[k]).length})</button>`).join('');
+  const grp = { open: j => j.status === 'sent' || j.status === 'accepted', done: j => j.status === 'done' && !jbOldDone(j), cancelled: j => j.status === 'cancelled' };
+  tabs.innerHTML = [['open', 'פתוחים'], ['done', 'בוצעו היום'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${jbTab === k ? ' pri' : ''}" data-jtab="${k}">${l} (${jbJobs.filter(grp[k]).length})</button>`).join('');
   tabs.querySelectorAll('[data-jtab]').forEach(b => b.onclick = () => { jbTab = b.dataset.jtab; jbPaintList(); });
   let list = jbJobs.filter(grp[jbTab]);
   if (jbTab === 'open') list = list.sort((a, b) => (jbLate(b) - jbLate(a)) || ((a.status === 'sent' ? 0 : 1) - (b.status === 'sent' ? 0 : 1)) || (Date.parse(a.created_at) - Date.parse(b.created_at)));
@@ -6824,7 +6827,7 @@ function jbPaintList() {
       <div class="jb-side"><span class="jb-st ${esc(j.status)}">${esc(st)}</span>
         ${grp.open(j) ? `<select data-jre="${esc(j.id)}" title="העברה לטכנאי אחר">${jbOpts(j.assigned_to, !techBy[j.assigned_to])}</select><button class="btn sm bad" data-jcan="${esc(j.id)}">ביטול</button>` : `<small style="color:var(--mut)">${esc(jbName(techBy[j.assigned_to]))}</small>`}
         ${jbIsAvi() ? `<button class="btn sm bad" data-jdel="${esc(j.id)}" title="מחיקה לגמרי – רק אתה רואה את הכפתור">🗑️ מחק</button>` : ''}</div></div>`;
-  }).join('')}</div>` : `<div class="empty">${jbTab === 'open' ? 'אין שיבוצים פתוחים' : jbTab === 'done' ? 'עוד לא בוצעו שיבוצים' : 'אין שיבוצים שבוטלו'}</div>`;
+  }).join('')}</div>` : `<div class="empty">${jbTab === 'open' ? 'אין שיבוצים פתוחים' : jbTab === 'done' ? 'עוד לא בוצעו שיבוצים היום' : 'אין שיבוצים שבוטלו'}</div>`;
   box.querySelectorAll('[data-jph]').forEach(b => b.onclick = () => { const j = jbJobs.find(x => x.id === b.dataset.jph); if (j) jbPhotos(j); });
   box.querySelectorAll('[data-jre]').forEach(s => s.onchange = async () => {
     if (!s.value) return;
@@ -6883,6 +6886,9 @@ if (JOBS_ON) {
 .pl-t tr.off td{opacity:.45}
 .pl-t td input[type=checkbox],.pl-t th input[type=checkbox]{width:18px;min-width:18px;min-height:18px}
 .pl-t tr.bad td.err{color:#dc2626;font-weight:700;font-size:12px;white-space:nowrap}
+.pl-by{display:block;font-size:10px;color:var(--mut);white-space:nowrap;max-width:80px;overflow:hidden;text-overflow:ellipsis}
+.pl-dst{margin-top:10px;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;background:rgba(22,163,74,.1);color:#15803d}
+.pl-dst.warn{background:rgba(217,119,6,.14);color:#b45309}
 .pl-t .x{border:0;background:none;color:#dc2626;font-size:16px;cursor:pointer}
 .pl-act{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .pl-send{background:linear-gradient(135deg,#7c3aed,#a855f7)!important;color:#fff!important;border:0!important;font-weight:900}
@@ -6910,6 +6916,80 @@ if (JOBS_ON) {
    מנהל יכול למחוק משימה (היא נעלמת מהטכנאי). נשמר בטבלת jobs: urgent=false, planned_date, sort_order. דורש supabase_jobs_plan.sql. */
 var PLAN_ON = true;   // 20.12 עלה לאוויר
 var plRows = [], plDay = '';
+/* 23.12 טיוטה משותפת: שורות שעוד לא נשלחו נשמרות בשרת (plan_drafts) – כל המנהלים רואים ועורכים, טכנאים לא. דורש supabase_plan_drafts.sql.
+   שדות פנימיים בשורה: _id, _new (עוד לא בשרת), _d (מספר שינוי שלא נשמר), _by (מי הוסיף), _pos. */
+var plShared = null, plErr = false;   // plShared: null = עוד לא נבדק, false = אין טבלה בשרת (עובד כמו קודם, רק בחלון הזה)
+let plVer = 0, plBusy = null, plTmr = null;
+const plDel = new Set();
+const plUuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+const plData = r => Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_' && k !== 'off'));
+const plUnsaved = () => plShared === false ? plRows.length > 0 : plErr || !!plBusy || plDel.size > 0 || plRows.some(r => r._d);
+const plTyping = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#pl-rows') && /INPUT|SELECT/.test(a.tagName) && a.type !== 'checkbox'); };
+function plTouch(rows) {
+  rows.forEach(r => { if (!r._id) { r._id = plUuid(); r._new = true; r._pos = Date.now() * 1000 + (++plVer % 1000); r._by = savedBy(); } r._d = ++plVer; });
+  plLater(500);
+}
+function plDrop(rows) { rows.forEach(r => { if (r._id) plDel.add(r._id); r._gone = true; }); plRows = plRows.filter(r => !r._gone); plLater(0); }
+function plLater(ms) { clearTimeout(plTmr); plTmr = setTimeout(plFlush, ms); plState(); }
+const plUrl = q => `${SB}/rest/v1/plan_drafts${q}`;
+const plChunks = (L, n = 80) => Array.from({ length: Math.ceil(L.length / n) }, (_, i) => L.slice(i * n, i * n + n));
+async function plFlush() {
+  if (plShared !== true) { plState(); return; }
+  if (plBusy) { await plBusy; return plFlush(); }
+  if (!plDel.size && !plRows.some(r => r._d)) { plErr = false; plState(); return; }
+  let ok = true, lost = 0;
+  plBusy = (async () => {
+    try {
+      const dirty = plRows.filter(r => r._d).map(r => [r, r._d]), fresh = dirty.filter(([r]) => r._new);
+      if (fresh.length) {
+        const x = await api(plUrl('?on_conflict=id'), { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(fresh.map(([r]) => ({ id: r._id, by_name: r._by, pos: r._pos, data: plData(r) }))) });
+        if (x.ok) fresh.forEach(([r, v]) => { r._new = false; if (r._d === v) r._d = 0; }); else ok = false;
+      }
+      for (const [r, v] of dirty.filter(d => !fresh.includes(d))) {
+        const x = await api(plUrl(`?id=eq.${r._id}&select=id`), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ data: plData(r) }) });
+        if (!x.ok) { ok = false; continue; }
+        if (!(await x.json()).length) { if (!r._gone) { r._gone = true; lost++; } }   // מנהל אחר כבר שלח או מחק – לא מחזירים לחיים
+        else if (r._d === v) r._d = 0;
+      }
+      for (const ids of plChunks([...plDel])) {
+        const x = await api(plUrl(`?id=in.(${ids.join(',')})`), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+        if (x.ok) ids.forEach(i => plDel.delete(i)); else ok = false;
+      }
+    } catch (e) { ok = false; }
+  })();
+  await plBusy; plBusy = null; plErr = !ok;
+  if (lost) { plRows = plRows.filter(r => !r._gone); plPaintRows(); showToast(`${lost} שורות כבר נשלחו או נמחקו ע"י מנהל אחר`); }
+  if (!ok) plLater(10000); else if (plDel.size || plRows.some(r => r._d)) plLater(300);
+  plState();
+}
+async function plPull() {
+  if (plTyping() || plBusy) return;
+  const v0 = plVer;
+  let x; try { x = await api(plUrl('?select=*&order=pos.asc&limit=1000')); } catch (e) { return; }
+  if (!x.ok) { if (x.status === 404) { plShared = false; plState(); } return; }
+  const L = await x.json(), was = plShared; plShared = true;
+  if (was !== true && plRows.length) plTouch(plRows.filter(r => !r._id || r._d));   // שורות שהוקלדו לפני שהטבלה הייתה זמינה
+  if (plTyping() || plBusy || (was === true && plVer !== v0)) { plState(); return; }   // משהו השתנה בזמן הטעינה – נתעדכן בפעם הבאה
+  const sig = () => JSON.stringify(plRows.map(r => [r._id, plData(r)])), before = sig();
+  const mine = new Map(plRows.map(r => [r._id, r])), srv = new Set(L.map(d => d.id));
+  const next = L.filter(d => !plDel.has(d.id)).map(d => {
+    const r = mine.get(d.id);
+    if (r) { if (!r._d) Object.assign(r, d.data); r._pos = d.pos; return r; }
+    return { ...d.data, _id: d.id, _pos: d.pos, _by: d.by_name || '', off: !!(d.created_by && d.created_by !== userId) };   // שורה של מנהל אחר מגיעה לא מסומנת – שלא תישלח בטעות
+  });
+  plRows = [...next, ...plRows.filter(r => !srv.has(r._id) && r._d)].sort((a, b) => a._pos - b._pos);
+  if (sig() !== before) plPaintRows(); else plState();
+}
+function plState() {
+  const b = $('#pl-dst'); if (!b) return;
+  const on = plRows.length > 0 || plShared === false;
+  b.style.display = on ? '' : 'none'; if (!on) return;
+  const w = plShared === false || plErr; b.className = 'pl-dst' + (w ? ' warn' : '');
+  b.textContent = plShared === false ? '⚠️ הטיוטה נשמרת רק בחלון הזה – כדי שכל המנהלים יראו אותה צריך להריץ פעם אחת את supabase_plan_drafts.sql'
+    : plErr ? '⚠️ השמירה נכשלה – מנסה שוב. אל תסגור את הדף' : plShared === null || plUnsaved() ? '⏳ שומר טיוטה…'
+    : '💾 טיוטה שמורה · כל המנהלים רואים אותה, הטכנאים לא – עד שלוחצים שלח';
+}
+addEventListener('beforeunload', e => { if (plUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 const plIso = d => d.toLocaleDateString('sv-SE');
 const plTomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); if (d.getDay() === 5) d.setDate(d.getDate() + 2); else if (d.getDay() === 6) d.setDate(d.getDate() + 1); return plIso(d); };
 const plDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d\d)-(\d\d)/); if (!m) return iso || ''; const wd = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'][new Date(+m[1], m[2] - 1, +m[3]).getDay()]; return `יום ${wd} ${m[3]}/${m[2]}`; };
@@ -6957,14 +7037,15 @@ async function plReadFile(f) {
     // התאמה לפי הסדר: עמודה ספציפית קודם (סוג מיקום / מספר מיקום / מספר בית לפני "עבודה"/"מיקום" כלליים)
     PL_COLS.forEach(([k, , re]) => { const j = H.findIndex((h, n) => h && re.test(h) && !Object.values(idx).includes(n)); if (j >= 0) idx[k] = j; });
     const defTo = $('#pl-to') ? $('#pl-to').value : '', defDate = $('#pl-date') ? $('#pl-date').value : plTomorrow();
-    let n = 0;
+    let n = 0; const add = [];
     rows.slice(hi + 1).forEach(r => {
       if (!r.some(x => String(x).trim())) return;
       const g = k => idx[k] == null ? '' : String(r[idx[k]] == null ? '' : r[idx[k]]).trim();
       const row = { to: plTechOf(g('to')) || defTo, toRaw: plTechOf(g('to')) ? '' : g('to'), date: plDateOf(idx.date == null ? '' : r[idx.date]) || defDate, company: plCoOf(g('company')) || jbCo, work_type: g('work_type'), project: g('project'),
         city: g('city'), address: g('address'), house: g('house'), loc_type: g('loc_type'), loc_num: g('loc_num'), fault_type: '', geo: g('geo'), ticket: g('ticket'), contact: g('contact'), notes: g('notes') };
-      plRows.push(row); n++;
+      plRows.push(row); add.push(row); n++;
     });
+    plTouch(add);
     showToast(n ? `נטענו ${n} משימות מהקובץ – בדוק ושלח` : 'לא נמצאו שורות בקובץ');
     plPaintRows();
   } catch (e) { showToast('לא ניתן לקרוא את הקובץ – שמור אותו כ-xlsx ונסה שוב'); }
@@ -6972,11 +7053,12 @@ async function plReadFile(f) {
 function plPaintRows() {
   const box = $('#pl-rows'); if (!box) return;
   if ($('#pl-clr')) $('#pl-clr').style.display = plRows.length ? '' : 'none';
+  plState();
   if (!plRows.length) { box.innerHTML = ''; $('#pl-sendb') && ($('#pl-sendb').style.display = 'none'); return; }
   const opt = (L, v) => `<option value="">—</option>` + L.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('');
   box.innerHTML = `<div class="pl-wrap"><table class="pl-t"><thead><tr><th><input type="checkbox" id="pl-all" title="סמן / בטל הכל"${plRows.every(r => !r.off) ? ' checked' : ''}></th><th>#</th><th>טכנאי *</th><th>תאריך *</th><th>חברה *</th><th>סוג עבודה *</th><th>פרויקט</th><th>עיר *</th><th>כתובת</th><th>בית</th><th>סוג מיקום</th><th>מספר</th><th>סוג תקלה</th><th>נ.צ</th><th>טיקט</th><th>איש קשר</th><th>הערות</th><th></th><th></th></tr></thead><tbody>${plRows.map((r, k) => {
     const er = plCheck(r);
-    return `<tr class="${er && !r.off ? 'bad' : ''}${r.off ? ' off' : ''}" data-k="${k}"><td><input type="checkbox" data-sel="${k}"${r.off ? '' : ' checked'}></td><td>${k + 1}</td>
+    return `<tr class="${er && !r.off ? 'bad' : ''}${r.off ? ' off' : ''}" data-k="${k}"><td><input type="checkbox" data-sel="${k}"${r.off ? '' : ' checked'}></td><td>${k + 1}${r._by ? `<small class="pl-by">${esc(r._by)}</small>` : ''}</td>
       <td><select data-f="to" title="${esc(r.toRaw || '')}">${(r.toRaw && !r.to ? `<option value="">⚠ ${esc(r.toRaw)} – לא נמצא</option>` : `<option value="">—</option>`) + (jbTechs || []).map(u => `<option value="${esc(u.id)}"${u.id === r.to ? ' selected' : ''}>${esc(jbName(u))}</option>`).join('')}</select></td>
       <td><input type="date" data-f="date" value="${esc(r.date)}"></td>
       <td><select data-f="company">${opt(jbCos(), r.company)}</select></td>
@@ -6990,12 +7072,12 @@ function plPaintRows() {
       <td class="err">${esc(er)}</td><td><button class="x" data-del="${k}" title="הסר שורה">✕</button></td></tr>`; }).join('')}</tbody></table></div>
     ${jbCos().map(c => `<datalist id="pl-wkl-${esc(c)}">${jbWorks(c).map(w => `<option value="${esc(w)}">`).join('')}</datalist>`).join('')}`;
   box.querySelectorAll('[data-f]').forEach(el => el.onchange = () => {
-    const k = +el.closest('tr').dataset.k, f = el.dataset.f; plRows[k][f] = el.value.trim();
+    const k = +el.closest('tr').dataset.k, f = el.dataset.f; plRows[k][f] = el.value.trim(); if (f === 'to') plRows[k].toRaw = ''; plTouch([plRows[k]]);
     if (f === 'company') { if (!jbLocTypes(plRows[k].company).includes(plRows[k].loc_type)) plRows[k].loc_type = ''; if (!plFtOpts(plRows[k].company).includes(plRows[k].fault_type)) plRows[k].fault_type = ''; plPaintRows(); return; }
     if (f === 'work_type') { const was = el.closest('tr').querySelector('[data-f=fault_type]'); if (was && was.disabled !== (plRows[k].work_type !== 'תחזוקה')) { plPaintRows(); return; } }
     const tr = el.closest('tr'), er = plCheck(plRows[k]); tr.classList.toggle('bad', !!er && !plRows[k].off); tr.querySelector('.err').textContent = er; plSendTxt();
   });
-  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { plRows.splice(+b.dataset.del, 1); plPaintRows(); });
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { plDrop([plRows[+b.dataset.del]]); plPaintRows(); });
   // 20.12: בחירה חלקית – נשלחות רק השורות המסומנות; השאר נשארות בטבלה לשליחה אחר כך
   box.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { plRows[+c.dataset.sel].off = !c.checked; plPaintRows(); });
   { const a = $('#pl-all'); if (a) a.onchange = () => { plRows.forEach(r => { r.off = !a.checked; }); plPaintRows(); }; }
@@ -7008,7 +7090,7 @@ function plSendTxt() {
   b.textContent = !sel.length ? 'סמן שורות לשליחה' : `📅 שלח ${sel.length === plRows.length ? 'סידור' : 'מסומנות'} · ${ok.length} משימות ל-${techs.size} טכנאים` + (ok.length < sel.length ? ` (${sel.length - ok.length} עם חוסר)` : '') + (sel.length < plRows.length ? ` · ${plRows.length - sel.length} לא מסומנות` : '');
 }
 async function plSend() {
-  const SEL = plRows.filter(r => !r.off);   // 20.12: רק השורות המסומנות
+  let SEL = plRows.filter(r => !r.off);   // 20.12: רק השורות המסומנות
   if (!SEL.length) { showToast('לא סומנו שורות לשליחה'); return; }
   const bad = SEL.filter(r => plCheck(r));
   if (bad.length) { showToast(`יש ${bad.length} שורות מסומנות עם חוסר (באדום) – תקן, בטל סימון או הסר אותן`); return; }
@@ -7017,6 +7099,26 @@ async function plSend() {
   const names = Object.keys(byTech).map(id => `${jbName((jbTechs || []).find(u => u.id === id))} – ${byTech[id].length}`).join('\n');
   if (!(await dlg({ title: 'שליחת סידור עבודה', text: `לשלוח ${SEL.length} משימות?\n${names}\n\nכל טכנאי יקבל הודעה אחת עם כל המשימות שלו.`, ok: 'שלח סידור' }))) return;
   const b = $('#pl-sendb'); b.disabled = true; b.textContent = '⏳ שולח…';
+  // 23.12: "תופסים" את השורות בטיוטה המשותפת לפני השליחה – אם מנהל אחר כבר שלח אותן, הן לא יישלחו פעמיים
+  const unSend = () => { if (plShared === true) { SEL.forEach(r => { r._new = true; }); plTouch(SEL); } b.disabled = false; plSendTxt(); };
+  if (plShared === true) {
+    await plFlush();
+    const got = new Set(); let fail = plUnsaved();
+    if (!fail) try {
+      for (const ids of plChunks(SEL.map(r => r._id))) {
+        const x = await api(plUrl(`?id=in.(${ids.join(',')})&select=id`), { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+        if (!x.ok) { fail = true; break; }
+        (await x.json()).forEach(d => got.add(d.id));
+      }
+    } catch (e) { fail = true; }
+    const lost = SEL.filter(r => !got.has(r._id));
+    if (fail) { unSend(); showToast('השליחה נכשלה – שום משימה לא נשלחה, נסה שוב'); return; }
+    if (lost.length) {
+      plRows = plRows.filter(r => !lost.includes(r)); SEL = SEL.filter(r => got.has(r._id));
+      showToast(`${lost.length} שורות כבר נשלחו או נמחקו ע"י מנהל אחר`);
+      unSend(); plPaintRows(); return;   // מה שנשאר חוזר לטיוטה, לבדיקה ולשליחה מחדש
+    }
+  }
   // מספור לפי טכנאי ותאריך – המשך אחרי מה שכבר קיים באותו יום
   const seq = {};
   jbPlan.filter(j => j.status !== 'cancelled').forEach(j => { const key = j.assigned_to + '|' + j.planned_date; seq[key] = Math.max(seq[key] || 0, j.sort_order || 0); });
@@ -7025,9 +7127,9 @@ async function plSend() {
     return { assigned_to: r.to, urgent: false, planned_date: r.date, sort_order: seq[key], company: r.company, work_type: nz(r.work_type), project: nz(r.project), city: nz(r.city), address: nz(r.address), house: nz(r.house),
       ...(typeof jbGeo(r.geo) === 'object' && jbGeo(r.geo) ? { lat: jbGeo(r.geo).lat, lng: jbGeo(r.geo).lng } : {}),
       loc_type: nz(r.loc_type), loc_num: nz(r.loc_num), fault_type: r.work_type === 'תחזוקה' ? nz(r.fault_type) : null, ticket: nz(r.ticket), contact: nz(r.contact), notes: nz(r.notes) }; });
-  const res = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) });
-  if (!res.ok) { b.disabled = false; plSendTxt(); let m = ''; try { m = (await res.json()).message || ''; } catch (e) {} showToast('השליחה נכשלה' + (m ? ': ' + m : '')); return; }
-  const saved = await res.json();
+  let res; try { res = await api(`${SB}/rest/v1/jobs`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); } catch (e) { unSend(); showToast('אין תקשורת – בדוק ברשימה למטה אם הסידור נשלח לפני שליחה חוזרת'); return; }
+  if (!res.ok) { unSend(); let m = ''; try { m = (await res.json()).message || ''; } catch (e) {} showToast('השליחה נכשלה' + (m ? ': ' + m : '')); return; }
+  const saved = await res.json(); plRows = plRows.filter(r => !SEL.includes(r));
   // 21.12: הודעה אחת לכל טכנאי בכל שליחה – כל הימים שלו בתוכה (קודם: הודעה לכל יום, וקובץ עם 10 ימים הקפיץ 10 הודעות)
   const grp = {};
   saved.forEach(j => { (grp[j.assigned_to] = grp[j.assigned_to] || []).push(j); });
@@ -7045,7 +7147,7 @@ async function plSend() {
     } catch (e) {}
   }
   showToast(`✅ הסידור נשלח · ${saved.length} משימות ל-${Object.keys(byTech).length} טכנאים`);
-  plDay = SEL[0].date; plRows = plRows.filter(r => r.off); renderJobs();   // שורות שלא סומנו נשארות לשליחה אחר כך
+  plDay = SEL[0].date; renderJobs();   // שורות שלא סומנו נשארות לשליחה אחר כך
 }
 function plPaint() {
   const box = $('#jb-plan-card'); if (!box || !PLAN_ON) return;
@@ -7060,28 +7162,29 @@ function plPaint() {
       <button class="btn bad" id="pl-clr" style="display:none">🧹 נקה את הטבלה</button>
     </div>
     <label class="pl-drop" id="pl-drop"><span style="font-size:22px">📄</span><b>גרור לכאן קובץ אקסל של הסידור, או לחץ לבחירה</b><small style="color:var(--mut)">אפשר קובץ אחד לכל הטכנאים – עמודת "טכנאי" לפי שם</small><input type="file" id="pl-file" accept=".xlsx,.xls,.csv" hidden></label>
+    <div class="pl-dst" id="pl-dst" style="display:none"></div>
     <div id="pl-rows"></div>
     <div class="pl-act"><button class="btn pl-send" id="pl-sendb" style="display:none"></button></div>
     <div id="pl-list"></div>
   </div>`;
-  const add = () => { plRows.push({ to: $('#pl-to').value, date: $('#pl-date').value || plTomorrow(), company: jbCo || jbCos()[0], work_type: '', project: '', city: '', address: '', house: '', loc_type: '', loc_num: '', fault_type: '', geo: '', ticket: '', contact: '', notes: '' }); plPaintRows(); };
+  const add = () => { plRows.push({ to: $('#pl-to').value, date: $('#pl-date').value || plTomorrow(), company: jbCo || jbCos()[0], work_type: '', project: '', city: '', address: '', house: '', loc_type: '', loc_num: '', fault_type: '', geo: '', ticket: '', contact: '', notes: '' }); plTouch([plRows[plRows.length - 1]]); plPaintRows(); };
   $('#pl-add').onclick = add; $('#pl-tpl').onclick = plTemplate; $('#pl-sendb').onclick = plSend;
-  $('#pl-clr').onclick = async () => { if (!(await dlg({ title: 'ניקוי הטבלה', text: `למחוק את ${plRows.length} השורות מהטבלה? (משימות שכבר נשלחו לא נפגעות)`, ok: 'נקה' }))) return; plRows = []; plPaintRows(); };
+  $('#pl-clr').onclick = async () => { if (!(await dlg({ title: 'ניקוי הטבלה', text: `למחוק את ${plRows.length} השורות מהטבלה?${plShared ? ' הטיוטה תימחק אצל כל המנהלים.' : ''} (משימות שכבר נשלחו לא נפגעות)`, ok: 'נקה' }))) return; plDrop([...plRows]); plPaintRows(); };
   // 20.12: טכנאי שנבחר למעלה נכנס לכל השורות שאין בהן טכנאי מזוהה
-  $('#pl-to').onchange = () => { const v = $('#pl-to').value; if (!v) return; let n = 0; plRows.forEach(r => { if (!r.to) { r.to = v; n++; } }); if (n) { showToast(`הטכנאי נכנס ל-${n} שורות`); plPaintRows(); } };
+  $('#pl-to').onchange = () => { const v = $('#pl-to').value; if (!v) return; let n = 0; plRows.forEach(r => { if (!r.to) { r.to = v; r.toRaw = ''; plTouch([r]); n++; } }); if (n) { showToast(`הטכנאי נכנס ל-${n} שורות`); plPaintRows(); } };
   const fi = $('#pl-file'), dz = $('#pl-drop');
   fi.onchange = () => { if (fi.files[0]) plReadFile(fi.files[0]); fi.value = ''; };
   dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over');
   dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) plReadFile(f); };
-  plPaintRows(); plPaintList();
+  plPaintRows(); plPaintList(); plPull();
 }
 const plSel = new Set();   // 21.12: משימות שסומנו למחיקה מרוכזת
 function plPaintList() {
   const box = $('#pl-list'); if (!box || !PLAN_ON) return;
-  const today = plIso(new Date()), wk = (() => { const d = new Date(); d.setDate(d.getDate() - 7); return plIso(d); })();
-  // 20.12: יום שכל המשימות בו נמחקו – לא מוצג; יום שהסתיים (הכל בוצע) – מוצג רק שבוע אחורה
-  const live = jbPlan.filter(j => j.status !== 'cancelled');
-  const days = [...new Set(live.map(j => j.planned_date).filter(Boolean))].filter(d => d >= wk || live.some(j => j.planned_date === d && (j.status === 'sent' || j.status === 'accepted'))).sort();
+  const today = plIso(new Date());
+  // 20.12: יום שכל המשימות בו נמחקו – לא מוצג. 23.12: משימה שבוצעה יורדת מהמסך למחרת הביצוע, ויום שכולו בוצע נעלם; המונה (בוצעו/סה"כ) נשאר מלא
+  const live = jbPlan.filter(j => j.status !== 'cancelled' && !jbOldDone(j));
+  const days = [...new Set(live.map(j => j.planned_date).filter(Boolean))].sort();
   if (!days.length) { box.innerHTML = `<div class="empty" style="margin-top:12px">אין סידורי עבודה פתוחים</div>`; return; }
   if (!plDay || !days.includes(plDay)) plDay = days.find(d => d >= today) || days[days.length - 1];
   const techBy = Object.fromEntries((jbTechs || []).map(u => [u.id, u]));
@@ -7092,7 +7195,7 @@ function plPaintList() {
   [...plSel].forEach(id => { const j = jbPlan.find(x => x.id === id); if (!j || !isOpen(j)) plSel.delete(id); });
   box.innerHTML = `${plSel.size ? `<div class="pl-selbar"><b>☑️ ${plSel.size} משימות סומנו</b><button class="btn sm bad" id="pl-seldel">🗑️ מחק את המסומנות</button><button class="btn sm" id="pl-selclr">בטל סימון</button></div>` : ''}<div class="pl-days">${days.slice(-14).map(d => { const n = jbPlan.filter(j => j.planned_date === d && j.status !== 'cancelled'), dn = n.filter(j => j.status === 'done').length;
       return `<button class="btn sm${d === plDay ? ' pri' : ''}" data-pday="${d}">${plDmy(d)}${d === today ? ' (היום)' : ''} · ${dn}/${n.length}</button>`; }).join('')}</div>
-    ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = A.filter(j => j.status !== 'cancelled'), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
+    ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = jbPlan.filter(j => j.status !== 'cancelled' && j.planned_date === plDay && j.assigned_to === id), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
       return `<div class="pl-tech"><div class="pl-th"><b>👷 ${esc(jbName(techBy[id]))}</b><span class="pl-st ${acc ? 'accepted' : ''}">${acc ? '✋ קיבל את הסידור' : 'עוד לא אישר'}</span>
           <div class="pl-bar"><i style="width:${act.length ? Math.round(dn * 100 / act.length) : 0}%"></i></div><b>${dn}/${act.length} בוצעו</b>
           ${act.some(isOpen) ? `<label class="pl-ck" title="סמן את כל הפתוחות של הטכנאי ביום הזה"><input type="checkbox" data-pselall="${esc(id)}"${act.filter(isOpen).every(j => plSel.has(j.id)) ? ' checked' : ''}> סמן הכל</label>` : ''}</div>
