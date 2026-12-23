@@ -14,7 +14,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 .b{border:1px solid #9fb3b9;background:#fff;color:var(--deep);border-radius:8px;padding:6px 14px;min-height:44px;font-weight:500;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .b.p{background:var(--deep);border-color:var(--deep);color:#fff}.b.v{background:var(--done);border-color:var(--done);color:#fff}.b:disabled{opacity:.5}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.n{color:var(--mut);font-size:14px;margin:0}
-.f{font-size:14px;color:var(--mut);display:block}.f input,#q,#qa,#pick{width:100%;min-height:44px;border:1px solid #9fb3b9;border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);font-size:16px}
+.f{font-size:14px;color:var(--mut);display:block}.f input,#q,#qa,#jn,#pick{width:100%;min-height:44px;border:1px solid #9fb3b9;border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);font-size:16px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.two .w{grid-column:1/-1}
 </style><link rel="stylesheet" href="report.css?v=2312k">
 </head><body>
@@ -89,7 +89,7 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <div class="two"><label class="f">מודדים מגוב<input id="fg" list="fgl" inputmode="numeric" autocomplete="off" placeholder="מספר הגוב"></label><label class="f">מרחק ב-OTDR, במטרים<input id="fd" inputmode="decimal" autocomplete="off" placeholder="למשל 870"></label></div><datalist id="fgl"></datalist>
 <details class="gd"><summary>כיול המדידה, לא חובה</summary><div class="two"><label class="f">מטרים מהמכשיר עד הגוב<input id="fo" inputmode="decimal" placeholder="0"></label><label class="f">תוספת סיב, באחוזים<input id="fe" inputmode="decimal" placeholder="0"></label></div><p class="n" style="margin-top:8px">מודדים מהאתר ולא מהגוב? כתוב כמה כבל יש מהאתר עד הגוב. אם ה-OTDR מראה כבל שלם ארוך יותר מהסקיצה, כתוב בכמה אחוזים.</p></details>
 <div id="fr1" aria-live="polite"></div></section>
-<section id="v-clo" hidden><div class="row" style="margin-top:12px;justify-content:space-between"><span class="n">מסומן לבד מדיווחי הטכנאים. <span id="sy"></span></span><button class="b" id="rf">רענן</button></div><div class="fl" id="fj"></div><div id="lj"></div></section>
+<section id="v-clo" hidden><div class="row" style="margin-top:12px;justify-content:space-between"><span class="n">מסומן לבד מדיווחי הטכנאים. <span id="sy"></span></span><button class="b" id="rf">רענן</button></div><form id="jf" class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="jn" inputmode="numeric" autocomplete="off" placeholder="בוצע בגוב שלא תוכנן? מספר" aria-label="מספר גוב שבוצע בו קלוז'ר ולא תוכנן"><button class="b" style="flex:none">הוסף קלוז'ר</button></form><div class="fl" id="fj"></div><div id="lj"></div></section>
 <section id="v-chk" hidden><div id="lc"></div></section>
 <section id="v-more" hidden><h3>הוספת גיליון למפה</h3><p class="n" id="xn" style="margin-bottom:10px"></p>
 <label class="f">גיליון מפה נוסף (PDF, אפשר כמה)<input type="file" id="xm" multiple accept=".pdf,application/pdf"></label><label class="f" style="margin-top:10px">סקיצות תכנון חדשות (PDF), רק אם יש<input type="file" id="xs" multiple accept=".pdf,application/pdf"></label>
@@ -105,5 +105,5 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <script src="parse.js?v=2312n"></script>
 <script src="sb.js?v=2312k"></script>
 <script src="fault.js?v=2312m"></script>
-<script src="app.js?v=2312s"></script>
+<script src="app.js?v=2312t"></script>
 </body></html>
