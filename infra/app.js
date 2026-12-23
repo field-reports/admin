@@ -51,7 +51,7 @@ function build(){
   const M={};
   P.cables.forEach(c=>{const seg=c.path.filter(Boolean).map(s=>s.map(ll));cas[c.n]=L.polyline(seg,{renderer:rt,weight:11,color:'#fff',interactive:false}).addTo(G)});
   P.cables.forEach(c=>{const seg=c.path.filter(Boolean).map(s=>s.map(ll)),mid=seg[seg.length>>1];lines[c.n]=L.polyline(seg,{renderer:rt,weight:6}).addTo(G).on('click',()=>show(c.n,true));
-    if(mid)lines[c.n].tip=L.tooltip({permanent:true,direction:'center',className:'k'}).setLatLng(mid[mid.length>>1]).setContent(String(c.n));c.g.forEach((x,i)=>{if(c.p[i])M[x+'|'+c.p[i]]=[x,c.p[i]]})});
+    if(mid)lines[c.n].tip=L.tooltip({permanent:true,direction:'center',className:'k',offset:[0,0]}).setLatLng(mid[mid.length>>1]).setContent(String(c.n));c.g.forEach((x,i)=>{if(c.p[i])M[x+'|'+c.p[i]]=[x,c.p[i]]})});
   gov=L.layerGroup(Object.values(M).map(([x,p])=>L.circleMarker(ll(p),{renderer:rt,radius:4,color:'#0a5f9e',weight:2,fillColor:'#fff',fillOpacity:1}).on('click',e=>{L.DomEvent.stop(e);L.popup().setLatLng(ll(p)).setContent(`<b>גוב ${esc(x)}</b><br>${waze(p)}`).openOn(map)}).bindTooltip(esc(x),{permanent:true,direction:'top',offset:[0,-4],className:'g'})));
   mk=joints().map(j=>{const m=L.circleMarker(ll(j.p),{renderer:rt,radius:9,color:'#fff',weight:3,fillOpacity:1}).addTo(G);m.j=j;return m.on('click',e=>{L.DomEvent.stop(e);pop(j)})});
   box=L.latLngBounds(P.cables.flatMap(c=>c.p.filter(Boolean).map(ll)));fit();
@@ -59,8 +59,15 @@ function build(){
   $('gm').textContent=projs[cur]?.geo?'מחובר':'';$('co').value=projs[cur]?.company||'';$('fr').value=projs[cur]?.from||'';paint();zoomed();
 }
 const fit=()=>map.fitBounds(box,{padding:[26,26]});
-function zoomed(){const z=map.getZoom();if(!P)return;mk.forEach(m=>{m.setRadius(z<-3.6?4:z<-2.6?7:9);m.setStyle({weight:z<-3.6?1:3})});Object.values(lines).forEach(l=>l.tip&&(z>=-3.6?l.tip.addTo(map):l.tip.remove()));gOn&&z>=-1.2?gov.addTo(map):gov.remove();gov.eachLayer(l=>z>=.4?l.openTooltip():l.closeTooltip());bgs[1].addTo(map);z>=-2.6?bgs[0].addTo(map):bgs[0].remove();z>=-3?bgs[2].addTo(map):bgs[2].remove()}
-map.on('zoomend',zoomed);
+function zoomed(){const z=map.getZoom();if(!P)return;mk.forEach(m=>{m.setRadius(z<-3.6?4:z<-2.6?7:9);m.setStyle({weight:z<-3.6?1:3})});labels();gOn&&z>=-1.2?gov.addTo(map):gov.remove();gov.eachLayer(l=>z>=.4?l.openTooltip():l.closeTooltip());bgs[1].addTo(map);z>=-2.6?bgs[0].addTo(map):bgs[0].remove();z>=-3?bgs[2].addTo(map):bgs[2].remove()}
+map.on('zoomend',zoomed);map.on('moveend',()=>P&&labels());
+// תווית לכל כבל: מספר + אורך ההשחלה. בפועל אם הושחל, אחרת התכנון. תווית שאין לה מקום פנוי מופיעה כשמתקרבים
+function labels(){const used=[],W=79,H=40,far=map.getSize().x<600&&map.getZoom()<-4.4,vb=map.getPixelBounds(),o=vb.min;const L0=[...P.cables].sort((a,b)=>(b.n===open)-(a.n===open)||did(b)-did(a));
+  const pts=P.cables.flatMap(c=>c.path.filter(Boolean).flatMap(s=>s.filter((_,i)=>i%2===0).map(p=>map.project(ll(p)))));
+  L0.forEach(c=>{const t=lines[c.n]?.tip;if(!t)return;const m=map.project(t.getLatLng()),a=actual(c),opt=[['top',m.x-W/2,m.y-H-8],['bottom',m.x-W/2,m.y+8],['left',m.x-W-10,m.y-H/2],['right',m.x+10,m.y-H/2]].map(q=>({d:q[0],b:[q[1],q[2],q[1]+W,q[2]+H]})).filter(q=>!used.some(u=>q.b[0]<u[2]&&q.b[2]>u[0]&&q.b[1]<u[3]&&q.b[3]>u[1]));
+    if(!opt.length||m.x<vb.min.x-50||m.x>vb.max.x+50||m.y<vb.min.y-50||m.y>vb.max.y+50){t.remove();return}
+    opt.forEach(q=>q.k=pts.filter(p=>p.x>q.b[0]-2&&p.x<q.b[2]+2&&p.y>q.b[1]-2&&p.y<q.b[3]+2).length+(q.b[0]<vb.min.x+4||q.b[2]>vb.max.x-4||q.b[1]<vb.min.y+4||q.b[3]>vb.max.y-4?far?99:3:0));opt.sort((x,y)=>x.k-y.k);if(far&&opt[0].k>1){t.remove();return}used.push(opt[0].b);
+    t.options.direction=opt[0].d;t.setContent(`<b>${c.n}</b><span class="${did(c)?'dn':''}">${a?num(a)+' מ׳':(did(c)?'הושחל':'תכנון '+num(c.total))}</span>`);t.addTo(map);t.update()})}
 const JN=j=>j.n.length>1?`בין כבל ${j.n.join(' לכבל ')}`:`קצה כבל ${j.n[0]}`;
 function pop(j){go2('clo');openJ=j.g;fltJ='';paint();$('j'+j.g)?.scrollIntoView({block:'center',behavior:'smooth'})}
 /* ---------- panel ---------- */
@@ -81,7 +88,7 @@ function paint(){if(!P)return;const tot=P.cables.reduce((a,c)=>a+c.route,0),dm=P
   if(!$('lj').contains(document.activeElement)||document.activeElement.tagName!=='INPUT')$('lj').innerHTML=J.filter(j=>!fltJ||jst(j)===fltJ||openJ===j.g).sort((a,b)=>(jst(b)==='ok')-(jst(a)==='ok')).map(j=>jrow(j,1)).join('')||'<p class="n" style="padding:20px 0">אין קלוז\'רים במצב הזה.</p>';
   $('lc').innerHTML=C.map(x=>`<button class="r" data-n="${x.c.n}"><span><b>${x.c.n}</b><span class="m">גוב ${esc(x.g)}</span></span><span class="e">${esc(x.t)}</span><span class="g s">פתח</span></button>`).join('')||'<p class="n" style="padding:20px 0">כל המידות מסתדרות.</p>';
   const dj=$('dj');if(dj)dj.innerHTML=J.filter(j=>j.n.includes(open)).map(j=>jrow(j)).join('');
-  mk.forEach(m=>{m.setStyle({fillColor:CL[jst(m.j)][1]});m.bringToFront()})}
+  mk.forEach(m=>{m.setStyle({fillColor:CL[jst(m.j)][1]});m.bringToFront()});labels()}
 function show(n,scroll){if(n==null){go2('cab');return}go2('det');open=n;paint();det(n);map.flyToBounds(L.latLngBounds(cab(n).p.filter(Boolean).map(ll)),{padding:[34,34],maxZoom:0,duration:.6});
   if(innerWidth<900)scrollTo({top:$('mw').offsetTop,behavior:'smooth'});else $('side').scrollTop=0}
 function det(n){const c=cab(n),r=rep(n),e=$('v-det'),o=odd(c),ck=checks(c),last=c.g.length-1,s=stat(c),D=(t,v)=>v?`<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`:'',a=actual(c),F=(k,t,x='')=>`<label class="f">${t}<input data-k="${k}" ${x} value="${esc(r[k])}"></label>`;
