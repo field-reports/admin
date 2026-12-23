@@ -20,7 +20,7 @@ function sketchPage(T){
   const seq=rows.flatMap((r,i)=>r.sort((a,b)=>i%2?a.x-b.x:b.x-a.x));
   const used=new Set(box.flatMap(b=>b.nm)),num=B.filter(t=>/^\d{1,4}$/.test(t.s)&&!used.has(t)).map(t=>({v:+t.s,x:t.x+t.w/2,y:t.y}));
   const sp=seq.map(b=>num.find(t=>Math.abs(t.x-b.x)<14&&t.y>b.y+30&&t.y<b.y+52));const free=num.filter(t=>!sp.includes(t));
-  const mid=med(sp.filter(Boolean).map((t,i)=>t.y-seq[i].y))||41;
+  const mid=med(sp.map((t,i)=>t&&t.y-seq[i].y).filter(Boolean))||41;
   const d=seq.slice(1).map((b,i)=>{const a=seq[i],same=Math.abs(a.y-b.y)<8;
     const c=free.filter(t=>same?Math.abs(t.y-a.y-mid)<8&&t.x>Math.min(a.x,b.x)+12&&t.x<Math.max(a.x,b.x)-12:Math.abs(t.x-a.x)<55&&t.y<a.y+mid-15&&t.y>b.y+mid+15);
     c.sort((p,q)=>Math.abs(p.x-(a.x+b.x)/2)-Math.abs(q.x-(a.x+b.x)/2));return c[0]?c[0].v:null});
