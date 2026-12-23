@@ -58,6 +58,7 @@ h3{font-size:16px;font-weight:600;margin:20px 0 8px}
 table{width:100%;border-collapse:collapse}td,th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:start;font-size:15px}th{color:var(--mut);font-weight:500;font-size:13px}td small{display:block;color:#a33c00;font-size:13px;line-height:1.25}
 td input{width:100%;min-height:42px;border:1px solid #9fb3b9;border-radius:7px;padding:4px 6px;font-size:16px;background:#fff;direction:ltr;text-align:center}td input.must{border:2px solid var(--deep)}td:nth-child(n+3){width:78px}
 .bar{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);margin:0 -16px;padding:10px 16px;z-index:2}
+.lo{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 0 12px;border-bottom:1px solid var(--line)}.lo .b{font-size:14px;padding:4px 12px}.lo .s{color:var(--mut);font-size:13px}#lj .r,#dj .r{border-bottom:0;padding-bottom:2px;min-height:0}
 .o{background:var(--soft);border-radius:10px;padding:12px;margin:8px 0 12px}
 .leaflet-tooltip.k{background:#fff;color:var(--ink);border:1px solid var(--deep);box-shadow:0 1px 3px #0003;padding:2px 6px;font:13px/1.25 Rubik,Arial;border-radius:6px;text-align:center;direction:rtl;margin:0}.k b{display:block;font-weight:600}.k span{color:var(--mut)}.k .dn{color:#11622b;font-weight:600}.leaflet-tooltip.k::before,.leaflet-tooltip.g::before{display:none}
 .leaflet-tooltip.g{background:#fffd;border:0;box-shadow:none;padding:0 3px;font:13px Rubik,Arial;color:#0a5f9e}
@@ -72,7 +73,7 @@ td input{width:100%;min-height:42px;border:1px solid #9fb3b9;border-radius:7px;p
 <section id="v-chk" hidden><div id="lc"></div></section>
 <section id="v-more" hidden><h3>העתקה לאקסל</h3><div class="row"><button class="b" id="cp">טבלת כבלים</button><button class="b" id="cj">טבלת קלוז'רים</button></div>
 <h3>סימון קלוז'רים מדיווחים</h3><p class="n" style="margin-bottom:10px">רק דיווחים של החברה הזאת ומהתאריך הזה מסמנים קלוז'ר בציר.</p><div class="two"><label class="f">חברה<select id="co"><option value="">כל החברות</option><option>UNIGAEA</option><option>IBC</option><option>HOT</option><option>RIMON</option></select></label><label class="f">מתאריך<input type="date" id="fr"></label></div>
-<h3>חיבור ל-Waze</h3><p class="n" style="margin-bottom:10px">המפה לא כוללת מיקום אמיתי. הדבק מיקום של שני גובים רחוקים זה מזה (מ-Waze או מגוגל מפות), וייפתח ניווט לכל גוב.</p>
+<h3>חיבור ל-Waze</h3><p class="n" style="margin-bottom:10px">מספיק להוסיף מיקום לשני גובי קצה רחוקים במסך הקלוז'רים, והציר כולו מקבל מיקום משוער. אפשר גם לפי גובים אחרים כאן:</p>
 <div class="two"><label class="f">מספר גוב ראשון<input id="g1" inputmode="numeric"></label><label class="f">המיקום שלו<input id="l1" placeholder="31.7512, 34.9871"></label><label class="f">מספר גוב שני<input id="g2" inputmode="numeric"></label><label class="f">המיקום שלו<input id="l2" placeholder="31.7580, 34.7850"></label></div>
 <div class="row" style="margin-top:10px"><button class="b p" id="gs">חבר</button><span id="gm" role="status"></span></div>
 <div id="adm" hidden><h3>מחיקה</h3><button class="b" id="del">מחק ציר</button></div></section>
