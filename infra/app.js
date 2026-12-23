@@ -93,7 +93,7 @@ function geo(p){const g=calib();if(!g||!p)return null;const[a,b]=[g.a,g.b],K=Mat
   return[a.lat+(k[1]*d[0]+k[0]*d[1])/Y,a.lon+(k[0]*d[0]-k[1]*d[1])/K]}
 const waze=(p,g0)=>{const g=g0||geo(p);return g?`<a class="b" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${(+g[0]).toFixed(6)},${(+g[1]).toFixed(6)}&navigate=yes">Waze</a>`:''};
 const locLine=j=>{const l=locOf(j.g),e=l?null:geo(j.p),g=l?.ll||e;return`<span class="lo">${g?`${waze(j.p,g)}<button class="b" data-j="cpl" data-g="${esc(j.g)}" data-l="${(+g[0]).toFixed(6)}, ${(+g[1]).toFixed(6)}">העתק מיקום</button><span class="s">${l?(l.by==='r'?'מיקום מדיווח הטכנאי':'מיקום מדויק'):'מיקום משוער'}</span>`:`<button class="b" data-j="loc" data-g="${esc(j.g)}">הוסף מיקום</button>`}</span>`};
-function build(){unP();
+function build(){unP();clearF();
   G&&G.remove();Object.values(lines).forEach(l=>l.tip&&l.tip.remove());G=L.layerGroup().addTo(map);lines={};cas={};bgs.forEach(b=>b.remove());gov&&gov.remove();
   const g=[[],[],[]];P.bg.forEach(b=>{const o=[];for(let i=1;i<b.length;i+=2)o.push([b[i+1],b[i]]);g[b[0]].push(o)});
   bgs=[{color:'#aebcc0',weight:1},{color:'#8fa0a6',weight:1.4},{color:'#d3ccbb',weight:1}].map((o,i)=>L.polyline(g[i],{renderer:rb,interactive:false,...o}));
@@ -120,15 +120,15 @@ function labels(){const used=[],W=79,H=40,far=map.getSize().x<600&&map.getZoom()
     opt.forEach(q=>q.k=pts.filter(p=>p.x>q.b[0]-2&&p.x<q.b[2]+2&&p.y>q.b[1]-2&&p.y<q.b[3]+2).length+(q.b[0]<vb.min.x+4||q.b[2]>vb.max.x-4||q.b[1]<vb.min.y+4||q.b[3]>vb.max.y-4?far?99:3:0));opt.sort((x,y)=>x.k-y.k);if(far&&opt[0].k>1){t.remove();return}used.push(opt[0].b);
     t.options.direction=opt[0].d;t.setContent(`<b>${c.n}</b><span class="${did(c)?'dn':''}">${a?num(a)+' מ׳':'תכנון '+num(c.total)}</span>`);t.addTo(map);t.update()})}
 const JN=j=>j.n.length>1?`בין כבל ${j.n.join(' לכבל ')}`:`קצה כבל ${j.n[0]}`;
-let pj=null;const popH=j=>`<div class="pj"><h3>קלוז'ר בגוב ${esc(j.g)}</h3><p class="n">${CL[jst(j)][0]}${sumW(j.g)?' · '+esc(sumW(j.g)):''}</p>${draw(j)}${spList(j)}<div class="row"><button class="b" data-j="pop" data-g="${esc(j.g)}">מה בוצע</button>${waze(j.p)}</div></div>`;
+let pj=null;const popH=j=>`<div class="pj"><h3>קלוז'ר בגוב ${esc(j.g)}</h3><p class="n">${CL[jst(j)][0]}${sumW(j.g)?' · '+esc(sumW(j.g)):''}</p>${draw(j)}${spList(j)}<div class="row"><button class="b" data-j="pop" data-g="${esc(j.g)}">מה בוצע</button><button class="b" data-j="flt" data-g="${esc(j.g)}">תקלה מכאן</button>${waze(j.p)}</div></div>`;
 const unP=()=>{$('pjb').hidden=true;$('pjb').innerHTML='';pj?.ring?.remove();pj=null};
-$('pjb').onclick=e=>{if(e.target.closest('[data-j=pop]')){const j=pj.j;unP();return pop(j)}if(e.target.closest('[data-x]'))unP()};
+$('pjb').onclick=e=>{const f=e.target.closest('[data-j=flt]');if(f){unP();return faultFrom(f.dataset.g)}if(e.target.closest('[data-j=pop]')){const j=pj.j;unP();return pop(j)}if(e.target.closest('[data-x]'))unP()};
 function popM(j){if(innerWidth<900){unP();const h=popH(j);pj={j,h,ring:L.circleMarker(ll(j.p),{radius:17,color:'#0c2129',weight:3,fill:false,interactive:false}).addTo(map)};$('pjb').innerHTML='<button class="b x" data-x>סגור</button><div id="pjc">'+h+'</div>';$('pjb').hidden=false;map.panTo(ll(j.p));const y=$('mw').getBoundingClientRect().top;if(Math.abs(y)>4)scrollTo({top:$('mw').offsetTop,behavior:'smooth'});return}
   pj={j,p:L.popup({maxWidth:330,minWidth:200,offset:[0,-4]}).setLatLng(ll(j.p)).setContent(popH(j)).openOn(map)}}
 function pop(j){go2('clo');openJ=j.g;fltJ='';paint();$('j'+j.g)?.scrollIntoView({block:'center',behavior:'smooth'})}
 /* ---------- panel ---------- */
 const chk=()=>P.cables.flatMap(c=>{const k=checks(c),o=odd(c);return[...Object.entries(k).map(([i,t])=>({c,g:c.g[i],t})),...o.map(i=>({c,g:c.g[i]+' – '+c.g[i+1],t:`בסקיצה ${c.d[i]} מ׳, במפה כ-${c.len[i]} מ׳`}))]});
-function go2(t){if(t!==tab)say('');tab=t;const d=t==='det';for(const v of['cab','det','clo','chk','more'])$('v-'+v).hidden=v!==t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===(d?'cab':t)));if(!d&&open!=null){open=null;if(P)paint()}}
+function go2(t){if(t!==tab)say('');tab=t;const d=t==='det';$('fb').setAttribute('aria-pressed',t==='flt');for(const v of['cab','det','clo','chk','more','flt'])$('v-'+v).hidden=v!==t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===(d?'cab':t)));if(!d&&open!=null){open=null;if(P)paint()}}
 const chips=(el,S,k,sel,all)=>el.innerHTML=`<button data-s="" aria-pressed="${!sel}">הכול <b>${all}</b></button>`+Object.keys(S).map(s=>`<button data-s="${s}" aria-pressed="${sel===s}">${S[s][0]} <b>${k[s]}</b></button>`).join('');
 const today=()=>{const d=new Date;return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},il=d=>d?d.split('-').reverse().join('.'):'';
 function wform(j){const g=esc(j.g),w=wkOf(j.g),c=(k,v,t,on)=>`<button class="ch" data-j="${k}" data-g="${g}" data-v="${esc(v)}" aria-pressed="${on}">${esc(t)}</button>`,br=w.br.length?w.br:w.wk.includes('הסתעפות')?[{}]:[];
@@ -152,6 +152,33 @@ function paint(){if(!P)return;const dm=P.cables.reduce((a,c)=>a+(did(c)?actual(c
   mk.forEach(m=>{const k=jst(m.j),z=map.getZoom(),b=k==='fin'&&isBr(m.j.g);tipJ(m,z);m.setStyle({fillColor:CL[k][1],color:b?'#ffd23f':'#fff',weight:b?(z<-3.6?2:4):z<-3.6?1:3});m.setRadius((z<-3.6?4:z<-2.6?7:9)+(k==='ok'||b?2:0));m.bringToFront()});mk.forEach(m=>jst(m.j)==='ok'&&m.bringToFront());labels();if(pj&&(pj.ring||pj.p.isOpen())){const h=popH(pj.j);if(h!==pj.h){pj.h=h;pj.ring?$('pjc').innerHTML=h:pj.p.setContent(h)}}}
 function show(n,scroll){if(n==null){go2('cab');return}go2('det');open=n;paint();det(n);const at=cab(n).p.filter(Boolean).map(ll);if(at.length)map.flyToBounds(L.latLngBounds(at),{padding:[34,34],maxZoom:0,duration:.6});else say('הכבל הזה לא נמצא על המפה שהועלתה. אפשר למלא מידות, אבל הוא לא מצויר.');
   if(innerWidth<900)scrollTo({top:$('mw').offsetTop,behavior:'smooth'});else $('side').scrollTop=0}
+/* ---------- איתור תקלה לפי מרחק OTDR (fault.js) ---------- */
+map.createPane('flt').style.zIndex=440;map.createPane('fltm').style.zIndex=660;map.getPane('fltm').style.pointerEvents='none';
+let FL=L.layerGroup().addTo(map),FR=[],fsel=0;const fren=L.svg({pane:'flt',padding:.3}),fnum=i=>parseFloat($(i).value.replace(',','.'))||0,fm=n=>num(n)+' מ׳';
+function clearF(){FL.clearLayers();FR=[];fsel=0;for(const i of['fg','fd'])$(i).value='';$('fr1').innerHTML=''}
+function faultOpen(){go2('flt');const G=[...new Set(P.cables.flatMap(c=>c.g))];$('fgl').replaceChildren(...G.map(g=>new Option(g,g)));if(innerWidth>=900)$('side').scrollTop=0}
+function faultFrom(g){faultOpen();$('fg').value=g;fault();$('fd').focus({preventScroll:innerWidth>=900})}
+// כבלים במסלול שעוד לא סומנו כהושחלו: כיוון כזה כנראה לא רלוונטי, ולכן מופיע אחרון
+const fnot=r=>r.legs.map(l=>l.c).filter(c=>!did(c)).map(c=>c.n);
+const fdir=r=>{const a=r.legs[0],n=a.c.g.length-1;return`מגוב ${a.c.g[a.from]} לכיוון גוב ${a.c.g[a.dir>0?n:0]}`};
+function fcard(r,i){const c=r.c,on=i===fsel,via=r.legs.length>1?`<p class="n">דרך הכבלים ${r.legs.map(l=>l.c.n).join(' ← ')}</p>`:'';
+  if(r.end)return`<div class="fc"><p class="n">${esc(fdir(r))}</p><h3>המרחק ארוך מהמפה</h3><p>המסלול נגמר בגוב ${esc(c.g[r.k])}, ונשארו עוד ${fm(r.over)}.</p>${via}</div>`;
+  const g=r.inside?c.g[r.k]:c.g[r.a<=r.b?r.k:r.k+1],at=Fault.point(c,Fault.posOf(c,rep(c.n).m),r.x).p,n1=esc(c.g[r.k]),n2=esc(c.g[r.k+1]);
+  return`<div class="fc ${on?'on':''}"><p class="n">${esc(fdir(r))}</p><h3>${r.inside?`בגוב ${n1}, על הרזרבה`:`בין גוב ${n1} לגוב ${n2}`}</h3>${r.inside?'':`<p>${fm(r.a)} מגוב ${n1}, ${fm(r.b)} מגוב ${n2}</p>`}
+  <p class="mk">${r.inside?'':`הגוב הקרוב: <b>${esc(g)}</b><br>`}${r.mark!=null?`סימון המטר על הכבל: <b>${num(r.mark)}</b>`:''}</p><p class="n">כבל ${c.n}. לחפש גם כ-${r.tol} מ׳ לכל צד (הערכה)</p>${via}
+  ${fnot(r).length?`<p class="q">במפה עוד לא סומן שהושחל: כבל ${fnot(r).join(', ')}</p>`:''}${r.plan.filter(n=>did(cab(n))).length?`<p class="q">בלי מידות בפועל, לפי תכנון: כבל ${r.plan.filter(n=>did(cab(n))).join(', ')}</p>`:''}${r.bad.length?`<p class="q">מידה שלא מסתדרת ולא נכנסה לחישוב: ${r.bad.map(([n,g])=>`גוב ${esc(g)} בכבל ${n}`).join(', ')}</p>`:''}
+  <div class="row"><button class="b ${on?'':'p'}" data-f="map" data-i="${i}">${on?'הצג שוב במפה':'הצג במפה'}</button><button class="b" data-f="cab" data-i="${i}">פתח כבל</button>${at?waze(at):''}</div></div>`}
+function drawF(fly){FL.clearLayers();const r=FR[fsel];if(!r||r.end)return;const all=[];r.legs.forEach(l=>{const Q=Fault.route(l.c,Fault.posOf(l.c,rep(l.c.n).m),l.x0,l.to).filter(Boolean).map(ll);if(Q.length>1){all.push(...Q);L.polyline(Q,{pane:'flt',renderer:fren,color:'#ffc400',weight:22,opacity:.85,lineCap:'round',interactive:false}).addTo(FL)}});
+  const p=Fault.point(r.c,Fault.posOf(r.c,rep(r.c.n).m),r.x).p;if(!p)return say('לנקודה הזאת אין מיקום על המפה, אבל החישוב תקף.');L.marker(ll(p),{pane:'fltm',interactive:false,icon:L.divIcon({className:'',html:'<svg class="fm" viewBox="0 0 44 58"><path d="M22 56C17 44 3 36 3 21a19 19 0 0 1 38 0c0 15-14 23-19 35Z" fill="#0c2129" stroke="#fff" stroke-width="3"/><path d="M25 7 13 24h8l-3 13 13-18h-8Z" fill="#ffd23f"/></svg>',iconSize:[0,0]})}).addTo(FL);
+  if(fly){map.flyTo(ll(p),Math.max(map.getZoom(),-1),{duration:.6});if(innerWidth<900)scrollTo({top:$('mw').offsetTop,behavior:'smooth'})}}
+function fpaint(){$('fr1').innerHTML=(FR.filter(r=>!r.end).length>1?'<p class="n" style="margin-top:14px">יש כמה כיוונים אפשריים מהגוב הזה. בחר את הכיוון שאליו מדדת.</p>':'')+FR.map(fcard).join('')}
+function fault(){const g=$('fg').value.trim(),d=fnum('fd');FR=[];fsel=0;FL.clearLayers();const h=t=>$('fr1').innerHTML=`<p class="n" style="margin-top:14px">${t}</p>`;
+  if(!g||!$('fd').value.trim())return h('כתוב מאיזה גוב מודדים ואת המרחק שה-OTDR מראה.');if(!P.cables.some(c=>c.g.includes(g)))return g.length<5?h(''):h(`גוב ${esc(g)} לא נמצא בכבלים של הציר הזה.`);
+  const x=d-fnum('fo');if(!(d>0))return h('המרחק צריך להיות מספר גדול מאפס.');if(x<0)return h('התקלה לפני הגוב: המרחק קצר מהכבל שבין המכשיר לגוב.');
+  FR=Fault.trace(P.cables,c=>rep(c.n).m,g,x,fnum('fe')).sort((a,b)=>!!a.end-!!b.end||fnot(a).length-fnot(b).length);fpaint();drawF(false)}
+$('fb').onclick=()=>P&&(tab==='flt'?(clearF(),go2('cab')):faultOpen(),fault());$('fx').onclick=()=>{clearF();go2('cab')};
+for(const i of['fg','fd','fo','fe'])$(i).oninput=fault;
+$('fr1').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;const i=+b.dataset.i;if(b.dataset.f==='cab')return show(FR[i].c.n);fsel=i;fpaint();drawF(true)};
 /* ---------- שינויים בגובים ---------- */
 const pin=async()=>{for(const c of P.cables){const x=reps[rid(c.n)];if(x?.m&&Object.keys(x.m).length&&x.gs!==c.g.join('|'))put(c.n,{m:rep(c.n).m})}};
 async function swap(proj,view){await pin();const o=open;await saveProj(cur,meta().name,{...proj,k:undefined});if(view){P=seen[cur];P.k=meta().asset||cur;build()}else await load(cur);await pin();if(view&&o!=null&&cab(o))show(o)}
@@ -207,6 +234,7 @@ function jact(e){const b=e.target.closest('[data-j]');if(!b||b.tagName!=='BUTTON
   else if(k==='spa'){const w=W(),l=w.sp[w.sp.length-1];if(!w.wk.includes('היתוכים'))w.wk=WK.filter(x=>x==='היתוכים'||w.wk.includes(x));w.sp.push({a:l?.a??String(j.n[0]),at:'',b:l?'':String(j.n[1]??''),bt:''});put('j'+g,w)}
   else if(k==='spx'){const w=W();w.sp.splice(+b.dataset.v,1);if(!w.sp.length)w.fus='';put('j'+g,w)}
   else if(k==='pop'){map.closePopup();pop(j)}
+  else if(k==='flt'){map.closePopup();unP();faultFrom(g)}
   else if(k==='bra'){const w=W();if(!w.br.length)w.br.push({});w.br.push({});put('j'+g,w)}
   else if(k==='brx'){const w=W();w.br.splice(+b.dataset.v,1);if(!w.br.length)w.wk=w.wk.filter(x=>x!=='הסתעפות');put('j'+g,w)}else if(k==='un'){{const a=auto(g)||{};put('j'+g,{fin:false,date:'',team:'',report:'',skip:a.id||jr(g).report||''})}}else if(k==='open'){openJ=openJ===g?null:g;paint()}else if(k==='cpl'){navigator.clipboard.writeText(b.dataset.l).then(()=>{b.textContent='הועתק'},()=>say(b.dataset.l))}else if(k==='loc'){go2('clo');fltJ='';openJ=g;paint();const r=$('j'+g);r?.scrollIntoView({block:'center',behavior:'smooth'});r?.querySelector('[data-jl]')?.focus({preventScroll:true})}else if(k==='map'){map.closePopup();unP();map.once('moveend',()=>popM(j));map.flyTo(ll(j.p),-.5,{duration:.6});if(innerWidth<900)scrollTo({top:$('mw').offsetTop,behavior:'smooth'})}return true}
 let pd=false;addEventListener('pointerdown',()=>pd=true,true);['pointerup','pointercancel'].forEach(k=>addEventListener(k,()=>pd=false,true));
@@ -230,7 +258,7 @@ $('v-det').onclick=async e=>{const fl=e.target.closest('[data-file]');if(fl){e.p
   if(k==='clr'){reps[rid(open)]={};put(open,{})}else put(open,k==='ok'?{ok:true}:k==='no'?{ok:false}:{done:true});det(open)};
 $('v-det').oninput=e=>{const t=e.target,r=rep(open);if(t.dataset.k)put(open,{[t.dataset.k]:t.value});else if(t.dataset.i!=null){const m={...r.m},i=t.dataset.i,p=[...(m[i]||[null,null])],x=t.value.replace(/\D/g,'');if(x!==t.value)t.value=x;p[t.dataset.j]=x===''?null:+x;if(p[0]==null&&p[1]==null)delete m[i];else m[i]=p;put(open,{m})}};
 $('v-det').onchange=e=>{if(e.target.id==='gdk'){$('gdl').hidden=!['add','ren'].includes(e.target.value);const b=$('v-det').querySelector('[data-a=gov]');b.textContent='המשך'}if(e.target.dataset.i!=null){const n=open;setTimeout(()=>{if(open===n&&!$('v-det').querySelector('input:focus'))det(n)},50)}};
-$('q').oninput=paint;$('fit').onclick=()=>{show(null);fit()};$('gv').onclick=e=>{gOn=!gOn;e.currentTarget.setAttribute('aria-pressed',gOn);zoomed()};
+$('q').oninput=paint;$('fit').onclick=()=>{if(tab!=='flt')show(null);fit()};$('gv').onclick=e=>{gOn=!gOn;e.currentTarget.setAttribute('aria-pressed',gOn);zoomed()};
 $('pick').onchange=e=>load(e.target.value).catch(()=>say('הציר לא נטען. רענן את הדף.'));
 /* ---------- reading PDFs ---------- */
 let lib=null;const pdfjs=()=>lib??=new Promise((ok,no)=>{const s=document.createElement('script');s.src='pdf.min.js';s.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';ok(window.pdfjsLib)};s.onerror=()=>{lib=null;no(Error('רכיב הקריאה לא נטען. רענן את הדף.'))};document.head.append(s)});
