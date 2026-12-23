@@ -51,7 +51,7 @@ function geo(p){const g=calib();if(!g||!p)return null;const[a,b]=[g.a,g.b],K=Mat
 const waze=(p,g0)=>{const g=g0||geo(p);return g?`<a class="b" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${(+g[0]).toFixed(6)},${(+g[1]).toFixed(6)}&navigate=yes">Waze</a>`:''};
 const locLine=j=>{const l=locOf(j.g),e=l?null:geo(j.p),g=l?.ll||e;return`<span class="lo">${g?`${waze(j.p,g)}<button class="b" data-j="cpl" data-g="${esc(j.g)}" data-l="${(+g[0]).toFixed(6)}, ${(+g[1]).toFixed(6)}">העתק מיקום</button><span class="s">${l?(l.by==='r'?'מיקום מדיווח הטכנאי':'מיקום מדויק'):'מיקום משוער'}</span>`:`<button class="b" data-j="loc" data-g="${esc(j.g)}">הוסף מיקום</button>`}</span>`};
 function build(){
-  G&&G.remove();G=L.layerGroup().addTo(map);lines={};cas={};bgs.forEach(b=>b.remove());gov&&gov.remove();
+  G&&G.remove();Object.values(lines).forEach(l=>l.tip&&l.tip.remove());G=L.layerGroup().addTo(map);lines={};cas={};bgs.forEach(b=>b.remove());gov&&gov.remove();
   const g=[[],[],[]];P.bg.forEach(b=>{const o=[];for(let i=1;i<b.length;i+=2)o.push([b[i+1],b[i]]);g[b[0]].push(o)});
   bgs=[{color:'#aebcc0',weight:1},{color:'#8fa0a6',weight:1.4},{color:'#d3ccbb',weight:1}].map((o,i)=>L.polyline(g[i],{renderer:rb,interactive:false,...o}));
   const M={};
@@ -73,7 +73,7 @@ function labels(){const used=[],W=79,H=40,far=map.getSize().x<600&&map.getZoom()
   L0.forEach(c=>{const t=lines[c.n]?.tip;if(!t)return;const m=map.project(t.getLatLng()),a=actual(c),opt=[['top',m.x-W/2,m.y-H-8],['bottom',m.x-W/2,m.y+8],['left',m.x-W-10,m.y-H/2],['right',m.x+10,m.y-H/2]].map(q=>({d:q[0],b:[q[1],q[2],q[1]+W,q[2]+H]})).filter(q=>!used.some(u=>q.b[0]<u[2]&&q.b[2]>u[0]&&q.b[1]<u[3]&&q.b[3]>u[1]));
     if(!opt.length||m.x<vb.min.x-50||m.x>vb.max.x+50||m.y<vb.min.y-50||m.y>vb.max.y+50){t.remove();return}
     opt.forEach(q=>q.k=pts.filter(p=>p.x>q.b[0]-2&&p.x<q.b[2]+2&&p.y>q.b[1]-2&&p.y<q.b[3]+2).length+(q.b[0]<vb.min.x+4||q.b[2]>vb.max.x-4||q.b[1]<vb.min.y+4||q.b[3]>vb.max.y-4?far?99:3:0));opt.sort((x,y)=>x.k-y.k);if(far&&opt[0].k>1){t.remove();return}used.push(opt[0].b);
-    t.options.direction=opt[0].d;t.setContent(`<b>${c.n}</b><span class="${did(c)?'dn':''}">${a?num(a)+' מ׳':(did(c)?'הושחל':'תכנון '+num(c.total))}</span>`);t.addTo(map);t.update()})}
+    t.options.direction=opt[0].d;t.setContent(`<b>${c.n}</b><span class="${did(c)?'dn':''}">${a?num(a)+' מ׳':'תכנון '+num(c.total)}</span>`);t.addTo(map);t.update()})}
 const JN=j=>j.n.length>1?`בין כבל ${j.n.join(' לכבל ')}`:`קצה כבל ${j.n[0]}`;
 function pop(j){go2('clo');openJ=j.g;fltJ='';paint();$('j'+j.g)?.scrollIntoView({block:'center',behavior:'smooth'})}
 /* ---------- panel ---------- */
@@ -90,7 +90,7 @@ function paint(){if(!P)return;const tot=P.cables.reduce((a,c)=>a+c.route,0),dm=P
   const bar=(i,a,b)=>{$('k'+i).innerHTML=`${num(a)} <small>מתוך ${num(b)}</small>`;$('k'+i).parentNode.querySelector('i').style.setProperty('--w',(b?a/b*100:0)+'%')};bar(1,k.wait+k.ok,P.cables.length);bar(2,dm,tot);$('k2').innerHTML=`${(dm/1000).toFixed(1)} <small>מתוך ${(tot/1000).toFixed(1)}</small>`;bar(3,kj.fin,J.length);
   chips($('fc'),ST,k,flt,P.cables.length);chips($('fj'),CL,kj,fltJ,J.length);$('kc').hidden=!C.length;$('kc').textContent=C.length;
   const nf=n=>C.filter(x=>x.c.n===n).length;
-  $('ls').innerHTML=P.cables.filter(c=>(!flt||stat(c)===flt)&&(!q||String(c.n).includes(q)||c.g.some(g=>g.includes(q)))).map(c=>{const a=actual(c),f=nf(c.n);return`<button class="r" data-n="${c.n}"><span><b>${c.n}</b><span class="m">${a?num(a)+' מ׳ בפועל':num(c.total)+' מ׳ בתכנון'}</span></span><span class="s">${esc(c.a||c.g[0])} ← ${esc(c.b||c.g[c.g.length-1])}</span>${f||rep(c.n).note?`<span class="e">${[f?(f===1?'מידה אחת לבדיקה':f+' מידות לבדיקה'):'',esc(rep(c.n).note)].filter(Boolean).join(' · ')}</span>`:''}<span class="g">${tag(ST[stat(c)])}</span></button>`}).join('')||'<p class="n" style="padding:20px 0">אין כבלים שמתאימים.</p>';
+  $('ls').innerHTML=P.cables.filter(c=>(!flt||stat(c)===flt)&&(!q||String(c.n).includes(q)||c.g.some(g=>g.includes(q)))).map(c=>{const a=actual(c),f=nf(c.n);return`<button class="r" data-n="${c.n}"><span><b>${c.n}</b><span class="m">${a?num(a)+' מ׳ בפועל':num(c.total)+' מ׳ בתכנון'}</span></span><span class="s">${esc(c.a||c.g[0])} ← ${esc(c.b||c.g[c.g.length-1])}</span>${f||rep(c.n).note||(did(c)&&!a)?`<span class="e">${[did(c)&&!a?'הושחל, חסרות מידות':'',f?(f===1?'מידה אחת לבדיקה':f+' מידות לבדיקה'):'',esc(rep(c.n).note)].filter(Boolean).join(' · ')}</span>`:''}<span class="g">${tag(ST[stat(c)])}</span></button>`}).join('')||'<p class="n" style="padding:20px 0">אין כבלים שמתאימים.</p>';
   if(!$('lj').contains(document.activeElement)||document.activeElement.tagName!=='INPUT')$('lj').innerHTML=J.filter(j=>!fltJ||jst(j)===fltJ||openJ===j.g).sort((a,b)=>(jst(b)==='ok')-(jst(a)==='ok')).map(j=>jrow(j,1)).join('')||'<p class="n" style="padding:20px 0">אין קלוז\'רים במצב הזה.</p>';
   $('lc').innerHTML=C.map(x=>`<button class="r" data-n="${x.c.n}"><span><b>${x.c.n}</b><span class="m">גוב ${esc(x.g)}</span></span><span class="e">${esc(x.t)}</span><span class="g s">פתח</span></button>`).join('')||'<p class="n" style="padding:20px 0">כל המידות מסתדרות.</p>';
   const dj=$('dj');if(dj)dj.innerHTML=J.filter(j=>j.n.includes(open)).map(j=>jrow(j)).join('');
@@ -142,7 +142,7 @@ async function readDone(blob,name){const lim=sample&&await sample.limits().catch
   const c=cab(+j?.cable);if(!c||!Array.isArray(j.manholes))return null;const m={},num=x=>typeof x==='number'&&isFinite(x)&&x>=0?Math.round(x):null;let hit=0,bad=0;
   j.manholes.forEach(x=>{const i=c.g.indexOf(String(x.g));if(i<0){bad++;return}hit++;const v=[num(x.a),num(x.b)];if(v[0]!=null||v[1]!=null)m[i]=v});if(!hit||bad>hit)return null;
   const k=Object.keys(m).map(Number).sort((a,b)=>a-b),mx=i=>Math.max(...m[i].filter(x=>x!=null)),up=k.length<2||mx(k[k.length-1])>=mx(k[0]);k.forEach(i=>{if(!m[i].includes(null))m[i].sort((a,b)=>up?a-b:b-a)});
-  const t=x=>typeof x==='string'?x.trim().slice(0,300):'',code=/^[A-Z]{1,4}[- ]?\d{3,}$/i,sup=t(j.sup),drum=t(j.drum)||(code.test(sup)?sup:'');return{n:c.n,bad,data:{m,team:t(j.team),drum,sup:code.test(sup)?'':sup,note:t(j.note),date:/^\d{4}-\d\d-\d\d$/.test(j.date)?j.date:'',...(num(j.total)?{total:num(j.total)}:{})}}}
+  const t=x=>typeof x==='string'?x.trim().slice(0,300):'',code=/^[A-Z]{1,4}[- ]?\d{3,}$/i,sup=t(j.sup),drum=t(j.drum)||(code.test(sup)?sup:'');return{n:c.n,bad,data:{m,team:t(j.team),drum,sup:code.test(sup)?'':sup,note:t(j.note).replace(/,?\s*נא לעדכן מידות סופיות לאחר ביצוע\s*/,''),date:/^\d{4}-\d\d-\d\d$/.test(j.date)?j.date:'',...(num(j.total)?{total:num(j.total)}:{})}}}
 async function shot(pg){const v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:1700/v0.width}),cv=document.createElement('canvas');cv.width=v.width;cv.height=v.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:v}).promise;return new Promise(r=>cv.toBlob(r,'image/jpeg',.9))}
 async function takeDone(blob,name,hint){let r=null,why='';try{r=await readDone(blob,name)}catch(e){why=e.message}
   const n=r?.n||hint;if(!n||!cab(n)){un.push(Object.assign(blob,{label:name}));return why||''}
@@ -180,7 +180,10 @@ $('ovl').onclick=e=>{const b=e.target.closest('[data-p]');if(b)load(b.dataset.p)
 const setP=async ch=>{if(!cur)return;projs[cur]={...projs[cur],...ch};try{await db.doc('projects/'+cur).set(projs[cur])}catch{say('השמירה נכשלה.')}keep();paint()};
 $('co').onchange=e=>setP({company:e.target.value});$('fr').onchange=e=>setP({from:e.target.value});
 $('imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const t=x=>{$('amsg').textContent=x;say(x)};try{const j=JSON.parse(await f.text());if(j.kind!=='infra-export'||!Array.isArray(j.project?.cables))throw 0;t('מייבא את הציר');
-  if(projs[j.id])throw Error('הציר הזה כבר קיים באתר.');await saveProj(j.id,j.name,j.project,{company:j.company||'',from:j.from||'',...(j.geo?{geo:j.geo}:{})});
+  if(projs[j.id]){   // הציר כבר באתר: משלימים רק מה שחסר. מידות, אישורים וסקיצות שכבר יש באתר לא נדרסים
+    let k=0;for(const x of j.items||[]){const id=j.id+'_'+x.data.n,o=reps[id]||{},has=Object.keys(o.m||{}).length;if(o.ok||has)continue;const d={...x.data,...Object.fromEntries(Object.entries(o).filter(([,v])=>v!=null&&v!==''&&!(typeof v==='object'&&!Object.keys(v).length))),p:j.id};if(JSON.stringify(d)===JSON.stringify(o))continue;if(!d.file&&x.image)d.file=(await assets.upload(await(await fetch(x.image)).blob())).id;await db.doc('reports/'+id).set(d);reps[id]=d;k++}
+    await load(j.id);$('add').hidden=true;$('amsg').textContent='';say(k?`הושלמו מידות ב-${k} כבלים. מה שכבר היה באתר לא השתנה.`:'אין מה להשלים, הכול כבר באתר.');return}
+  await saveProj(j.id,j.name,j.project,{company:j.company||'',from:j.from||'',...(j.geo?{geo:j.geo}:{})});
   for(const x of j.items||[]){const d={...x.data,p:j.id};if(x.image){const b=await(await fetch(x.image)).blob();d.file=(await assets.upload(b)).id}await db.doc('reports/'+j.id+'_'+d.n).set(d);reps[j.id+'_'+d.n]=d}
   await load(j.id);$('add').hidden=true;$('amsg').textContent='';say(`הציר יובא: ${j.project.cables.length} כבלים, ${(j.items||[]).length} דיווחים.`)}catch(x){t(x?.message||'הקובץ לא נקלט. צריך קובץ ייצוא של מפת השחלות.')}};
 // דיווח שאושר נשמר בקלוז'ר עצמו, כדי שהסימון יישאר גם אחרי מחיקת הדיווח
