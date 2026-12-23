@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>תשתיות – מפת השחלות</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--deep:#063b4a;--cy:#00a9bd;--sun:#ffd23f;--ink:#0c2129;--mut:#566b72;--line:#dde6e8;--soft:#eef5f6;--done:#4b2fd6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.45 Rubik,Arial,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--cy);outline-offset:2px}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.b{border:1px solid #9fb3b9;background:#fff;color:var(--deep);border-radius:8px;padding:6px 14px;min-height:44px;font-weight:500;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.b.p{background:var(--deep);border-color:var(--deep);color:#fff}.b.v{background:var(--done);border-color:var(--done);color:#fff}.b:disabled{opacity:.5}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.n{color:var(--mut);font-size:14px;margin:0}
+.f{font-size:14px;color:var(--mut);display:block}.f input,#q,#pick{width:100%;min-height:44px;border:1px solid #9fb3b9;border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);font-size:16px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.two .w{grid-column:1/-1}
+</style></head><body>
+<style>
+header{background:var(--deep);color:#fff;padding:14px 16px;display:grid;gap:12px}
+h1{margin:0;font-weight:700;font-size:clamp(22px,5.6vw,28px);line-height:1.1}#pick{width:auto;max-width:100%;min-height:44px;margin-top:6px}
+#kp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}#kp div{font-size:13px;color:#b9dbe1}#kp b{display:block;color:#fff;font-size:21px;font-weight:600;line-height:1.15;white-space:nowrap}#kp b small{font-size:14px;font-weight:400;color:#b9dbe1}
+#kp i{display:block;height:5px;border-radius:3px;background:#1d5b6b;margin-top:6px;overflow:hidden}#kp i::before{content:"";display:block;height:100%;width:var(--w,0%);background:var(--sun)}
+.act{display:flex;gap:8px}.act .b{flex:1;border-color:#4b8090;background:transparent;color:#fff}.act .b.y{background:var(--sun);border-color:var(--sun);color:#1c1a00;font-weight:600;position:relative}.act input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.y:focus-within{outline:3px solid #fff}
+@media(min-width:900px){header{grid-template-columns:auto minmax(0,560px) auto;align-items:center;justify-content:space-between;gap:32px;height:92px}}
+#add{background:var(--soft);padding:18px 16px;border-bottom:1px solid var(--line)}#add form{max-width:760px;margin:auto;display:grid;gap:12px}h2{margin:0;font-size:20px;font-weight:600}
+.nv{display:flex;gap:10px;align-items:center;margin-bottom:4px;font-size:14px}.nv button{background:none;border:0;padding:0}.nv a,.nv button{color:#c6eef3;text-decoration:underline;min-height:32px;display:inline-flex;align-items:center}.nv span{background:#7c3aed;color:#fff;border-radius:6px;padding:1px 8px;font-size:13px}.empty main,.empty #kp,.empty .act,.empty #ax{display:none}.f select{width:100%;min-height:44px;border:1px solid #9fb3b9;border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);font-size:16px}
+.ov main,.ov #up,.ov .act .y,.ov #all{display:none}#ov{display:none;padding:20px 16px 48px;max-width:1240px;margin:auto}.ov #ov{display:block}#ovl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.pc{background:#fff;border:1px solid #c4d2d6;border-radius:12px;padding:16px;text-align:start;display:grid;gap:10px;align-content:start}.pc:hover{border-color:var(--deep);background:var(--soft)}.pt{display:flex;justify-content:space-between;gap:10px;align-items:start}.pt b{font-size:20px;font-weight:600;line-height:1.2}.pt em{font-style:normal;font-size:13px;background:#dcecfa;color:#0d4f8a;border-radius:6px;padding:2px 8px}
+.ln{display:grid;grid-template-columns:1fr auto;font-size:15px;color:var(--mut)}.ln b{color:var(--ink);font-weight:600}.ln small{font-weight:400;color:var(--mut);font-size:13px}.ln i{grid-column:1/-1;height:6px;border-radius:3px;background:#dde6e8;margin-top:4px;overflow:hidden}.ln i::before{content:"";display:block;height:100%;width:var(--w);background:var(--cy)}.pf{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;font-size:14px;color:var(--mut);border-top:1px solid var(--line);padding-top:10px}.pf strong{color:#11622b;font-weight:600}
+</style>
+<header><div><div class="nv"><a id="home" href="../test.html">חזרה לאתר הניהול</a><button id="all" hidden>כל הפרויקטים</button><span id="bdg" hidden>גרסת ניסיון</span></div><h1 id="ttl">מפת השחלות</h1><select id="pick" aria-label="בחירת ציר" hidden></select></div>
+<div id="kp"><div><b id="k1">–</b>כבלים הושחלו<i></i></div><div><b id="k2">–</b>ק״מ תוואי<i></i></div><div><b id="k3">–</b>קלוז'רים בוצעו<i></i></div></div>
+<div class="act"><label class="b y">העלאת סקיצות<input id="up" type="file" multiple accept=".pdf,image/*"></label><button class="b" id="new">מפה חדשה</button></div></header>
+<section id="add" hidden><form id="af"><h2>מפה חדשה</h2>
+<p class="n">צריך שני קובצי PDF של המתכנן: המפה הכללית והסקיצות. הדף מוצא לבד את הכבלים, הגובים והמרחקים.</p>
+<label class="f">שם הציר<input id="an" placeholder="ימולא משם העיר שבסקיצה"></label>
+<div class="two"><label class="f">חברה<select id="ac"><option value="">כל החברות</option><option>UNIGAEA</option><option>IBC</option><option>HOT</option><option>RIMON</option></select></label><label class="f">לספור דיווחי קלוז'ר מתאריך<input type="date" id="af2"></label></div>
+<label class="f">מפה כללית (PDF)<input type="file" id="am" accept=".pdf,application/pdf"></label><label class="f">סקיצות (PDF, אפשר כמה)<input type="file" id="as" accept=".pdf,application/pdf" multiple></label>
+<div class="row"><button class="b p" id="ago">בנה מפה</button><button type="button" class="b" id="ax">סגור</button><label class="b" style="position:relative;cursor:pointer">ייבוא מקובץ<input id="imp" type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;width:100%"></label></div><p id="amsg" role="status" style="margin:0;font-weight:500"></p></form></section>
+<section id="ov"><div id="ovl"></div></section>
+<style>
+#mw{position:relative}#map{height:38svh;min-height:260px;background:#f4f7f6;direction:ltr;font:inherit;z-index:0}
+#mt{position:absolute;top:10px;right:10px;z-index:2;display:flex;box-shadow:0 1px 4px #0003;border-radius:8px}#mt .b{border:0;border-radius:0 8px 8px 0;font-size:14px;padding:6px 12px}#mt .b+.b{border-radius:8px 0 0 8px;border-inline-start:1px solid var(--line)}#mt .b[aria-pressed=true]{color:#fff;background:var(--deep)}
+#side{padding:0 16px}#side section{padding-bottom:40px}#side #v-det{padding-bottom:0}
+@media(min-width:900px){main{display:grid;grid-template-columns:480px minmax(0,1fr);height:calc(100svh - 92px)}#mw{order:2}#map{height:100%}#side{overflow-y:auto;border-inline-end:1px solid var(--line)}}
+#tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:sticky;top:0;background:#fff;z-index:3;margin:0 -16px;border-bottom:1px solid var(--line)}
+#tabs button{border:0;background:none;min-height:52px;color:var(--mut);font-weight:500;border-bottom:3px solid transparent;padding:0 2px;font-size:15px}#tabs button[aria-selected=true]{color:var(--deep);border-color:var(--deep);font-weight:600}#tabs span{font-size:13px;background:#ffe3c2;color:#7a3500;border-radius:9px;padding:1px 7px;margin-inline-start:4px}
+#msg:not(:empty){background:var(--soft);border-radius:8px;padding:10px 12px;margin-top:12px;color:var(--ink)}#un div{background:#fff1dc;border-radius:8px;padding:10px;margin-top:8px}
+.fl{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 10px}.fl button{flex:none;border:1px solid #c4d2d6;background:#fff;border-radius:22px;min-height:44px;padding:0 13px;font-size:14px;white-space:nowrap}.fl b{font-weight:600}.fl button[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:#fff}
+.r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:start;padding:12px 0;min-height:64px}
+button.r:hover{background:var(--soft)}.r b,.r .m{display:inline-block;unicode-bidi:isolate}.r b{font-size:18px;font-weight:600}.r .s{color:var(--mut);font-size:14px}.r .e{color:#a33c00;font-size:14px}.r .m{font-size:15px;margin-inline-start:8px}.r .g{grid-row:1/4;grid-column:2;text-align:end}
+.t{display:inline-block;border-radius:6px;padding:3px 9px;font-size:13px;font-weight:500;white-space:nowrap}
+.hd{display:flex;align-items:center;gap:12px;margin:14px 0 4px}.hd h2{font-size:26px;flex:1}
+dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin:12px 0 16px;padding:12px;background:var(--soft);border-radius:10px}dt{color:var(--mut);font-size:13px}dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+h3{font-size:16px;font-weight:600;margin:20px 0 8px}
+table{width:100%;border-collapse:collapse}td,th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:start;font-size:15px}th{color:var(--mut);font-weight:500;font-size:13px}td small{display:block;color:#a33c00;font-size:13px;line-height:1.25}
+td input{width:100%;min-height:42px;border:1px solid #9fb3b9;border-radius:7px;padding:4px 6px;font-size:16px;background:#fff;direction:ltr;text-align:center}td input.must{border:2px solid var(--deep)}td:nth-child(n+3){width:78px}
+.bar{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);margin:0 -16px;padding:10px 16px;z-index:2}
+.o{background:var(--soft);border-radius:10px;padding:12px;margin:8px 0 12px}
+.leaflet-tooltip.k{background:var(--deep);color:#fff;border:0;box-shadow:none;padding:1px 6px;font:500 13px Rubik,Arial;border-radius:6px}.leaflet-tooltip.k::before,.leaflet-tooltip.g::before{display:none}
+.leaflet-tooltip.g{background:#fffd;border:0;box-shadow:none;padding:0 3px;font:13px Rubik,Arial;color:#0a5f9e}
+.leaflet-popup-content{direction:rtl;text-align:right;font:15px/1.5 Rubik,Arial}.leaflet-popup-content a.b{color:var(--deep)}
+</style>
+<main><div id="mw"><div id="map" aria-label="מפת הציר"></div><div id="mt"><button class="b" id="fit">כל הציר</button><button class="b" id="gv" aria-pressed="true">גובים</button></div></div>
+<div id="side"><div id="tabs" role="tablist"><button role="tab" data-t="cab" aria-selected="true">כבלים</button><button role="tab" data-t="clo">קלוז'רים</button><button role="tab" data-t="chk">לבדיקה<span id="kc" hidden></span></button><button role="tab" data-t="more">עוד</button></div>
+<p id="msg" class="n" role="status"></p><div id="un"></div>
+<section id="v-cab"><div class="fl" id="fc"></div><input id="q" type="search" placeholder="חיפוש כבל או מספר גוב" aria-label="חיפוש כבל או מספר גוב"><div id="ls"></div></section>
+<section id="v-det" hidden></section>
+<section id="v-clo" hidden><div class="row" style="margin-top:12px;justify-content:space-between"><span class="n">מסומן לבד מדיווחי הטכנאים. <span id="sy"></span></span><button class="b" id="rf">רענן</button></div><div class="fl" id="fj"></div><div id="lj"></div></section>
+<section id="v-chk" hidden><div id="lc"></div></section>
+<section id="v-more" hidden><h3>העתקה לאקסל</h3><div class="row"><button class="b" id="cp">טבלת כבלים</button><button class="b" id="cj">טבלת קלוז'רים</button></div>
+<h3>סימון קלוז'רים מדיווחים</h3><p class="n" style="margin-bottom:10px">רק דיווחים של החברה הזאת ומהתאריך הזה מסמנים קלוז'ר בציר.</p><div class="two"><label class="f">חברה<select id="co"><option value="">כל החברות</option><option>UNIGAEA</option><option>IBC</option><option>HOT</option><option>RIMON</option></select></label><label class="f">מתאריך<input type="date" id="fr"></label></div>
+<h3>חיבור ל-Waze</h3><p class="n" style="margin-bottom:10px">המפה לא כוללת מיקום אמיתי. הדבק מיקום של שני גובים רחוקים זה מזה (מ-Waze או מגוגל מפות), וייפתח ניווט לכל גוב.</p>
+<div class="two"><label class="f">מספר גוב ראשון<input id="g1" inputmode="numeric"></label><label class="f">המיקום שלו<input id="l1" placeholder="31.7512, 34.9871"></label><label class="f">מספר גוב שני<input id="g2" inputmode="numeric"></label><label class="f">המיקום שלו<input id="l2" placeholder="31.7580, 34.7850"></label></div>
+<div class="row" style="margin-top:10px"><button class="b p" id="gs">חבר</button><span id="gm" role="status"></span></div>
+<div id="adm" hidden><h3>מחיקה</h3><button class="b" id="del">מחק ציר</button></div></section>
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="parse.js"></script>
+<script src="sb.js"></script>
+<script src="app.js"></script>
+</body></html>

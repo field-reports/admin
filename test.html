@@ -1306,6 +1306,8 @@ const LABELS = {
 };
 
 const $ = s => document.querySelector(s);
+var INFRA_ON = true;   // 23.12 תשתיות – רק בגרסת הניסיון (test.html), נתונים בטבלאות infra_*
+addEventListener('storage', e => { if (e.key === 'dash_session' && e.newValue) try { session = JSON.parse(e.newValue); } catch (x) {} });   // כניסה שחודשה בלשונית אחרת (למשל מפת ההשחלות)
 var JOBS_ON = true;   // 19.12 שיבוצי עבודה – 20.12 עלה לאוויר
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let session = null, reports = [], query = '', userRole = 'admin', userId = '';
@@ -2067,6 +2069,7 @@ function renderShell(extra = '') {
           ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">📥 תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
           ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">📍 שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
+          ${INFRA_ON && deptOf() !== 'hotmt' && userDept !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<a class="btn" id="tinf" href="infra/?test" style="text-decoration:none">🏗️ תשתיות – מפת השחלות</a>` : ''}
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
           <button class="btn" id="tgrp">${ic("wrench")} ניהול <span class="nbadge" id="tgn" style="display:none"></span> <span id="tgar" style="margin-inline-start:auto;font-size:11px">${admOpen ? '▲' : '▼'}</span></button>

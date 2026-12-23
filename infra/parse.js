@@ -1,0 +1,109 @@
+// Reads planner PDFs: sketch pages -> cables, map page -> manhole positions, cable line and background.
+(function(root){
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const len=P=>{let s=0;for(let i=1;i<P.length;i++)s+=dist(P[i-1],P[i]);return s};
+const med=a=>{a=[...a].sort((x,y)=>x-y);return a.length?a[a.length>>1]:NaN};
+const items=async p=>(await p.getTextContent()).items.map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5],w:i.width,a:i.transform}));
+
+function sketchPage(T){
+  const at=T.findIndex(t=>/^מספר כבל/.test(t.s));if(at<0)return null;
+  const val=k=>{const i=T.findIndex(t=>t.s.startsWith(k));if(i<0)return'';const o=[T[i].s.slice(k.length)];
+    for(let j=i+1;j<T.length&&T[j].s!==''&&Math.abs(T[j].y-T[i].y)<3;j++)o.push(T[j].s);
+    return o.join(' ').replace(/^[\s:]+/,'').replace(/_{2,}/g,'').replace(/\s+-\s+/g,'-').trim()};
+  const n=(val('מספר כבל').match(/\d{3,}/)||[])[0];if(!n)return null;
+  const low=Math.min(...['מספר כבל','עיר','תאריך ביצוע','אורך כללי'].map(k=>T.find(t=>t.s.startsWith(k))?.y??1e9))-5;
+  const B=T.filter(t=>t.s&&t.y<low),lab=B.filter(t=>/^(גוב|פילר|עמוד|גומחה|תא|חדר)/.test(t.s)&&t.s.length<16);
+  const box=lab.map(l=>{const nm=B.filter(t=>t!==l&&t.y>l.y+6&&t.y<l.y+18&&Math.abs(t.x+t.w/2-l.x-l.w/2)<32).sort((a,b)=>b.x-a.x);
+    return{x:l.x+l.w/2,y:l.y,g:nm.map(t=>t.s).join(' '),nm}}).filter(b=>b.g);
+  if(box.length<2)return null;
+  const rows=[];box.sort((a,b)=>b.y-a.y).forEach(b=>{const r=rows.find(r=>Math.abs(r[0].y-b.y)<8);r?r.push(b):rows.push([b])});
+  const seq=rows.flatMap((r,i)=>r.sort((a,b)=>i%2?a.x-b.x:b.x-a.x));
+  const used=new Set(box.flatMap(b=>b.nm)),num=B.filter(t=>/^\d{1,4}$/.test(t.s)&&!used.has(t)).map(t=>({v:+t.s,x:t.x+t.w/2,y:t.y}));
+  const sp=seq.map(b=>num.find(t=>Math.abs(t.x-b.x)<14&&t.y>b.y+30&&t.y<b.y+52));const free=num.filter(t=>!sp.includes(t));
+  const mid=med(sp.filter(Boolean).map((t,i)=>t.y-seq[i].y))||41;
+  const d=seq.slice(1).map((b,i)=>{const a=seq[i],same=Math.abs(a.y-b.y)<8;
+    const c=free.filter(t=>same?Math.abs(t.y-a.y-mid)<8&&t.x>Math.min(a.x,b.x)+12&&t.x<Math.max(a.x,b.x)-12:Math.abs(t.x-a.x)<55&&t.y<a.y+mid-15&&t.y>b.y+mid+15);
+    c.sort((p,q)=>Math.abs(p.x-(a.x+b.x)/2)-Math.abs(q.x-(a.x+b.x)/2));return c[0]?c[0].v:null});
+  const i=k=>+(val(k).match(/\d+/)||[0])[0];
+  return{n:+n,g:seq.map(b=>b.g),d,sp:sp.map(t=>t?t.v:0),route:i('אורך תוואי'),total:i('אורך כללי'),size:val('גודל כבל'),kind:val('סוג כבל'),city:val('עיר'),a:val('כתובת צד א'),b:val('כתובת צד ב'),line:val('קוד קו בבזק'),team:val('קבלן מבצע'),date:val('תאריך ביצוע'),sup:val('שם מפקח')};
+}
+
+async function readMap(pdfjs,doc,page,tick){
+  const T=await items(page),pos={};
+  for(const t of T){const m=t.s.match(/^\d{5,7}$/);if(!m)continue;const h=Math.hypot(t.a[0],t.a[1])||1,q=[t.x+t.a[0]/h*t.w/2,t.y+t.a[1]/h*t.w/2],o=pos[m[0]]??=[];if(o.every(z=>dist(z,q)>1))o.push(q)}
+  tick&&tick('קורא את הקווים במפה');
+  const O=await page.getOperatorList(),oc=await doc.getOptionalContentConfig(),S=pdfjs.OPS,lay={};
+  let M=[1,0,0,1,0,0],st=[],L=[],col='',scol=[0,0,0],pend=null;
+  const mul=(a,b)=>[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
+  const nm=id=>oc?.getGroup?.(id)?.name||'';
+  for(let i=0;i<O.fnArray.length;i++){const f=O.fnArray[i],a=O.argsArray[i];
+    if(f===S.save)st.push([M,scol]);else if(f===S.restore){const z=st.pop();if(z)[M,scol]=z}
+    else if(f===S.transform)M=mul(M,a);
+    else if(f===S.beginMarkedContentProps)L.push(a[0]==='OC'?nm(a[1]?.id):'');else if(f===S.beginMarkedContent)L.push('');else if(f===S.endMarkedContent)L.pop();
+    else if(f===S.setStrokeRGBColor)scol=[a[0],a[1],a[2]];else if(f===S.setStrokeGray)scol=[a[0]*255,a[0]*255,a[0]*255];
+    else if(f===S.constructPath){const[ops,xy]=a,P=[];let k=0,c=null;const pt=()=>{const x=xy[k++],y=xy[k++];return[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]]};
+      for(const o of ops){if(o===S.moveTo){c=[pt()];P.push(c)}else if(o===S.lineTo)c&&c.push(pt());else if(o===S.curveTo){k+=4;c&&c.push(pt())}else if(o===S.curveTo2||o===S.curveTo3){k+=2;c&&c.push(pt())}else if(o===S.closePath)c&&(c.z=1);else if(o===S.rectangle)k+=4}pend=P}
+    else if(f===S.stroke||f===S.closeStroke||f===S.fillStroke||f===S.closeFillStroke||f===S.fill||f===S.eoFill){if(pend){const n=[...L].reverse().find(Boolean)||'',fill=f!==S.stroke&&f!==S.closeStroke,e=lay[n]??={line:[],fill:[],gray:0};
+      (fill?e.fill:e.line).push(...pend);if(!fill&&Math.abs(scol[0]-scol[1])<4&&Math.abs(scol[1]-scol[2])<4&&scol[0]>90&&scol[0]<225)e.gray+=pend.length;pend=null}}
+    else if(f===S.endPath)pend=null}
+  return{pos,lay,ext:page.view};
+}
+// AutoCAD plots a wide polyline as pairs of triangles: take the centre line
+function segs(e){const o=[];for(const P of e.line)for(let i=1;i<P.length;i++)o.push([P[i-1],P[i]]);
+  const F=e.fill;for(let i=0;i+1<F.length;i+=2){const[A,B,C]=F[i],D=F[i+1]&&F[i+1][2];if(A&&B&&C&&D)o.push([[(A[0]+B[0])/2,(A[1]+B[1])/2],[(C[0]+D[0])/2,(C[1]+D[1])/2]])}
+  return o.filter(s=>dist(s[0],s[1])>.01)}
+const proj=(p,a,b)=>{const x=b[0]-a[0],y=b[1]-a[1],l=x*x+y*y||1e-9,t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/l));return[[a[0]+t*x,a[1]+t*y],t]};
+function rdp(P,e){if(P.length<3)return P;let m=0,k=0;for(let i=1;i<P.length-1;i++){const d=dist(P[i],proj(P[i],P[0],P[P.length-1])[0]);if(d>m){m=d;k=i}}return m>e?[...rdp(P.slice(0,k+1),e).slice(0,-1),...rdp(P.slice(k),e)]:[P[0],P[P.length-1]]}
+
+// choose a position for every manhole; repeated numbers take the one nearest the chain
+function place(C,pos){for(const c of C){const K=c.g.map(g=>pos[g]||[]);let prev=null;const idx=K.map((k,i)=>k.length?i:-1).filter(i=>i>=0);c.p=c.g.map(()=>null);
+  let best=null;for(const i of idx){const k=K[i].map(q=>{if(!prev)return{q,w:0,b:null};let r=null;for(const z of prev){const w=z.w+dist(z.q,q);if(!r||w<r.w)r={q,w,b:z}}return r});k.forEach(z=>z.i=i);prev=k}
+  if(prev){best=prev.reduce((a,b)=>a.w<b.w?a:b);while(best){c.p[best.i]=best.q;best=best.b}}}}
+
+function trace(C,E,SC){
+  const N=[],G=[],nid=(p,t)=>{for(let i=0;i<N.length;i++)if(dist(p,N[i])<t)return i;N.push(p);G.push(new Map);return N.length-1};
+  const add=(a,b)=>{if(a!==b){const w=dist(N[a],N[b]);if(w<(G[a].get(b)??1e9)){G[a].set(b,w);G[b].set(a,w)}}};
+  const ed=E.map(s=>[nid(s[0],4/SC),nid(s[1],4/SC)]).filter(e=>e[0]!==e[1]),cut=ed.map(()=>[]),mk=new Map,key=(g,p)=>g+'|'+p;
+  for(const c of C)c.g.forEach((g,i)=>{const p=c.p[i];if(!p||mk.has(key(g,p)))return;let b=[1e9];ed.forEach((e,j)=>{const[q,t]=proj(p,N[e[0]],N[e[1]]),d=dist(p,q);if(d<b[0])b=[d,j,q,t]});
+    if(b[0]*SC>40){mk.set(key(g,p),-1);return}N.push(b[2]);G.push(new Map);cut[b[1]].push([b[3],N.length-1]);mk.set(key(g,p),N.length-1)});
+  ed.forEach((e,j)=>{const L=[[0,e[0]],...cut[j].sort((a,b)=>a[0]-b[0]),[1,e[1]]];for(let i=1;i<L.length;i++)add(L[i-1][1],L[i][1])});
+  const ends=N.map((_,i)=>i).filter(i=>G[i].size===1);
+  const path=(s,t,max)=>{if(s<0||t<0)return null;const d=new Map([[s,0]]),pv=new Map,Q=new Set([s]);while(Q.size){let u=-1,m=1e18;for(const q of Q)if(d.get(q)<m){m=d.get(q);u=q}if(u===t)break;if(m>max)return null;Q.delete(u);for(const[v,w]of G[u])if(m+w<(d.get(v)??1e18)){d.set(v,m+w);pv.set(v,u);Q.add(v)}}
+    if(!d.has(t))return null;const o=[t];while(o[0]!==s)o.unshift(pv.get(o[0]));return o.map(i=>N[i])};
+  const cutAt=(P,f)=>{let L=len(P)*f;for(let i=1;i<P.length;i++){const w=dist(P[i-1],P[i]);if(L<=w){const t=w?L/w:0,q=[P[i-1][0]+(P[i][0]-P[i-1][0])*t,P[i-1][1]+(P[i][1]-P[i-1][1])*t];return[[...P.slice(0,i),q],[q,...P.slice(i)]]}L-=w}return[P,[P[P.length-1]]]};
+  for(const c of C){c.path=[];c.guess=[];const k=c.p.map((p,i)=>p?i:-1).filter(i=>i>=0),id=i=>mk.get(key(c.g[i],c.p[i]));
+    for(let z=1;z<k.length;z++){const i=k[z-1],j=k[z],D=c.d.slice(i,j).reduce((a,b)=>a+(b||0),0)||1;let P=path(id(i),id(j),(D*2.5+300)/SC)||[c.p[i],c.p[j]],left=D;
+      for(let m=i+1;m<j;m++){const f=(c.d[m-1]||0)/(left||1),[A,B]=cutAt(P,f);c.path[m-1]=A;c.p[m]=A[A.length-1];c.guess.push(m);left-=c.d[m-1]||0;P=B}c.path[j-1]=P}
+    const edge=(known,miss,seg)=>{if(known==null)return;const want=(c.d[seg]||0)/SC,s=id(known);let b=null;for(const e of ends){if(s<0||dist(N[e],c.p[known])>want*1.6+15)continue;const P=path(s,e,want*2+40);if(P&&(!b||Math.abs(len(P)-want)<Math.abs(len(b)-want)))b=P}
+      if(b){c.p[miss]=b[b.length-1];c.path[seg]=miss>known?b:b.reverse();c.guess.push(miss)}};
+    const n=c.g.length;if(k.length){if(k[0]===1)edge(1,0,0);if(k[k.length-1]===n-2)edge(n-2,n-1,n-2)}
+    for(let i=0;i<n-1;i++)c.path[i]??=null}
+}
+const cableLayer=(C,lay)=>{const ps=C.flatMap(c=>c.p.filter(Boolean)).slice(0,120);if(!ps.length)return[];const all=Object.entries(lay).map(([n,e])=>({n,s:segs(e)})).filter(l=>l.s.length>5&&!/road|bldg|build|רקע|כביש|מבנ|FRAME/i.test(l.n));
+  const score=l=>med(ps.map(p=>{let m=1e9;for(const s of l.s){const d=dist(p,proj(p,s[0],s[1])[0]);if(d<m)m=d}return m}));
+  const wide=l=>l.s.reduce((a,s)=>a+dist(s[0],s[1]),0),need=C.reduce((a,c)=>{for(let i=1;i<c.p.length;i++)if(c.p[i]&&c.p[i-1])a+=dist(c.p[i],c.p[i-1]);return a},0)*.8;
+  const ok=all.filter(l=>wide(l)>need).map(l=>({...l,m:score(l)})).filter(l=>l.m<6);
+  ok.sort((a,b)=>(/כבל|cable/i.test(b.n)&&!/קיים/.test(b.n))-(/כבל|cable/i.test(a.n)&&!/קיים/.test(a.n))||a.m-b.m);return ok[0]?ok[0].s:[]};
+
+// C: sketch cables, m: result of readMap. Returns the stored project (metres, y up)
+function build(C,m,name){
+  C=C.map(c=>({...c}));place(C,m.pos);
+  const R=[];C.forEach(c=>c.d.forEach((v,i)=>{if(v>60&&c.p[i]&&c.p[i+1]){const w=dist(c.p[i],c.p[i+1]);if(w>0)R.push(v/w)}}));
+  if(R.length<3)throw Error('לא נמצאו על המפה הגובים שבסקיצות. בדוק שהמפה והסקיצות שייכות לאותו ציר.');
+  const SC=med(R),E=cableLayer(C,m.lay);trace(C,E,SC);
+  const q=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10];
+  // background near the route, simplified
+  const route=C.flatMap(c=>c.p.filter(Boolean)),cell=500/SC,near=(r)=>{const s=new Set;for(const p of route){const a=Math.round(p[0]/cell),b=Math.round(p[1]/cell);for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++)s.add((a+i)+','+(b+j))}return p=>s.has(Math.round(p[0]/cell)+','+Math.round(p[1]/cell))},n1=near(1),n4=near(4);
+  const bg=[];for(const[n,e]of Object.entries(m.lay)){const b=/bldg|build|מבנ/i.test(n),r=/road|street|כביש|רחוב/i.test(n)&&!/unpaved/i.test(n),u=/unpaved/i.test(n);if(!b&&!r&&!u&&!(e.gray>e.line.length*.8&&e.line.length>200))continue;const k=b?0:r?1:2;
+    for(const P of e.line){if(P.length<2||!(k?n4:n1)(P[P.length>>1]))continue;const z=rdp(P,(k?3:1.5)/SC);if(len(z)*SC<4)continue;bg.push([k,...z.flatMap(p=>[Math.round(p[0]*SC),Math.round(p[1]*SC)])])}}
+  const sy=Object.entries(m.lay).filter(([n])=>/enclos|closure|splice.?cl|קלוז/i.test(n)).flatMap(([,e])=>e.line.map(P=>P[0]).filter(Boolean)),encl=[...new Set(C.flatMap(c=>[0,c.g.length-1].filter(i=>c.p[i]&&!c.guess.includes(i)&&sy.some(z=>dist(z,c.p[i])*SC<25)).map(i=>c.g[i])))];
+  const mh={};for(const g in m.pos)if(m.pos[g].some(n1))mh[g]=m.pos[g].filter(n1).map(q);
+  return{v:1,name,sc:SC,cables:C.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1/SC).map(q)),len:c.path.map(P=>P?Math.round(len(P)*SC):null)})),encl,mh,line:E.map(s=>s.map(q)),bg};
+}
+// add or replace cables on a stored project
+function extend(proj,C){const N=C.map(c=>({...c}));place(N,proj.mh);const miss=N.filter(c=>c.p.filter(Boolean).length<2).map(c=>c.n),ok=N.filter(c=>!miss.includes(c.n));trace(ok,proj.line,1);
+  const q=p=>p.map(v=>Math.round(v*10)/10),add=ok.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1).map(q)),len:c.path.map(P=>P?Math.round(len(P)):null)}));
+  return{proj:{...proj,cables:[...proj.cables.filter(c=>!add.some(a=>a.n===c.n)),...add].sort((a,b)=>a.n-b.n)},add:add.map(c=>c.n),miss}}
+const api={items,sketchPage,readMap,build,extend};
+if(typeof module!=='undefined')module.exports=api;else root.Parse=api;
+})(typeof self!=='undefined'?self:this);

@@ -1,0 +1,80 @@
+/* 23.12 תשתיות: חיבור ל-Supabase עם הכניסה הקיימת של אתר הניהול (dash_session).
+   אין כאן מסך כניסה: בלי כניסה תקפה (כולל אימות דו-שלבי) חוזרים לאתר הניהול. */
+const Infra = (() => {
+  const SB = 'https://oisozmbfaebtqicleufm.supabase.co', KEY = 'sb_publishable_8F8GsbT_3oCguIchXRwe0A_zATL1KWA', LOCK_MS = 30 * 60 * 1000;
+  const TEST = /[?&]test\b/.test(location.search), HOME = '../' + (TEST ? 'test.html' : 'index.html');
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  let S = null; try { S = JSON.parse(get('dash_session') || 'null'); } catch (e) {}
+  const claims = t => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { return {}; } };
+  const leave = () => { location.replace(HOME); };
+  const valid = s => s && s.access_token && claims(s.access_token).aal === 'aal2';
+  // נעילה אחרי 30 דקות בלי פעילות – כמו באתר
+  const locked = () => { const t = +get('dash_seen') || 0; return t && Date.now() - t > LOCK_MS; };
+  let last = Date.now(); ['pointerdown', 'keydown', 'touchstart'].forEach(e => addEventListener(e, () => { const t = Date.now(); if (locked()) return leave(); if (t - last > 5000) { last = t; put('dash_seen', String(t)); } }, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && locked()) leave(); });
+  addEventListener('storage', e => { if (e.key !== 'dash_session') return; try { S = JSON.parse(e.newValue || 'null'); } catch (x) { S = null; } if (!valid(S)) leave(); });
+
+  let refreshing = null;
+  function refresh(used) {
+    return refreshing ??= (async () => {
+      let cur = null; try { cur = JSON.parse(get('dash_session') || 'null'); } catch (e) {}
+      if (cur && cur.access_token !== used) { S = cur; return; }   // לשונית אחרת כבר חידשה
+      const r = await fetch(`${SB}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: S.refresh_token }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { if (r.status === 400 || r.status === 401 || r.status === 403) leave(); throw Error('auth'); }
+      S = { access_token: j.access_token, refresh_token: j.refresh_token, email: j.user?.email || S.email }; if (!valid(S)) { leave(); throw Error('auth'); } put('dash_session', JSON.stringify(S));
+    })().finally(() => { refreshing = null; });
+  }
+  async function api(path, o = {}, retry = true) {
+    const tok = S.access_token, r = await fetch(SB + path, { ...o, headers: { apikey: KEY, Authorization: 'Bearer ' + tok, ...(typeof o.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...o.headers } });
+    if (r.status === 401 && retry) { await refresh(tok); return api(path, o, false); }
+    return r;
+  }
+  const must = async r => { if (!r.ok) { const t = await r.text().catch(() => ''); throw Object.assign(Error('שגיאה ' + r.status), { status: r.status, body: t.slice(0, 300) }); } return r; };
+  const T = { projects: 'infra_projects', reports: 'infra_items' }, E = encodeURIComponent;
+
+  const subs = [];
+  async function pull(s) {
+    let rows = []; for (let off = 0; ; off += 1000) { const p = await (await must(await api(`/rest/v1/${T[s.c]}?select=id,data&order=id&limit=1000&offset=${off}`))).json(); rows = rows.concat(p); if (p.length < 1000) break; }
+    const k = JSON.stringify(rows); if (k === s.k) return; s.k = k; s.ok({ docs: rows.map(r => ({ id: r.id, data: () => r.data })), metadata: { fromCache: false } });
+  }
+  const tick = () => { if (!document.hidden) subs.forEach(s => pull(s).catch(e => s.err && s.err(e))); };
+  setInterval(tick, 20000); document.addEventListener('visibilitychange', tick);
+  const col = c => ({ limit: () => col(c), onSnapshot: (ok, err) => { const s = { c, ok, err }; subs.push(s); pull(s).catch(e => err && err(e)); } });
+  const db = {
+    collection: col,
+    doc: p => { const i = p.indexOf('/'), c = p.slice(0, i), id = p.slice(i + 1); return {
+      set: async d => { await must(await api(`/rest/v1/${T[c]}?on_conflict=id`, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(c === 'reports' ? { id, project_id: d.p, data: d } : { id, data: d }) })); },
+      delete: async () => { await must(await api(`/rest/v1/${T[c]}?id=eq.${E(id)}`, { method: 'DELETE' })); } }; }
+  };
+  const ext = { 'application/json': 'json', 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
+  const files = {
+    upload: async b => { const type = b.type || 'image/jpeg', id = `${type === 'application/json' ? 'maps' : 'sketches'}/${crypto.randomUUID()}.${ext[type] || 'jpg'}`; await must(await api(`/storage/v1/object/infra/${id}`, { method: 'POST', headers: { 'Content-Type': type }, body: b })); return { id }; },
+    delete: async id => { await must(await api(`/storage/v1/object/infra/${id}`, { method: 'DELETE' })); },
+    get: async id => must(await api(`/storage/v1/object/authenticated/infra/${id}`)),
+    link: async id => { const j = await (await must(await api(`/storage/v1/object/sign/infra/${id}`, { method: 'POST', body: JSON.stringify({ expiresIn: 600 }) }))).json(); return SB + '/storage/v1' + (j.signedURL || j.signedUrl); }
+  };
+
+  /* קלוז'רים מתוך דיווחי הטכנאים באפליקציה: מספר גוב -> הדיווח. נספרת עבודת קלוז'ר (הקמות / לקוח עסקי / ציר הזנה) שהמיקום שלה "גוב".
+     דיווח שלא אושר לא נספר. דיווחי בדיקה נספרים רק בגרסת הניסיון, ומסומנים ככאלה. */
+  const obj = v => { if (typeof v === 'string') try { v = JSON.parse(v); } catch (e) { v = null; } return v && typeof v === 'object' ? v : {}; };
+  function closureOf(r) {
+    const d = obj(r.details), w = d.raw; if (!w || d.dept === 'hotmt' || r.approval_status === 'rejected' || (d.test && !TEST)) return null;
+    const wk = String(w.wk || ''), isCl = ((wk === 'הקמות' || wk === 'לקוח עסקי') && w.ks === 'קלוז׳ר') || wk === 'ציר הזנה';
+    if (!isCl || w.loc !== 'גוב' || (r.company === 'HOT' && wk !== 'ציר הזנה')) return null;   // HOT הקמות: המספר הוא מספר קלוז'ר, לא גוב
+    const g = String(w.locNum || '').replace(/\D/g, ''); if (g.length < 5) return null;
+    return { g, id: String(r.report_id || ''), date: iso(r.date) || String(r.created_at || '').slice(0, 10), team: r.contractor_name || '', company: r.company || '', city: r.city || '', kind: String(w.ct || ''), ok: r.approval_status === 'approved', test: !!d.test };
+  }
+  const iso = s => { s = String(s || ''); let m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s); if (m) return m[0]; m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(s); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
+  async function closures() {
+    const out = []; for (let off = 0; off < 20000; off += 1000) { const p = await (await must(await api(`/rest/v1/reports?select=report_id,date,created_at,company,contractor_name,city,approval_status,details&order=id.desc&limit=1000&offset=${off}`))).json(); p.forEach(r => { const c = closureOf(r); if (c) out.push(c); }); if (p.length < 1000) break; }
+    return out;
+  }
+  async function start() {
+    if (!valid(S) || locked()) { leave(); return new Promise(() => {}); } put('dash_seen', String(Date.now()));
+    const r = await (await must(await api(`/rest/v1/profiles?select=role,dept&id=eq.${E(claims(S.access_token).sub)}`))).json(), u = r[0] || {};
+    if (!(u.role === 'admin' || (u.role === 'manager' && u.dept !== 'hotmt'))) { leave(); return new Promise(() => {}); }
+    return { db, files };
+  }
+  return { start, files, closures, closureOf, TEST, HOME };
+})();
