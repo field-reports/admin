@@ -7469,7 +7469,8 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
    התאריך שהטכנאי דיווח לא משתנה. "יום הספירה" משפיע רק על: סינון לפי תאריך ברשימה, סיכום יומי/שבועי, אקסל "הפעלות HOT לפי יישוב".
    התחשבנות, תשלום לקבלנים ואקסל חודשי – ממשיכים לפי תאריך הביצוע. */
 (() => {
-  let days = new Map(), can = false, state = '', busy = false;   // state: ok / missing
+  let days = new Map(), can = false, state = '', busy = false, fresh = false;   // fresh: הטעינה האחרונה של הסגירות הצליחה
+    // state: ok / missing
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const nextWork = k => { const d = new Date(k + 'T12:00:00'); do d.setDate(d.getDate() + 1); while (d.getDay() > 4); return iso(d); };   // מדלג על שישי ושבת
   // היום לפי שעון ישראל. עד 4 בבוקר – עדיין סוגרים את אתמול
@@ -7497,15 +7498,15 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
   const wd = k => 'יום ' + ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'][new Date(k + 'T12:00:00').getDay()];
 
   async function loadDays() {
-    if (!session) return false;
+    fresh = false; if (!session) return false;
     try {
       const r = await api(`${SB}/rest/v1/hot_day_closes?select=*&order=day.desc&limit=400`);
-      if (!r.ok) { const was = state; if (r.status === 404) { state = 'missing'; days = new Map(); can = false; } return was !== state; }
+      if (!r.ok) { const was = state; if (r.status === 404) { state = 'missing'; days = new Map(); can = false; fresh = true; } return was !== state; }
       const j = await r.json(), sig = m => [...m.values()].map(x => x.day + ':' + x.last_report_id).join();
       const m = new Map(j.map(x => [String(x.day), x])), ch = sig(m) !== sig(days) || state !== 'ok';
       const c = await api(`${SB}/rest/v1/rpc/hot_day_can`, { method: 'POST', body: '{}' });
       const nc = c.ok ? (await c.json()) === true : can, ch2 = nc !== can;
-      days = m; can = nc; state = 'ok';
+      days = m; can = nc; state = 'ok'; fresh = true;
       return ch || ch2;
     } catch (e) { return false; }
   }
@@ -7586,6 +7587,9 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
     const x = oMon.apply(this, arguments), b = document.getElementById('m-hotact');
     if (b && !b._hd) { const f = b.onclick; b._hd = 1; b.onclick = async e => {
       if (!(await needLibs())) return;
+      // 23.12: טוענים את סגירות הימים מהשרת לפני כל הורדה. קודם, אם הן עוד לא נטענו, הקובץ יצא בלי אזהרה לפי תאריך הביצוע
+      await loadDays();
+      if (!fresh) { showToast('לא ניתן לטעון את סגירות הימים, ולכן הקובץ לא הורד – נסה שוב'); return; }
       const keep = reports, mine = keep.map(shifted); reports = mine;
       try { await f.call(b, e); } finally { if (reports === mine) reports = keep; } }; }
     return x;
@@ -7618,7 +7622,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
   const tick = async () => {
     if (!session || typeof view === 'undefined' || !document.getElementById('list') || document.visibilityState !== 'visible' || busy || Date.now() - lastLoad < 55000) return;
     lastLoad = Date.now();
-    if (await loadDays() && view === 'list' && !document.querySelector('.dlg-ov') && !($('#modal') && $('#modal').classList.contains('open'))) refresh();
+    if (await loadDays() && (view === 'list' || (view === 'monthly' && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || ''))) && !document.querySelector('.dlg-ov') && !($('#modal') && $('#modal').classList.contains('open'))) refresh();
   };
   setInterval(tick, 2000);
   window._hotDay = { hotDay, nextWork, curDay };   // לבדיקות
