@@ -14,7 +14,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 .b{border:1px solid #9fb3b9;background:#fff;color:var(--deep);border-radius:8px;padding:6px 14px;min-height:44px;font-weight:500;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .b.p{background:var(--deep);border-color:var(--deep);color:#fff}.b.v{background:var(--done);border-color:var(--done);color:#fff}.b:disabled{opacity:.5}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.n{color:var(--mut);font-size:14px;margin:0}
-.f{font-size:14px;color:var(--mut);display:block}.f input,#q,#pick{width:100%;min-height:44px;border:1px solid #9fb3b9;border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);font-size:16px}
+.f{font-size:14px;color:var(--mut);display:block}.f input,#q,#qa,#pick{width:100%;min-height:44px;border:1px solid #9fb3b9;border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);font-size:16px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.two .w{grid-column:1/-1}
 </style><link rel="stylesheet" href="report.css?v=2312k">
 </head><body>
@@ -27,7 +27,7 @@ h1{margin:0;font-weight:700;font-size:clamp(22px,5.6vw,28px);line-height:1.1}#pi
 @media(min-width:900px){header{grid-template-columns:auto minmax(0,560px) auto;align-items:center;justify-content:space-between;gap:32px;min-height:92px;}}
 #add{background:var(--soft);padding:18px 16px;border-bottom:1px solid var(--line)}#add form{max-width:760px;margin:auto;display:grid;gap:12px}h2{margin:0;font-size:20px;font-weight:600}
 .nv{display:flex;gap:10px;align-items:center;margin-bottom:4px;font-size:14px}.nv button{background:none;border:0;padding:0}.nv a,.nv button{color:#c6eef3;text-decoration:underline;min-height:32px;display:inline-flex;align-items:center}.nv span{background:#7c3aed;color:#fff;border-radius:6px;padding:1px 8px;font-size:13px}.empty main,.empty #kp,.empty .act,.empty #ax{display:none}.f select{width:100%;min-height:44px;border:1px solid #9fb3b9;border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);font-size:16px}
-.ov main,.ov #up,.ov .act .y,.ov #all{display:none}#ov{display:none;padding:20px 16px 48px;max-width:1240px;margin:auto}.ov #ov{display:block}#ovl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.ov main,.ov #up,.ov .act .y,.ov #all{display:none}#ov{display:none;padding:20px 16px 48px;max-width:1240px;margin:auto}.ov #ov{display:block}#qa{max-width:520px;margin-bottom:14px}#ovl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
 .pc{background:#fff;border:1px solid #c4d2d6;border-radius:12px;padding:16px;text-align:start;display:grid;gap:10px;align-content:start}.pc:hover{border-color:var(--deep);background:var(--soft)}.pt{display:flex;justify-content:space-between;gap:10px;align-items:start}.pt b{font-size:20px;font-weight:600;line-height:1.2}.pt em{font-style:normal;font-size:13px;background:#dcecfa;color:#0d4f8a;border-radius:6px;padding:2px 8px}
 .ln{display:grid;grid-template-columns:1fr auto;font-size:15px;color:var(--mut)}.ln b{color:var(--ink);font-weight:600}.ln small{font-weight:400;color:var(--mut);font-size:13px}.ln i{grid-column:1/-1;height:6px;border-radius:3px;background:#dde6e8;margin-top:4px;overflow:hidden}.ln i::before{content:"";display:block;height:100%;width:var(--w);background:var(--cy)}.pf{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;font-size:14px;color:var(--mut);border-top:1px solid var(--line);padding-top:10px}.pf strong{color:#b3132a;font-weight:600}
 </style>
@@ -40,7 +40,7 @@ h1{margin:0;font-weight:700;font-size:clamp(22px,5.6vw,28px);line-height:1.1}#pi
 <div class="two"><label class="f">חברה<select id="ac"><option value="">כל החברות</option><option>UNIGAEA</option><option>IBC</option><option>HOT</option><option>RIMON</option></select></label><label class="f">לספור דיווחי קלוז'ר מתאריך<input type="date" id="af2"></label></div>
 <label class="f">מפה כללית (PDF). אפשר לבחור כמה גיליונות יחד<input type="file" id="am" multiple accept=".pdf,application/pdf"></label><label class="f">סקיצות (PDF, אפשר כמה)<input type="file" id="as" accept=".pdf,application/pdf" multiple></label>
 <div class="row"><button class="b p" id="ago">בנה מפה</button><button type="button" class="b" id="ax">סגור</button><label class="b" style="position:relative;cursor:pointer">ייבוא מקובץ<input id="imp" type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;width:100%"></label></div><p id="amsg" role="status" style="margin:0;font-weight:500"></p></form></section>
-<section id="ov"><div id="ovl"></div></section>
+<section id="ov"><input id="qa" type="search" inputmode="numeric" placeholder="חיפוש גוב או כבל בכל הצירים" aria-label="חיפוש גוב או כבל בכל הצירים"><div id="qr"></div><div id="ovl"></div></section>
 <style>
 #mw{position:relative}#map{height:38svh;min-height:260px;background:#f4f7f6;direction:ltr;font:inherit;z-index:0}
 #mt{position:absolute;top:10px;right:10px;z-index:2;display:flex;box-shadow:0 1px 4px #0003;border-radius:8px}#mt .b{border:0;border-radius:0 8px 8px 0;font-size:14px;padding:6px 12px}#mt .b+.b{border-radius:0;border-inline-start:1px solid var(--line)}#mt .b:last-child{border-radius:8px 0 0 8px}#mt .b[aria-pressed=true]{color:#fff;background:var(--deep)}
@@ -83,7 +83,7 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <main><div id="mw"><div id="map" aria-label="מפת הציר"></div><div id="mt"><button class="b" id="fit">כל הציר</button><button class="b" id="gv" aria-pressed="true">גובים</button><button class="b" id="fb" aria-pressed="false">איתור תקלה</button></div><div id="pk" hidden><span id="pkt"></span><button class="b" id="pkx">ביטול</button></div><div id="pjb" hidden></div></div>
 <div id="side"><div id="tabs" role="tablist"><button role="tab" data-t="cab" aria-selected="true">כבלים</button><button role="tab" data-t="clo">קלוז'רים</button><button role="tab" data-t="chk">לבדיקה<span id="kc" hidden></span></button><button role="tab" data-t="more">עוד</button></div>
 <p id="msg" class="n" role="status"></p><div id="un"></div>
-<section id="v-cab"><div class="fl" id="fc"></div><input id="q" type="search" placeholder="חיפוש כבל או מספר גוב" aria-label="חיפוש כבל או מספר גוב"><div id="ls"></div></section>
+<section id="v-cab"><div class="fl" id="fc"></div><input id="q" type="search" placeholder="חיפוש כבל או מספר גוב" aria-label="חיפוש כבל או מספר גוב"><div id="ls"></div><div id="la"></div></section>
 <section id="v-det" hidden></section>
 <section id="v-flt" hidden><div class="hd"><h2>איתור תקלה</h2><button class="b" id="fx">סגור</button></div>
 <div class="two"><label class="f">מודדים מגוב<input id="fg" list="fgl" inputmode="numeric" autocomplete="off" placeholder="מספר הגוב"></label><label class="f">מרחק ב-OTDR, במטרים<input id="fd" inputmode="decimal" autocomplete="off" placeholder="למשל 870"></label></div><datalist id="fgl"></datalist>
@@ -105,5 +105,5 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <script src="parse.js?v=2312n"></script>
 <script src="sb.js?v=2312k"></script>
 <script src="fault.js?v=2312m"></script>
-<script src="app.js?v=2312r"></script>
+<script src="app.js?v=2312s"></script>
 </body></html>
