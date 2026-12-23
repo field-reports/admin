@@ -103,6 +103,11 @@ function merge(M,C){if(M.length===1)return{m:M[0],left:[]};const G=[...new Set(C
     for(const[n,e]of Object.entries(o.m.lay)){const cab=/כבל|cable|enclos|קלוז/i.test(n),x=lay[n]??={line:[],fill:[],gray:0},mv=P=>{const q=P.map(o.f);if(P.z)q.z=P.z;return q};for(const P of e.line){const q=mv(P);if(q.length&&(cab||!cover(q[q.length>>1])))x.line.push(q)}for(const P of e.fill)x.fill.push(mv(P));x.gray+=e.gray*(e.line.length?1:0)}});
   return{m:{pos,lay,ext:use[0].m.ext},left:todo.map(t=>t.i),used:use.length}}
 
+const nearR=(route,SC)=>{const cell=500/SC;return r=>{const s=new Set;for(const p of route){const a=Math.round(p[0]/cell),b=Math.round(p[1]/cell);for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++)s.add((a+i)+','+(b+j))}return p=>s.has(Math.round(p[0]/cell)+','+Math.round(p[1]/cell))}};
+function ground(route,lay,SC,skip){const near=nearR(route,SC),n1=near(1),n4=near(4),bg=[];for(const[n,e]of Object.entries(lay)){const b=/bldg|build|מבנ/i.test(n),r=/road|street|כביש|רחוב/i.test(n)&&!/unpaved/i.test(n),u=/unpaved/i.test(n);if(!b&&!r&&!u&&!(e.gray>e.line.length*.8&&e.line.length>200))continue;const k=b?0:r?1:2;
+    for(const P of e.line){if(P.length<2||!(k?n4:n1)(P[P.length>>1])||skip?.(P[P.length>>1]))continue;const z=rdp(P,(k?3:1.5)/SC);if(len(z)*SC<4)continue;bg.push([k,...z.flatMap(p=>[Math.round(p[0]*SC),Math.round(p[1]*SC)])])}}return bg}
+const enclOf=(C,lay,SC)=>{const sy=Object.entries(lay).filter(([n])=>/enclos|closure|splice.?cl|קלוז/i.test(n)).flatMap(([,e])=>e.line.map(P=>P[0]).filter(Boolean));return[...new Set(C.flatMap(c=>[0,c.g.length-1].filter(i=>c.p[i]&&!c.guess.includes(i)&&sy.some(z=>dist(z,c.p[i])*SC<25)).map(i=>c.g[i])))]};
+
 // C: sketch cables, m: result of readMap. Returns the stored project (metres, y up)
 function build(C,m,name){
   C=C.map(c=>({...c}));place(C,m.pos);
@@ -111,10 +116,7 @@ function build(C,m,name){
   const SC=med(R),E=cableLayer(C,m.lay);trace(C,E,SC);
   const q=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10];
   // background near the route, simplified
-  const route=C.flatMap(c=>c.p.filter(Boolean)),cell=500/SC,near=(r)=>{const s=new Set;for(const p of route){const a=Math.round(p[0]/cell),b=Math.round(p[1]/cell);for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++)s.add((a+i)+','+(b+j))}return p=>s.has(Math.round(p[0]/cell)+','+Math.round(p[1]/cell))},n1=near(1),n4=near(4);
-  const bg=[];for(const[n,e]of Object.entries(m.lay)){const b=/bldg|build|מבנ/i.test(n),r=/road|street|כביש|רחוב/i.test(n)&&!/unpaved/i.test(n),u=/unpaved/i.test(n);if(!b&&!r&&!u&&!(e.gray>e.line.length*.8&&e.line.length>200))continue;const k=b?0:r?1:2;
-    for(const P of e.line){if(P.length<2||!(k?n4:n1)(P[P.length>>1]))continue;const z=rdp(P,(k?3:1.5)/SC);if(len(z)*SC<4)continue;bg.push([k,...z.flatMap(p=>[Math.round(p[0]*SC),Math.round(p[1]*SC)])])}}
-  const sy=Object.entries(m.lay).filter(([n])=>/enclos|closure|splice.?cl|קלוז/i.test(n)).flatMap(([,e])=>e.line.map(P=>P[0]).filter(Boolean)),encl=[...new Set(C.flatMap(c=>[0,c.g.length-1].filter(i=>c.p[i]&&!c.guess.includes(i)&&sy.some(z=>dist(z,c.p[i])*SC<25)).map(i=>c.g[i])))];
+  const route=C.flatMap(c=>c.p.filter(Boolean)),n1=nearR(route,SC)(1),bg=ground(route,m.lay,SC),encl=enclOf(C,m.lay,SC);
   const mh={};for(const g in m.pos)if(m.pos[g].some(n1))mh[g]=m.pos[g].filter(n1).map(q);
   return{v:1,name,sc:SC,cables:C.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1/SC).map(q)),len:c.path.map(P=>P?Math.round(len(P)*SC):null)})),encl,mh,line:E.map(s=>s.map(q)),bg};
 }
@@ -122,6 +124,23 @@ function build(C,m,name){
 function extend(proj,C){const N=C.map(c=>({...c}));place(N,proj.mh);const miss=N.filter(c=>c.p.filter(Boolean).length<2).map(c=>c.n),ok=N.filter(c=>!miss.includes(c.n));trace(ok,proj.line,1);
   const q=p=>p.map(v=>Math.round(v*10)/10),add=ok.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1).map(q)),len:c.path.map(P=>P?Math.round(len(P)):null)}));
   return{proj:{...proj,cables:[...proj.cables.filter(c=>!add.some(a=>a.n===c.n)),...add].sort((a,b)=>a.n-b.n)},add:add.map(c=>c.n),miss}}
-const api={items,sketchPage,readMap,align,merge,build,extend};
+// מרחיב ציר שמור בגיליונות נוספים. מה שכבר על המפה נשאר במקומו; משלימים רק כבלים שחסר להם מיקום, ומוסיפים כבלים חדשים (C)
+function addMaps(pr,M,C){const SC=pr.sc,dn=p=>[p[0]/SC,p[1]/SC],up=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10],pos={};for(const g in pr.mh)pos[g]=pr.mh[g].map(dn);
+  const on=[],todo=M.map((m,i)=>({m,i}));while(todo.length){let b=null;for(const t of todo)for(const o of [{pos},...on]){const r=align(o,t.m);if(r&&(!b||r.n>b.r.n))b={t,r}}if(!b)break;
+    const f=b.r.f,mv=P=>{const q=P.map(f);if(P.z)q.z=P.z;return q},m=b.t.m,o={i:b.t.i,pos:{},lay:{}};for(const g in m.pos)o.pos[g]=m.pos[g].map(f);for(const[n,e]of Object.entries(m.lay))o.lay[n]={line:e.line.map(mv),fill:e.fill.map(mv),gray:e.gray};on.push(o);todo.splice(todo.indexOf(b.t),1)}
+  const left=todo.map(t=>t.i);if(!on.length)return{left,on:0};
+  const U={};for(const g in pos)U[g]=[...pos[g]];const nw=new Set;for(const o of on)for(const g in o.pos)for(const p of o.pos[g]){const z=U[g]??=[];if(z.every(q=>dist(p,q)*SC>25)){z.push(p);nw.add(g)}}
+  const has=n=>pr.cables.some(c=>c.n===n),fix=c=>c.p.some((p,i)=>!p||c.guess.includes(i)&&nw.has(c.g[i])&&!c.chg?.length),add=C.filter(c=>!has(c.n)),T=[...pr.cables.filter(fix),...add].map(c=>({...c}));place(T,U);
+  const ok=T.filter(c=>c.p.filter(Boolean).length>1),E=(pr.line||[]).map(s=>s.map(dn));
+  for(const o of on){const on1=ok.map(c=>({...c,p:c.p.map((p,i)=>p&&o.pos[c.g[i]]?.some(q=>dist(p,q)*SC<25)?p:null)}));E.push(...cableLayer(on1,o.lay))}
+  trace(ok,E,SC);const fin=ok.map(c=>({...c,p:c.p.map(p=>p&&up(p)),path:c.path.map(P=>P&&rdp(P,1/SC).map(up)),len:c.path.map(P=>P?Math.round(len(P)*SC):null)}));
+  // רקע וגובים רק באזור שעוד לא היה במפה
+  const K=p=>Math.round(p[0]*SC/250)+','+Math.round(p[1]*SC/250),old=new Set;for(const b of pr.bg)for(let i=1;i<b.length;i+=2)old.add(K([b[i]/SC,b[i+1]/SC]));for(const g in pos)pos[g].forEach(p=>old.add(K(p)));
+  const route=ok.flatMap(c=>c.p.filter(Boolean)),bg=[...pr.bg],mh={...pr.mh},n1=nearR(route,SC)(1);for(const o of on){const cov=new Set(old);bg.push(...ground(route,o.lay,SC,p=>cov.has(K(p))));for(const e of Object.values(o.lay))for(const P of e.line)P.length&&old.add(K(P[P.length>>1]))}
+  for(const g of nw){const z=U[g].slice((pos[g]||[]).length).filter(n1).map(up);if(z.length)mh[g]=[...(mh[g]||[]),...z]}
+  const encl=[...new Set([...(pr.encl||[]),...on.flatMap(o=>enclOf(ok,o.lay,SC))])],cables=[...pr.cables.map(c=>fin.find(x=>x.n===c.n)||c),...add.map(c=>fin.find(x=>x.n===c.n)).filter(Boolean)].sort((a,b)=>a.n-b.n);
+  const full=c=>c.p.every(Boolean);return{proj:{...pr,cables,mh,encl,bg,line:[...(pr.line||[]),...E.slice((pr.line||[]).length).map(s=>s.map(up))]},left,on:on.length,
+    fixed:fin.filter(c=>has(c.n)&&c.p.filter(Boolean).length>pr.cables.find(x=>x.n===c.n).p.filter(Boolean).length).map(c=>c.n),add:add.filter(c=>fin.some(x=>x.n===c.n)).map(c=>c.n),miss:add.filter(c=>!fin.some(x=>x.n===c.n)).map(c=>c.n),dup:C.filter(c=>has(c.n)).map(c=>c.n),off:cables.filter(c=>!full(c)).map(c=>c.n)}}
+const api={items,sketchPage,readMap,align,merge,build,extend,addMaps};
 if(typeof module!=='undefined')module.exports=api;else root.Parse=api;
 })(typeof self!=='undefined'?self:this);

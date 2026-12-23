@@ -89,7 +89,9 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <div id="fr1" aria-live="polite"></div></section>
 <section id="v-clo" hidden><div class="row" style="margin-top:12px;justify-content:space-between"><span class="n">מסומן לבד מדיווחי הטכנאים. <span id="sy"></span></span><button class="b" id="rf">רענן</button></div><div class="fl" id="fj"></div><div id="lj"></div></section>
 <section id="v-chk" hidden><div id="lc"></div></section>
-<section id="v-more" hidden><h3>דוח ליזם</h3><p class="n" style="margin-bottom:10px">דוח מסודר של הציר, להדפסה או לשמירה כ-PDF. בלי שמות צוותים ובלי הערות.</p><div class="row"><button class="b p" id="rpb">פתח דוח ביצוע</button></div><h3>העתקה לאקסל</h3><div class="row"><button class="b" id="cp">טבלת כבלים</button><button class="b" id="cj">טבלת קלוז'רים</button></div>
+<section id="v-more" hidden><h3>הוספת גיליון למפה</h3><p class="n" id="xn" style="margin-bottom:10px"></p>
+<label class="f">גיליון מפה נוסף (PDF, אפשר כמה)<input type="file" id="xm" multiple accept=".pdf,application/pdf"></label><label class="f" style="margin-top:10px">סקיצות תכנון חדשות (PDF), רק אם יש<input type="file" id="xs" multiple accept=".pdf,application/pdf"></label>
+<div class="row" style="margin-top:10px"><button class="b p" id="xg">הוסף למפה</button><button class="b" id="xu" hidden>בטל את ההוספה</button></div><p id="xt" role="status" style="margin:8px 0 0;font-weight:500"></p><h3>דוח ליזם</h3><p class="n" style="margin-bottom:10px">דוח מסודר של הציר, להדפסה או לשמירה כ-PDF. בלי שמות צוותים ובלי הערות.</p><div class="row"><button class="b p" id="rpb">פתח דוח ביצוע</button></div><h3>העתקה לאקסל</h3><div class="row"><button class="b" id="cp">טבלת כבלים</button><button class="b" id="cj">טבלת קלוז'רים</button></div>
 <h3>סימון קלוז'רים מדיווחים</h3><p class="n" style="margin-bottom:10px">רק דיווחים של החברה הזאת ומהתאריך הזה מסמנים קלוז'ר בציר.</p><div class="two"><label class="f">חברה<select id="co"><option value="">כל החברות</option><option>UNIGAEA</option><option>IBC</option><option>HOT</option><option>RIMON</option></select></label><label class="f">מתאריך<input type="date" id="fr"></label></div>
 <h3>חיבור ל-Waze</h3><p class="n" style="margin-bottom:10px">מספיק להוסיף מיקום לשני גובי קצה רחוקים במסך הקלוז'רים, והציר כולו מקבל מיקום משוער. אפשר גם לפי גובים אחרים כאן:</p>
 <div class="two"><label class="f">מספר גוב ראשון<input id="g1" inputmode="numeric"></label><label class="f">המיקום שלו<input id="l1" placeholder="31.7512, 34.9871"></label><label class="f">מספר גוב שני<input id="g2" inputmode="numeric"></label><label class="f">המיקום שלו<input id="l2" placeholder="31.7580, 34.7850"></label></div>
@@ -98,8 +100,8 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 </div></main>
 <div id="rp"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="parse.js?v=2312k"></script>
+<script src="parse.js?v=2312n"></script>
 <script src="sb.js?v=2312k"></script>
 <script src="fault.js?v=2312m"></script>
-<script src="app.js?v=2312m"></script>
+<script src="app.js?v=2312n"></script>
 </body></html>
