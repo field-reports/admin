@@ -1,7 +1,7 @@
 {
 const $=i=>document.getElementById(i),fmt=n=>Math.round(n).toLocaleString('en'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ST={plan:['ממתין','#1f7fd1','#dcecfa','#0d4f8a'],part:['חלקי','#e07b00','#ffe9cf','#7a3f00'],wait:['הושחל','#2fa552','#dcf4e2','#11622b'],ok:['אושר','#066b33','#066b33','#fff']};
-const CL={ok:['מוכן לביצוע','#17a34a','#dcf4e2','#11622b'],mid:['חסר כבל','#e07b00','#ffe9cf','#7a3f00'],no:['טרם הושחל','#8a9aa0','#e9eef0','#445960'],fin:['בוצע','#4b2fd6','#4b2fd6','#fff']};
+const CL={ok:['מוכן לביצוע','#e0182d','#ffe1e4','#9b0f1f'],mid:['חסר כבל','#f2b705','#fff3c4','#6b5000'],no:['טרם הושחל','#8a9aa0','#e9eef0','#445960'],fin:['בוצע','#4b2fd6','#4b2fd6','#fff']};
 const tag=x=>`<span class="t" style="background:${x[2]};color:${x[3]}">${x[0]}</span>`,num=n=>Math.round(n).toLocaleString('en');
 let db=null,assets=null,sample=null,ready=false,projs={},reps={},cur='',P=null,AUTO=[],open=null,openJ=null,flt='',fltJ='',tab='cab',gOn=true,un=[],seen={};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
@@ -65,7 +65,7 @@ function build(){
   $('gm').textContent=projs[cur]?.geo?'מחובר':'';$('co').value=projs[cur]?.company||'';$('fr').value=projs[cur]?.from||'';paint();zoomed();
 }
 const fit=()=>map.fitBounds(box,{padding:[26,26]});
-function zoomed(){const z=map.getZoom();if(!P)return;mk.forEach(m=>{z>=-1.9&&z<.4?(m.getTooltip()||m.bindTooltip('',{permanent:true,direction:'bottom',offset:[0,8],className:'g'}),m.setTooltipContent('גוב '+esc(m.j.g)+(locOf(m.j.g)?' · מיקום':'')),m.openTooltip()):m.closeTooltip();m.setRadius(z<-3.6?4:z<-2.6?7:9);m.setStyle({weight:z<-3.6?1:3})});labels();gOn&&z>=-1.2?gov.addTo(map):gov.remove();gov.eachLayer(l=>z>=.4?l.openTooltip():l.closeTooltip());bgs[1].addTo(map);z>=-2.6?bgs[0].addTo(map):bgs[0].remove();z>=-3?bgs[2].addTo(map):bgs[2].remove()}
+function zoomed(){const z=map.getZoom();if(!P)return;mk.forEach(m=>{z>=-1.9&&z<.4?(m.getTooltip()||m.bindTooltip('',{permanent:true,direction:'bottom',offset:[0,8],className:'g'}),m.setTooltipContent('גוב '+esc(m.j.g)+(locOf(m.j.g)?' · מיקום':'')),m.openTooltip()):m.closeTooltip();m.setRadius((z<-3.6?4:z<-2.6?7:9)+(jst(m.j)==='ok'?2:0));m.setStyle({weight:z<-3.6?1:3})});labels();gOn&&z>=-1.2?gov.addTo(map):gov.remove();gov.eachLayer(l=>z>=.4?l.openTooltip():l.closeTooltip());bgs[1].addTo(map);z>=-2.6?bgs[0].addTo(map):bgs[0].remove();z>=-3?bgs[2].addTo(map):bgs[2].remove()}
 map.on('zoomend',zoomed);map.on('moveend',()=>P&&labels());
 // תווית לכל כבל: מספר + אורך ההשחלה. בפועל אם הושחל, אחרת התכנון. תווית שאין לה מקום פנוי מופיעה כשמתקרבים
 function labels(){const used=[],W=79,H=40,far=map.getSize().x<600&&map.getZoom()<-4.4,vb=map.getPixelBounds(),o=vb.min;const L0=[...P.cables].sort((a,b)=>(b.n===open)-(a.n===open)||did(b)-did(a));
@@ -94,7 +94,7 @@ function paint(){if(!P)return;const tot=P.cables.reduce((a,c)=>a+c.route,0),dm=P
   if(!$('lj').contains(document.activeElement)||document.activeElement.tagName!=='INPUT')$('lj').innerHTML=J.filter(j=>!fltJ||jst(j)===fltJ||openJ===j.g).sort((a,b)=>(jst(b)==='ok')-(jst(a)==='ok')).map(j=>jrow(j,1)).join('')||'<p class="n" style="padding:20px 0">אין קלוז\'רים במצב הזה.</p>';
   $('lc').innerHTML=C.map(x=>`<button class="r" data-n="${x.c.n}"><span><b>${x.c.n}</b><span class="m">גוב ${esc(x.g)}</span></span><span class="e">${esc(x.t)}</span><span class="g s">פתח</span></button>`).join('')||'<p class="n" style="padding:20px 0">כל המידות מסתדרות.</p>';
   const dj=$('dj');if(dj)dj.innerHTML=J.filter(j=>j.n.includes(open)).map(j=>jrow(j)).join('');
-  mk.forEach(m=>{m.setStyle({fillColor:CL[jst(m.j)][1]});m.bringToFront()});labels()}
+  mk.forEach(m=>{const k=jst(m.j),z=map.getZoom();m.setStyle({fillColor:CL[k][1]});m.setRadius((z<-3.6?4:z<-2.6?7:9)+(k==='ok'?2:0));m.bringToFront()});mk.forEach(m=>jst(m.j)==='ok'&&m.bringToFront());labels()}
 function show(n,scroll){if(n==null){go2('cab');return}go2('det');open=n;paint();det(n);map.flyToBounds(L.latLngBounds(cab(n).p.filter(Boolean).map(ll)),{padding:[34,34],maxZoom:0,duration:.6});
   if(innerWidth<900)scrollTo({top:$('mw').offsetTop,behavior:'smooth'});else $('side').scrollTop=0}
 function det(n){const c=cab(n),r=rep(n),e=$('v-det'),o=odd(c),ck=checks(c),last=c.g.length-1,s=stat(c),D=(t,v)=>v?`<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`:'',a=actual(c),F=(k,t,x='')=>`<label class="f">${t}<input data-k="${k}" ${x} value="${esc(r[k])}"></label>`;
@@ -174,7 +174,7 @@ function sumOf(id){const l=projs[id].lite||{c:[],j:[]},ok=new Set;let km=0,all=0
 const kpi=(a)=>{const bar=(i,x,y,f=num)=>{$('k'+i).innerHTML=`${f(x)} <small>מתוך ${f(y)}</small>`;$('k'+i).parentNode.querySelector('i').style.setProperty('--w',(y?x/y*100:0)+'%')},t=k=>a.reduce((z,x)=>z+x[k],0);bar(1,t('ok'),t('c'));bar(2,t('km')/1000,t('all')/1000,x=>x.toFixed(1));bar(3,t('fj'),t('j'))};
 function overview(){if(!list().length)return load('');open=null;P=null;cur='';document.body.classList.remove('empty');document.body.classList.add('ov');$('add').hidden=true;$('ttl').textContent='כל הפרויקטים';$('pick').hidden=true;ls.set('hs-cur','*');paintOv()}
 function paintOv(){const A=list().map(p=>({p,s:sumOf(p.id)})),ln=(t,x,y,f=num)=>`<span class="ln"><span>${t}</span><b>${f(x)} <small>מתוך ${f(y)}</small></b><i style="--w:${y?x/y*100:0}%"></i></span>`;kpi(A.map(a=>a.s));
-  $('ovl').innerHTML=A.map(({p,s})=>`<button class="pc" data-p="${esc(p.id)}"><span class="pt"><b>${esc(p.name)}</b>${p.company?`<em>${esc(p.company)}</em>`:''}</span>${ln('כבלים',s.ok,s.c)}${ln('ק״מ תוואי',s.km/1000,s.all/1000,x=>x.toFixed(1))}${ln("קלוז'רים",s.fj,s.j)}<span class="pf">${s.rd?`<strong>${s.rd===1?"קלוז'ר אחד מוכן לביצוע":s.rd+" קלוז'רים מוכנים לביצוע"}</strong>`:s.c&&s.ok===s.c&&s.fj===s.j?'<strong>הושלם</strong>':''}<span>${s.last?'ביצוע אחרון '+il(s.last):'עוד לא דווח ביצוע'}</span></span></button>`).join('')}
+  $('ovl').innerHTML=A.map(({p,s})=>`<button class="pc" data-p="${esc(p.id)}"><span class="pt"><b>${esc(p.name)}</b>${p.company?`<em>${esc(p.company)}</em>`:''}</span>${ln('כבלים',s.ok,s.c)}${ln('ק״מ תוואי',s.km/1000,s.all/1000,x=>x.toFixed(1))}${ln("קלוז'רים",s.fj,s.j)}<span class="pf">${s.rd?`<strong>${s.rd===1?"קלוז'ר אחד מוכן לביצוע":s.rd+" קלוז'רים מוכנים לביצוע"}</strong>`:s.c&&s.ok===s.c&&s.fj===s.j?'<strong style="color:#11622b">הושלם</strong>':''}<span>${s.last?'ביצוע אחרון '+il(s.last):'עוד לא דווח ביצוע'}</span></span></button>`).join('')}
 $('ovl').onclick=e=>{const b=e.target.closest('[data-p]');if(b)load(b.dataset.p).catch(()=>say('הציר לא נטען. רענן את הדף.'))};$('all').onclick=overview;
 /* ---------- settings, import ---------- */
 const setP=async ch=>{if(!cur)return;projs[cur]={...projs[cur],...ch};try{await db.doc('projects/'+cur).set(projs[cur])}catch{say('השמירה נכשלה.')}keep();paint()};
