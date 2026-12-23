@@ -6806,11 +6806,13 @@ async function renderJobs() {
   };
 }
 
+// 23.12: עבודה שבוצעה מוצגת עד סוף יום הביצוע, ומלמחרת יורדת מהמסך (רק תצוגה – המשימה והדיווח נשארים שמורים)
+const jbOldDone = j => { if (j.status !== 'done') return false; const t = j.done_at || j.accepted_at || j.created_at; return !!t && new Date(t).toLocaleDateString('sv-SE') < new Date().toLocaleDateString('sv-SE'); };
 function jbPaintList() {
   const box = $('#jb-list'), tabs = $('#jb-tabs'); if (!box || !tabs) return;
   const techBy = Object.fromEntries((jbTechs || []).map(u => [u.id, u]));
-  const grp = { open: j => j.status === 'sent' || j.status === 'accepted', done: j => j.status === 'done', cancelled: j => j.status === 'cancelled' };
-  tabs.innerHTML = [['open', 'פתוחים'], ['done', 'בוצעו'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${jbTab === k ? ' pri' : ''}" data-jtab="${k}">${l} (${jbJobs.filter(grp[k]).length})</button>`).join('');
+  const grp = { open: j => j.status === 'sent' || j.status === 'accepted', done: j => j.status === 'done' && !jbOldDone(j), cancelled: j => j.status === 'cancelled' };
+  tabs.innerHTML = [['open', 'פתוחים'], ['done', 'בוצעו היום'], ['cancelled', 'בוטלו']].map(([k, l]) => `<button class="btn sm${jbTab === k ? ' pri' : ''}" data-jtab="${k}">${l} (${jbJobs.filter(grp[k]).length})</button>`).join('');
   tabs.querySelectorAll('[data-jtab]').forEach(b => b.onclick = () => { jbTab = b.dataset.jtab; jbPaintList(); });
   let list = jbJobs.filter(grp[jbTab]);
   if (jbTab === 'open') list = list.sort((a, b) => (jbLate(b) - jbLate(a)) || ((a.status === 'sent' ? 0 : 1) - (b.status === 'sent' ? 0 : 1)) || (Date.parse(a.created_at) - Date.parse(b.created_at)));
@@ -6826,7 +6828,7 @@ function jbPaintList() {
       <div class="jb-side"><span class="jb-st ${esc(j.status)}">${esc(st)}</span>
         ${grp.open(j) ? `<select data-jre="${esc(j.id)}" title="העברה לטכנאי אחר">${jbOpts(j.assigned_to, !techBy[j.assigned_to])}</select><button class="btn sm bad" data-jcan="${esc(j.id)}">ביטול</button>` : `<small style="color:var(--mut)">${esc(jbName(techBy[j.assigned_to]))}</small>`}
         ${jbIsAvi() ? `<button class="btn sm bad" data-jdel="${esc(j.id)}" title="מחיקה לגמרי – רק אתה רואה את הכפתור">🗑️ מחק</button>` : ''}</div></div>`;
-  }).join('')}</div>` : `<div class="empty">${jbTab === 'open' ? 'אין שיבוצים פתוחים' : jbTab === 'done' ? 'עוד לא בוצעו שיבוצים' : 'אין שיבוצים שבוטלו'}</div>`;
+  }).join('')}</div>` : `<div class="empty">${jbTab === 'open' ? 'אין שיבוצים פתוחים' : jbTab === 'done' ? 'עוד לא בוצעו שיבוצים היום' : 'אין שיבוצים שבוטלו'}</div>`;
   box.querySelectorAll('[data-jph]').forEach(b => b.onclick = () => { const j = jbJobs.find(x => x.id === b.dataset.jph); if (j) jbPhotos(j); });
   box.querySelectorAll('[data-jre]').forEach(s => s.onchange = async () => {
     if (!s.value) return;
@@ -7180,10 +7182,10 @@ function plPaint() {
 const plSel = new Set();   // 21.12: משימות שסומנו למחיקה מרוכזת
 function plPaintList() {
   const box = $('#pl-list'); if (!box || !PLAN_ON) return;
-  const today = plIso(new Date()), wk = (() => { const d = new Date(); d.setDate(d.getDate() - 7); return plIso(d); })();
-  // 20.12: יום שכל המשימות בו נמחקו – לא מוצג; יום שהסתיים (הכל בוצע) – מוצג רק שבוע אחורה
-  const live = jbPlan.filter(j => j.status !== 'cancelled');
-  const days = [...new Set(live.map(j => j.planned_date).filter(Boolean))].filter(d => d >= wk || live.some(j => j.planned_date === d && (j.status === 'sent' || j.status === 'accepted'))).sort();
+  const today = plIso(new Date());
+  // 20.12: יום שכל המשימות בו נמחקו – לא מוצג. 23.12: משימה שבוצעה יורדת מהמסך למחרת הביצוע, ויום שכולו בוצע נעלם; המונה (בוצעו/סה"כ) נשאר מלא
+  const live = jbPlan.filter(j => j.status !== 'cancelled' && !jbOldDone(j));
+  const days = [...new Set(live.map(j => j.planned_date).filter(Boolean))].sort();
   if (!days.length) { box.innerHTML = `<div class="empty" style="margin-top:12px">אין סידורי עבודה פתוחים</div>`; return; }
   if (!plDay || !days.includes(plDay)) plDay = days.find(d => d >= today) || days[days.length - 1];
   const techBy = Object.fromEntries((jbTechs || []).map(u => [u.id, u]));
@@ -7194,7 +7196,7 @@ function plPaintList() {
   [...plSel].forEach(id => { const j = jbPlan.find(x => x.id === id); if (!j || !isOpen(j)) plSel.delete(id); });
   box.innerHTML = `${plSel.size ? `<div class="pl-selbar"><b>☑️ ${plSel.size} משימות סומנו</b><button class="btn sm bad" id="pl-seldel">🗑️ מחק את המסומנות</button><button class="btn sm" id="pl-selclr">בטל סימון</button></div>` : ''}<div class="pl-days">${days.slice(-14).map(d => { const n = jbPlan.filter(j => j.planned_date === d && j.status !== 'cancelled'), dn = n.filter(j => j.status === 'done').length;
       return `<button class="btn sm${d === plDay ? ' pri' : ''}" data-pday="${d}">${plDmy(d)}${d === today ? ' (היום)' : ''} · ${dn}/${n.length}</button>`; }).join('')}</div>
-    ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = A.filter(j => j.status !== 'cancelled'), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
+    ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = jbPlan.filter(j => j.status !== 'cancelled' && j.planned_date === plDay && j.assigned_to === id), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
       return `<div class="pl-tech"><div class="pl-th"><b>👷 ${esc(jbName(techBy[id]))}</b><span class="pl-st ${acc ? 'accepted' : ''}">${acc ? '✋ קיבל את הסידור' : 'עוד לא אישר'}</span>
           <div class="pl-bar"><i style="width:${act.length ? Math.round(dn * 100 / act.length) : 0}%"></i></div><b>${dn}/${act.length} בוצעו</b>
           ${act.some(isOpen) ? `<label class="pl-ck" title="סמן את כל הפתוחות של הטכנאי ביום הזה"><input type="checkbox" data-pselall="${esc(id)}"${act.filter(isOpen).every(j => plSel.has(j.id)) ? ' checked' : ''}> סמן הכל</label>` : ''}</div>
