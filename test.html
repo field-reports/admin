@@ -4337,21 +4337,31 @@ function billCoQ(r) {
       if (q.feedCl) { o.small = 0; o.med = 0; o.big = 0; }
       // ארון PPC נספר כ"הום פס בניין PPC", לא שוב כארונית פנימית
       if (q.ppc) o.cabIn = 0;
+      // 24.12: PPC משולם לפי יחידת דיור – בסעיף נכנסת כמות היח״ד מהדיווח (לא 1). ppcCab = הארון עצמו, לסיכום כמות הארוניות
+      o.ppcCab = q.ppc; const ppcNoU = q.ppc && !(parseInt(d.units, 10) > 0) ? 'PPC – חסרה כמות יח״ד' : '';
+      if (q.ppc) o.ppc = parseInt(d.units, 10) || 0;
       PNL7.forEach(n => { o['p' + n] = q.pnl === n ? 1 : 0; });
       const uCab = q.ks === 'ארונית' && coKeyOf(r) === 'UNIGAEA';
       o.c4 = uCab && q.cabFus <= 4 ? 1 : 0; o.c8 = uCab && q.cabFus > 4 ? 1 : 0;
       o.note = [q.notesParts[0], q.notesParts[1], q.notesParts[2], uCab && q.cabFus > 8 ? `ארונית עם ${q.cabFus} היתוכים (מעל 8)` : ''].filter(Boolean).join(' · ');
-      o.where = [q.type, q.cab ? 'ארונית ' + q.cab : '', ...q.locs].filter(Boolean).join(' · ');
+      o.where = [q.type, q.cab ? 'ארונית ' + q.cab : '', ...q.locs, ppcNoU].filter(Boolean).join(' · ');
       o.gov = String(d.loc || '') === 'גוב' ? String(d.locNum || '') : '';
       Object.assign(o, hotCols(d, q));
+      if (ppcNoU) o.hNote = [o.hNote, ppcNoU].filter(Boolean).join(' · ');
       return o;
     } catch (e) { console.warn('billCoQ', e); }
   }
   const w = wtRowText(r), n = i => +w[i] || 0, o = { old: true, small: n(8), med: n(9), big: n(10), open: n(11), fusion: n(12), cabIn: n(13), cabBld: n(14), cabVilla: 0, rel: n(15) ? 1 : 0, ppc: 0, feedCl: 0, fault: /תקלות/.test(w[3]) ? 1 : 0, cabOpen: /פתיחת ארונית/.test(w[3]) ? 1 : 0, c4: 0, c8: 0, tk: '', gov: '' };
+  // 24.12: גם בדיווח ישן – ארון PPC בהקמה נספר לפי יח״ד מתוך טקסט הדיווח (רק בחברות שיש להן סעיף PPC)
+  const lv = re => { const l = linesOf(r).find(l => re.test(String(l[0] || '').trim())); return l ? String(joinV(l[1])).trim() : ''; };
+  let ppcNoU = '';
+  if (/^(הקמות|לקוח עסקי) – ארונית$/.test(w[3]) && o.cabIn && lv(/^סוג מיקום$/) === 'PPC' && (BILL_CO[coKeyOf(r)] || { items: [] }).items.some(([, k]) => k === 'ppc')) {
+    o.cabIn = 0; o.ppcCab = 1; o.ppc = parseInt(lv(/^כמות יח״ד$/), 10) || 0; if (!o.ppc) ppcNoU = 'PPC – חסרה כמות יח״ד';
+  }
   PNL7.forEach(p => { o['p' + p] = 0; }); WT_PNL.forEach((p, k) => { o['p' + p] = n(16 + k); });
-  o.where = [w[3], w[7]].filter(Boolean).join(' · ');
+  o.where = [w[3], w[7], ppcNoU].filter(Boolean).join(' · ');
   o.note = ['דיווח ישן – לבדוק ידנית', w[WT_NOTE]].filter(Boolean).join(' · ');
-  o.hType = w[3] || ''; o.hLoc = w[7] || ''; o.hNum = ''; o.hNote = (/פתיחה סגירה עבור:[^·]*/.exec(w[WT_NOTE] || '') || [''])[0].trim();
+  o.hType = w[3] || ''; o.hLoc = w[7] || ''; o.hNum = ''; o.hNote = [(/פתיחה סגירה עבור:[^·]*/.exec(w[WT_NOTE] || '') || [''])[0].trim(), ppcNoU].filter(Boolean).join(' · ');
   return o;
 }
 // עמודות טבלת החיוב של HOT: סוג עבודה, מיקום, מספר, הערה (רק פתיחה סגירה עבור)
@@ -4403,7 +4413,7 @@ const BSUM_H = ['קלוז׳ר', 'ארונית', 'הפעלה', 'פתיחה סגי
 function billSumVec(r) {
   const q = billCoQ(r), n = k => +q[k] || 0;
   if (coKeyOf(r) === MT_CO) return [n('FOC-1') + n('FOC-2') + n('FOC-3'), n('FOC-11'), 0, n('FOC-13'), n('FOC-15') + n('FOC-16'), 1];   // תחזוקה: קלוז׳ר/ארונית/פתיחה סגירה/פאנל לפי הסעיפים
-  return [n('small') + n('med') + n('big') + n('feedCl'), n('cabIn') + n('cabBld') + n('cabVilla') + n('ppc') + n('c4') + n('c8'), n('rel'), n('open'), PNL7.reduce((a, p) => a + n('p' + p), 0), 1];
+  return [n('small') + n('med') + n('big') + n('feedCl'), n('cabIn') + n('cabBld') + n('cabVilla') + n('ppcCab') + n('c4') + n('c8'), n('rel'), n('open'), PNL7.reduce((a, p) => a + n('p' + p), 0), 1];
 }
 // all = כולל דיווחים שלא אושרו (בכמויות לפי קבלן)
 function billCoSummary(co, rows, all) {
