@@ -35,10 +35,10 @@ h1{margin:0;font-weight:700;font-size:clamp(22px,5.6vw,28px);line-height:1.1}#pi
 <div id="kp"><div><b id="k1">–</b>כבלים הושחלו<i></i></div><div><b id="k2">–</b>ק״מ כבל<i></i></div><div><b id="k3">–</b>קלוז'רים בוצעו<i></i></div></div>
 <div class="act"><label class="b y">העלאת סקיצות<input id="up" type="file" multiple accept=".pdf,image/*"></label><button class="b" id="new">מפה חדשה</button></div></header>
 <section id="add" hidden><form id="af"><h2>מפה חדשה</h2>
-<p class="n">צריך שני קובצי PDF של המתכנן: המפה הכללית והסקיצות. הדף מוצא לבד את הכבלים, הגובים והמרחקים.</p>
+<p class="n">צריך את המפה הכללית של המתכנן כ-PDF מקורי, ואת הסקיצות כ-PDF או כתמונה. הדף מוצא לבד את הכבלים, הגובים והמרחקים.</p>
 <label class="f">שם הציר<input id="an" placeholder="ימולא משם העיר שבסקיצה"></label>
 <div class="two"><label class="f">חברה<select id="ac"><option value="">כל החברות</option><option>UNIGAEA</option><option>IBC</option><option>HOT</option><option>RIMON</option></select></label><label class="f">לספור דיווחי קלוז'ר מתאריך<input type="date" id="af2"></label></div>
-<label class="f">מפה כללית (PDF). אפשר לבחור כמה גיליונות יחד<input type="file" id="am" multiple accept=".pdf,application/pdf"></label><label class="f">סקיצות (PDF, אפשר כמה)<input type="file" id="as" accept=".pdf,application/pdf" multiple></label>
+<label class="f">מפה כללית (PDF). אפשר לבחור כמה גיליונות יחד<input type="file" id="am" multiple accept=".pdf,application/pdf"></label><label class="f">סקיצות (PDF או JPG, אפשר כמה)<input type="file" id="as" accept=".pdf,application/pdf,image/*" multiple></label>
 <div class="row"><button class="b p" id="ago">בנה מפה</button><button type="button" class="b" id="ax">סגור</button><label class="b" style="position:relative;cursor:pointer">ייבוא מקובץ<input id="imp" type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;width:100%"></label></div><p id="amsg" role="status" style="margin:0;font-weight:500"></p></form></section>
 <section id="ov"><input id="qa" type="search" inputmode="numeric" placeholder="חיפוש גוב או כבל בכל הצירים" aria-label="חיפוש גוב או כבל בכל הצירים"><div id="qr"></div><div id="ovl"></div></section>
 <style>
@@ -94,7 +94,7 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <section id="v-clo" hidden><div class="row" style="margin-top:12px;justify-content:space-between"><span class="n">מסומן לבד מדיווחי הטכנאים. <span id="sy"></span></span><button class="b" id="rf">רענן</button></div><form id="jf" class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="jn" inputmode="numeric" autocomplete="off" placeholder="בוצע בגוב שלא תוכנן? מספר" aria-label="מספר גוב שבוצע בו קלוז'ר ולא תוכנן"><button class="b" style="flex:none">הוסף קלוז'ר</button></form><div class="fl" id="fj"></div><div id="lj"></div></section>
 <section id="v-chk" hidden><div id="lc"></div></section>
 <section id="v-more" hidden><h3>שם הציר</h3><form class="row" id="rnf" style="flex-wrap:nowrap"><label class="f" style="flex:1"><input id="rn" maxlength="80" autocomplete="off" aria-label="שם הציר"></label><button class="b p" style="flex:none">שמור שם</button></form><p id="rnt" class="n" role="status" style="margin-top:8px"></p><h3>הוספת גיליון למפה</h3><p class="n" id="xn" style="margin-bottom:10px"></p>
-<label class="f">גיליון מפה נוסף (PDF, אפשר כמה)<input type="file" id="xm" multiple accept=".pdf,application/pdf"></label><label class="f" style="margin-top:10px">סקיצות תכנון חדשות (PDF), רק אם יש. סקיצה אחרי ביצוע, גם JPG, מעלים בכפתור הצהוב למעלה<input type="file" id="xs" multiple accept=".pdf,application/pdf"></label>
+<label class="f">גיליון מפה נוסף (PDF, אפשר כמה)<input type="file" id="xm" multiple accept=".pdf,application/pdf"></label><label class="f" style="margin-top:10px">סקיצות של כבלים חדשים (PDF או JPG), רק אם יש. לכבל שכבר במפה מעלים בכפתור הצהוב למעלה<input type="file" id="xs" multiple accept=".pdf,application/pdf,image/*"></label>
 <div class="row" style="margin-top:10px"><button class="b p" id="xg">הוסף למפה</button><button class="b" id="xu" hidden>בטל את ההוספה</button></div><p id="xt" role="status" style="margin:8px 0 0;font-weight:500"></p><h3>דוח ליזם</h3><p class="n" style="margin-bottom:10px">דוח מסודר של הציר, להדפסה או לשמירה כ-PDF. בלי שמות צוותים ובלי הערות.</p><div class="row"><button class="b p" id="rpb">פתח דוח ביצוע</button></div><h3>העתקה לאקסל</h3><div class="row"><button class="b" id="cp">טבלת כבלים</button><button class="b" id="cj">טבלת קלוז'רים</button></div>
 <h3>סימון קלוז'רים מדיווחים</h3><p class="n" style="margin-bottom:10px">רק דיווחים של החברה הזאת ומהתאריך הזה מסמנים קלוז'ר בציר.</p><div class="two"><label class="f">חברה<select id="co"><option value="">כל החברות</option><option>UNIGAEA</option><option>IBC</option><option>HOT</option><option>RIMON</option></select></label><label class="f">מתאריך<input type="date" id="fr"></label></div>
 <h3>חיבור ל-Waze</h3><p class="n" style="margin-bottom:10px">מספיק להוסיף מיקום לשני גובי קצה רחוקים במסך הקלוז'רים, והציר כולו מקבל מיקום משוער. אפשר גם לפי גובים אחרים כאן:</p>
@@ -106,18 +106,19 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 #sk{border:0;padding:0;width:min(100%,760px);max-width:100%;max-height:100dvh;margin:auto;border-radius:14px;color:var(--ink);overflow:auto}#sk::backdrop{background:#063b4acc}
 @media(max-width:700px){#sk{height:100dvh;border-radius:0}}
 .skh{background:var(--deep);color:#fff;padding:14px 16px}.skh h2{overflow-wrap:anywhere}.skh p{margin:4px 0 0;color:var(--sun);font-weight:500}.sk2{padding:14px 16px;display:grid;gap:12px}
+.fil div{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}.fil span{overflow-wrap:anywhere}.fil .b{flex:none}
 #skw p{margin:0 0 8px;background:#fff3c4;color:#6b5000;border-radius:8px;padding:8px 12px;font-size:15px}.skc{display:flex;gap:10px;align-items:start;background:#dcecfa;color:#0d4f8a;border-radius:8px;padding:10px 12px;font-size:15px}.skc input{width:22px;height:22px;flex:none}
 .skr{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.skr img{width:112px;border-radius:6px;border:1px solid var(--line);display:block}
 .skr.bad{background:#ffe1e4;margin:0 -16px;padding:10px 16px}.ski{display:grid;grid-template-columns:1.35fr 1fr 1fr 44px;gap:6px;align-items:end}.ski input{padding:8px 6px}.ski input.lo{border:2px solid #e0182d}.ski .b{padding:0}.t2{margin:4px 0 0;font-size:14px;color:#9b0f1f}.skr:not(.bad) .t2{color:var(--mut)}
 .skf{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:8px}.skf .p{flex:1}
 </style>
-<dialog id="sk" aria-labelledby="skt"><div class="skh"><h2 id="skt"></h2><p id="skq" role="status"></p></div><div class="sk2"><div class="two"><label class="f">כבל<select id="skn"></select></label><label class="f">מספר תוף<input id="sk-drum"></label><label class="f">תאריך ביצוע<input id="sk-date" type="date"></label><label class="f">אורך כללי שנרשם<input id="sk-total" inputmode="numeric"></label></div><div id="skw"></div><div id="skb"></div></div><div class="skf"><button class="b p" id="sks">אשר ושמור במפה</button><button class="b" id="skx">ביטול</button></div></dialog>
+<dialog id="sk" aria-labelledby="skt"><div class="skh"><h2 id="skt"></h2><p id="skq" role="status"></p></div><div class="sk2"><div class="two"><label class="f">כבל<select id="skn"></select></label><label class="f" hidden>מספר כבל<input id="skm" inputmode="numeric"></label><label class="f">מספר תוף<input id="sk-drum"></label><label class="f">תאריך ביצוע<input id="sk-date" type="date"></label><label class="f">אורך כללי שנרשם<input id="sk-total" inputmode="numeric"></label></div><div id="skw"></div><div id="skb"></div></div><div class="skf"><button class="b p" id="sks">אשר ושמור במפה</button><button class="b" id="skx">ביטול</button></div></dialog>
 <div id="rp"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="parse.js?v=2312n"></script>
+<script src="parse.js?v=2412g"></script>
 <script src="sb.js?v=2312u"></script>
 <script src="fault.js?v=2312m"></script>
 <script src="otdr.js?v=2312a"></script>
-<script src="read.js?v=2412e"></script>
-<script src="app.js?v=2412e"></script>
+<script src="read.js?v=2412g"></script>
+<script src="app.js?v=2412g"></script>
 </body></html>

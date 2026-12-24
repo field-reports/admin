@@ -32,7 +32,7 @@ function strip(g,w,h,b,size,wide=1){const p=3,x0=Math.max(0,b.x0-p),y0=Math.max(
   for(let j=0;j<ch;j++)for(let i=0;i<cw;i++){const v=g[(y0+j)*w+x0+i],k=(j*cw+i)*4;I.data[k]=I.data[k+1]=I.data[k+2]=v>185?255:v;I.data[k+3]=255}x.putImageData(I,0,0);
   const s=size/(b.y1-b.y0+1),o=canvas(cw*s*wide+40,ch*s+30),z=o.getContext('2d');z.fillStyle='#fff';z.fillRect(0,0,o.width,o.height);z.imageSmoothingQuality='high';z.drawImage(a,20,15,cw*s*wide,ch*s);return o}
 
-async function read(blob,cables,tick,known=[]){let bm;try{bm=await createImageBitmap(blob)}catch{throw Error('התמונה לא נפתחת בדפדפן. שמור אותה כ-JPG או PDF ונסה שוב.')}
+async function read(blob,cables,tick,known={g:[]}){let bm;try{bm=await createImageBitmap(blob)}catch{throw Error('התמונה לא נפתחת בדפדפן. שמור אותה כ-JPG או PDF ונסה שוב.')}
   // מגדילים כך שגובה ריבוע יהיה כ-110 נקודות, גם בצילום מסך קטן
   let s=Math.min(3,2600/bm.width),cv,D,R,H,w,h;for(let z=0;z<2;z++){cv=canvas(bm.width*s,bm.height*s);const cx=cv.getContext('2d',{willReadFrequently:true});cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.imageSmoothingQuality='high';cx.drawImage(bm,0,0,cv.width,cv.height);
     w=cv.width;h=cv.height;D=cx.getImageData(0,0,w,h);R=boxes(D,w,h);if(R.flat().length<2)return null;H=med(R.map(r=>r[0].y1-r[0].y0));const f=Math.min(110/H,Math.sqrt(15e6/(w*h)));if(z||f>.85&&f<1.18)break;s*=f}
@@ -65,14 +65,18 @@ async function read(blob,cables,tick,known=[]){let bm;try{bm=await createImageBi
   const free=[];{const zone=seq.map(b=>[b.x0-H*.5,b.y0-H*.2,b.x1+H*.5,b.y1+H*1.02]),y0=top,p=await page(0,y0,w,h,'11','0123456789'),N=p.words.map(k=>({...k,t:k.t.replace(/\D/g,'')})).filter(k=>k.t&&!zone.some(z=>(k.x0+k.x1)/2>z[0]&&(k.x0+k.x1)/2<z[2]&&(k.y0+k.y1)/2>z[1]&&(k.y0+k.y1)/2<z[3]));
     for(const k of N.filter(k=>/^\d{5,7}$/.test(k.t))){const m=(k.x0+k.x1)/2,kh=k.y1-k.y0,P=N.filter(z=>/^\d{1,5}$/.test(z.t)&&z!==k&&Math.abs((z.x0+z.x1)/2-m)<H&&z.y0<k.y0&&z.y0>k.y0-kh*6).sort((a,b)=>b.y0-a.y0).slice(0,2);if(P.length===2)free.push({box:{x0:Math.min(k.x0,...P.map(z=>z.x0)),x1:Math.max(k.x1,...P.map(z=>z.x1)),y0:Math.min(...P.map(z=>z.y0)),y1:k.y1},free:1,G:[{t:k.t}],v:P.map(z=>+z.t),low:[1,1]})}}
   // איזה כבל: לפי הכותרת ולפי מספרי הגובים
-  const hn=[...new Set((ht.match(/\d{4,6}/g)||[]))],score=c=>out.reduce((a,o)=>a+(o.G.some(x=>c.g.includes(x.t))?1:0),0)+(hn.includes(String(c.n))?2.5:0);
+  const hc={};(ht.match(/\b\d{4,6}\b/g)||[]).forEach(x=>hc[x]=(hc[x]||0)+1);const hn=Object.keys(hc).sort((a,b)=>hc[b]-hc[a]),score=c=>out.reduce((a,o)=>a+(o.G.some(x=>c.g.includes(x.t))?1:0),0)+(hn.includes(String(c.n))?2.5:0);
   const best=cables.map(c=>({c,s:score(c)})).sort((a,b)=>b.s-a.s)[0],cab=best&&best.s>=2?best.c:null;
-  const all=new Set([...cables.flatMap(c=>c.g),...known]),used=new Set;
+  const all=new Set([...cables.flatMap(c=>c.g),...known.g]),used=new Set;
   [...out,...free].forEach(o=>{const e=o.G.find(x=>cab?.g.includes(x.t))||o.G.find(x=>all.has(x.t));if(e){o.g=e.t;o.sure=1;used.add(o.g)}});
-  [...out,...free].forEach(o=>{if(o.g||!o.G.length)return;const c=(cab?.g||[]).filter(x=>!used.has(x)).map(x=>({x,d:Math.min(...o.G.map(t=>ed(t.t,x)))})).sort((a,b)=>a.d-b.d);if(c[0]&&c[0].d<=2&&(!c[1]||c[1].d>c[0].d)&&!o.free){o.g=c[0].x;o.near=1;used.add(o.g)}else{o.g=[...o.G].sort((a,b)=>(b.t.length===6)-(a.t.length===6))[0].t;o.lowG=1}});
+  [...out,...free].forEach(o=>{if(o.g||!o.G.length)return;const c=(cab?.g||(cables.length?[]:known.g)).filter(x=>!used.has(x)).map(x=>({x,d:Math.min(...o.G.map(t=>ed(t.t,x)))})).sort((a,b)=>a.d-b.d);if(c[0]&&c[0].d<=(cab?2:1)&&(!c[1]||c[1].d>c[0].d)&&!o.free){o.g=c[0].x;o.near=1;used.add(o.g)}else{o.g=[...o.G].sort((a,b)=>(b.t.length===6)-(a.t.length===6))[0].t;o.lowG=1}});
   // השרשרת יכולה להתחיל מימין או משמאל: בוחרים את הכיוון שבו המידות עולות או יורדות ברצף
   const jumps=A=>{const v=A.map(o=>o.v.find(x=>x!=null)).filter(x=>x!=null);let a=0,b=0;for(let i=1;i<v.length;i++)v[i]>v[i-1]?a++:b++;return Math.min(a,b)};
   {let k=0;const alt=R.flatMap((r,i)=>{const z=out.slice(k,k+=r.length);return z.reverse()});const pl=A=>{const v=A.map(o=>cab?cab.g.indexOf(o.g):-1).filter(i=>i>=0);let a=0,b=0;for(let i=1;i<v.length;i++)v[i]>v[i-1]?a++:b++;return Math.min(a,b)};if(R.length>1&&jumps(alt)+pl(alt)<jumps(out)+pl(out))out.splice(0,out.length,...alt)}
+  // מרחקים שבתכנון: המספר שמעל הקו בין שני ריבועים, או לצד הקו כשעוברים שורה
+  const dist={};if(known.d)for(let i=1;i<out.length;i++){const a=out[i-1],b=out[i];if(!a.g||!b.g)continue;const A=a.box,B=b.box,same=Math.abs(A.y0-B.y0)<H*.5,m=(A.y0+A.y1)/2;tick&&tick(seq.length,seq.length);
+    const z=same?[Math.min(A.x1,B.x1)+4,Math.max(A.x0,B.x0)-4,m-H*.5,m-H*.05]:[A.x0-H*.55,A.x0+H*.12,Math.min(A.y1,B.y1)+H*.1,Math.max(A.y0,B.y0)-H*.05];if(z[1]-z[0]<H*.2||z[3]-z[2]<H*.15)continue;
+    const L=bands(g,w,Math.max(0,Math.round(z[0])),Math.min(w-1,Math.round(z[1])),Math.max(0,Math.round(z[2])),Math.min(h-1,Math.round(z[3])),H).filter(l=>l.y1-l.y0<H*.4);for(const l of L){const t=await num(l,/^\d{1,4}$/);if(t&&!t.low&&+t.t>0){dist[a.g+'>'+b.g]=+t.t;break}}}
   let rows=out.filter(o=>o.g||o.v.some(x=>x!=null)||o.low.some(Boolean));
   // גובים שנרשמו מחוץ לריבועים נכנסים לפי המידות שלהם
   const mn=o=>Math.min(...o.v.filter(x=>x!=null)),me=rows.filter(o=>o.v[0]!=null&&o.v[1]!=null),up=me.length<2||mn(me[me.length-1])>=mn(me[0]);
@@ -81,5 +85,6 @@ async function read(blob,cables,tick,known=[]){let bm;try{bm=await createImageBi
   rows.forEach(o=>{if(o.v[0]!=null&&o.v[1]!=null)o.v.sort((a,b)=>up?a-b:b-a);const b=o.box,m=H*.12,y=Math.max(0,b.y0-m),x=Math.max(0,(b.x0+b.x1)/2-H*.95),cw=Math.min(w-x,H*1.9),ch=Math.min(h-y,b.y1-b.y0+m+(o.free?m:H*1.0)),c=canvas(cw*.8,ch*.8);c.getContext('2d').drawImage(cv,x,y,cw,ch,0,0,c.width,c.height);o.img=c.toDataURL('image/jpeg',.85)});
   const V=rows.flatMap(o=>o.v).filter(x=>x!=null),act=V.length>1?Math.max(...V)-Math.min(...V):0,tot=(ht.match(/\d{2,5}/g)||[]).map(Number).filter(x=>act&&Math.abs(x-act)<=2).sort((a,b)=>Math.abs(a-act)-Math.abs(b-act))[0];
   const drum=(ht.match(/\b[A-Z]{2}[- ]?\d{4,5}\b/)||[''])[0].replace(/[- ]/,'');let date='';for(const m of ht.matchAll(/(\d{1,2})\s?[./]\s?(\d{1,2})\s?[./]\s?(20\d\d|\d\d)\b/g)){const y=m[3].length===2?2000+ +m[3]:+m[3],t=new Date(y,m[2]-1,+m[1]);if(+m[2]<=12&&t.getDate()===+m[1]&&y>2020&&t<=Date.now()+864e5){date=`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;break}}
-  return{cable:cab?.n||null,heads:hn,drum,date,total:tot||null,rows:rows.map(({g,v,low,lowG,near,free,img,word})=>({word:!!word,g,v,low:low.map(Boolean),lowG:!!lowG,near:!!near,free:!!free,img}))}}
+  const sz=[...new Set(ht.match(/\b(12|24|48|72|96|144|288)\b/g)||[])];
+  return{dist,guess:hn.find(x=>x.length===5&&!rows.some(o=>o.g===x))||'',size:sz.length===1?sz[0]:'',cable:cab?.n||null,heads:hn,drum,date,total:tot||null,rows:rows.map(({g,v,low,lowG,near,free,img,word})=>({word:!!word,g,v,low:low.map(Boolean),lowG:!!lowG,near:!!near,free:!!free,img}))}}
 return{read}})();

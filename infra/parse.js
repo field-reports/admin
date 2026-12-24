@@ -111,7 +111,7 @@ const enclOf=(C,lay,SC)=>{const sy=Object.entries(lay).filter(([n])=>/enclos|clo
 // C: sketch cables, m: result of readMap. Returns the stored project (metres, y up)
 function build(C,m,name){
   C=C.map(c=>({...c}));place(C,m.pos);
-  const R=[];C.forEach(c=>c.d.forEach((v,i)=>{if(v>60&&c.p[i]&&c.p[i+1]){const w=dist(c.p[i],c.p[i+1]);if(w>0)R.push(v/w)}}));
+  const R=[];C.forEach(c=>c.d.forEach((v,i)=>{if(v>15&&c.p[i]&&c.p[i+1]){const w=dist(c.p[i],c.p[i+1]);if(w>0)R.push([v,v/w])}}));{const L=R.filter(x=>x[0]>60),U=(L.length>2?L:R).map(x=>x[1]);R.length=0;R.push(...U)}
   if(R.length<3)throw Error('לא נמצאו על המפה הגובים שבסקיצות. בדוק שהמפה והסקיצות שייכות לאותו ציר.');
   const SC=med(R),E=cableLayer(C,m.lay);trace(C,E,SC);
   const q=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10];
