@@ -40,7 +40,7 @@ h1{margin:0;font-weight:700;font-size:clamp(22px,5.6vw,28px);line-height:1.1}#pi
 <div class="two"><label class="f">חברה<select id="ac"><option value="">כל החברות</option><option>UNIGAEA</option><option>IBC</option><option>HOT</option><option>RIMON</option></select></label><label class="f">לספור דיווחי קלוז'ר מתאריך<input type="date" id="af2"></label></div>
 <label class="f">מפה כללית (PDF). אפשר לבחור כמה גיליונות יחד<input type="file" id="am" multiple accept=".pdf,application/pdf"></label><label class="f">סקיצות (PDF או JPG, אפשר כמה)<input type="file" id="as" accept=".pdf,application/pdf,image/*" multiple></label>
 <div class="row"><button class="b p" id="ago">בנה מפה</button><button type="button" class="b" id="ax">סגור</button><label class="b" style="position:relative;cursor:pointer">ייבוא מקובץ<input id="imp" type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;width:100%"></label></div><p id="amsg" role="status" style="margin:0;font-weight:500"></p></form></section>
-<section id="ov"><input id="qa" type="search" inputmode="numeric" placeholder="חיפוש גוב או כבל בכל הצירים" aria-label="חיפוש גוב או כבל בכל הצירים"><div id="qr"></div><div id="ovl"></div></section>
+<section id="ov"><input id="qa" type="search" inputmode="numeric" placeholder="חיפוש גוב או כבל בכל הצירים" aria-label="חיפוש גוב או כבל בכל הצירים"><div id="qr"></div><div id="imc" class="row" role="group" aria-label="חברה" hidden></div><div id="ims" hidden><div id="imap" role="region" aria-label="מפת ישראל עם כל הפרויקטים"></div><p id="imt" class="n" role="status"></p></div><div id="ovl"></div></section>
 <style>
 #mw{position:relative}#map{height:38svh;min-height:260px;background:#f4f7f6;direction:ltr;font:inherit;z-index:0}
 #mt{position:absolute;top:10px;right:10px;z-index:2;display:flex;box-shadow:0 1px 4px #0003;border-radius:8px}#mt .b{border:0;border-radius:0 8px 8px 0;font-size:14px;padding:6px 12px}#mt .b+.b{border-radius:0;border-inline-start:1px solid var(--line)}#mt .b:last-child{border-radius:8px 0 0 8px}#mt .b[aria-pressed=true]{color:#fff;background:var(--deep)}
@@ -107,6 +107,7 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 @media(max-width:700px){#sk{height:100dvh;border-radius:0}}
 .skh{background:var(--deep);color:#fff;padding:14px 16px}.skh h2{overflow-wrap:anywhere}.skh p{margin:4px 0 0;color:var(--sun);font-weight:500}.sk2{padding:14px 16px;display:grid;gap:12px}
 .fil div{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}.fil span{overflow-wrap:anywhere}.fil .b{flex:none}
+#imc{margin-bottom:10px}#imc .ch i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-inline-end:7px;vertical-align:-1px}#imap .pj{direction:rtl;text-align:right}#imap .leaflet-tooltip.g{direction:rtl;cursor:pointer;border-radius:4px;padding:1px 6px;font-size:14px;color:#063b4a}#imap{direction:ltr;height:min(62vh,560px);border-radius:12px;border:1px solid #c4d2d6;z-index:0;background:#eef5f6}#imap.pk{cursor:crosshair;outline:3px solid var(--sun)}#imap .leaflet-container{font:inherit}#imt{margin:8px 0 18px;line-height:2.4}
 #skw p{margin:0 0 8px;background:#fff3c4;color:#6b5000;border-radius:8px;padding:8px 12px;font-size:15px}.skc{display:flex;gap:10px;align-items:start;background:#dcecfa;color:#0d4f8a;border-radius:8px;padding:10px 12px;font-size:15px}.skc input{width:22px;height:22px;flex:none}
 .skr{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.skr img{width:112px;border-radius:6px;border:1px solid var(--line);display:block}
 .skr.bad{background:#ffe1e4;margin:0 -16px;padding:10px 16px}.ski{display:grid;grid-template-columns:1.35fr 1fr 1fr 44px;gap:6px;align-items:end}.ski input{padding:8px 6px}.ski input.lo{border:2px solid #e0182d}.ski .b{padding:0}.t2{margin:4px 0 0;font-size:14px;color:#9b0f1f}.skr:not(.bad) .t2{color:var(--mut)}
@@ -120,5 +121,5 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <script src="fault.js?v=2312m"></script>
 <script src="otdr.js?v=2312a"></script>
 <script src="read.js?v=2412k"></script>
-<script src="app.js?v=2412n"></script>
+<script src="app.js?v=2412r"></script>
 </body></html>
