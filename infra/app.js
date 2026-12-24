@@ -172,8 +172,8 @@ function cForm(j){const g=j.g,mu=j.sub||subs(g).length>0,rm=n=>mu||j.e?.includes
   <div class="row" style="margin-top:8px"><button class="b" data-j="j2" data-g="${esc(g)}">+ קלוז'ר נוסף בגוב הזה</button>${j.sub?`<button class="b" data-j="dj" data-g="${esc(g)}">מחק קלוז'ר ${g.split('~')[1]}</button>`:''}</div>`}
 // פותח קלוז'ר נוסף באותו גוב. כבל שעובר אליו יורד מהקלוז'רים האחרים בגוב, אם אין לו שם סיבים שנרשמו
 const usesC=(g,n)=>wkOf(g).sp.some(s=>[s.a,s.b].some(q=>String(q).replace(/[<>]$/,'')===String(n)));
-function dropC(g,n){const j=joints().find(j=>j.g===g);if(!j||!j.n.includes(n)||usesC(g,n))return false;const x=reps[cur+'_j'+g]||{};put('j'+g,{xn:(x.xn||[]).filter(v=>v!==n),...(j.sub?{}:{off:[...new Set([...(x.off||[]),n])]})});return true}
-function giveC(g,n){const x=reps[cur+'_j'+g]||{},b=!isS(g)&&(x.off||[]).includes(n);put('j'+g,b?{off:x.off.filter(v=>v!==n)}:{xn:[...new Set([...(x.xn||[]),n])]})}
+function dropC(g,n){const j=joints().find(j=>j.g===g);if(!j||!j.n.includes(n)||usesC(g,n))return false;const x=reps[cur+'_j'+g]||{};put('j'+g,{xn:(x.xn||[]).filter(v=>v!==n),...(j.sub||j.e?.includes(n)?{}:{off:[...new Set([...(x.off||[]),n])]})});return true}
+function giveC(g,n){const x=reps[cur+'_j'+g]||{},b=!isS(g)&&(x.off||[]).includes(n);if(b)put('j'+g,{off:x.off.filter(v=>v!==n)});if(!joints().find(j=>j.g===g)?.n.includes(n))put('j'+g,{xn:[...new Set([...(x.xn||[]),n])]})}
 function newJ(g,d={},C=[]){const b=bg(g);let k=2;while(reps[cur+'_j'+b+'~'+k]?.add)k++;const id=b+'~'+k;reps[rid('j'+id)]={};const J=joints().filter(j=>bg(j.g)===b).map(j=>j.g);put('j'+id,{add:true,fin:false,...d,...(reps[cur+'_j'+b]?.xp?{xp:reps[cur+'_j'+b].xp}:{})});C.forEach(n=>{J.forEach(o=>dropC(o,n));giveC(id,n)});return id}
 const goJ=(g,t)=>{if(pj){const j=joints().find(j=>j.g===g);if(j)popM(j)}openJ=g;fltJ='';paint();if(!pj){go2('clo');$('j'+g)?.scrollIntoView({block:'start',behavior:'smooth'})}if(t)say(t)};
 function jrow(j,full){const s=jst(j),x=jr(j.g),mis=j.n.filter(n=>!did(cab(n))),on=full&&openJ===j.g;
