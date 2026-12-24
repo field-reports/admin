@@ -5553,7 +5553,7 @@ start();
     const top = document.createElement('div');
     top.innerHTML = '';   // 21.12: "אישור מהיר" עבר לפס שבראש מסך הדיווחים
     list.prepend(top);
-    if (n) document.getElementById('td-quick').onclick = openQuick;
+    const tq = document.getElementById('td-quick'); if (tq) tq.onclick = openQuick;   // 24.12: הכפתור הוסר ב-21.12, והשורה הזו עצרה את הצגת כרטיס השגיאות והגיבוי
 
     const errs = await loadErrs();
     const box = document.createElement('div'); box.id = 'err-card';
