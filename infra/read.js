@@ -1,0 +1,79 @@
+/* 24.12 קריאת סקיצה אחרי ביצוע מתמונה, בתוך הדפדפן (Tesseract, בלי שרת ובלי AI).
+   מוצאים את הריבועים הכחולים, קוראים כל מידה וכל מספר גוב בנפרד, ומשווים לגובים שבתכנון.
+   לא מתקנים מספרים: מה שלא נקרא בביטחון מסומן low והמשתמש מאשר לפני שמירה. */
+const Sketch=(()=>{
+let W=null;
+const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(Error('רכיב הקריאה לא נטען. רענן את הדף.'));document.head.append(s)});
+const worker=()=>W??=(async()=>{if(!window.Tesseract)await load('ocr/tesseract.min.js');const b=new URL('ocr/',location.href).href.replace(/\?.*$/,'');
+  return Tesseract.createWorker('eng',1,{workerPath:b+'worker.min.js',corePath:b+'tesseract-core-simd-lstm.wasm.js',langPath:b.replace(/\/$/,''),workerBlobURL:false})})().catch(e=>{W=null;throw e instanceof Error?e:Error('רכיב הקריאה לא נטען. רענן את הדף.')});
+const med=a=>{a=[...a].sort((x,y)=>x-y);return a[a.length>>1]};
+const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
+// מרחק עריכה בין שני מספרים
+const ed=(a,b)=>{let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=q}return p[b.length]};
+
+function boxes(D,w,h){const d=D.data,B=new Uint8Array(w*h);for(let i=0,k=0;i<B.length;i++,k+=4)if(d[k+2]>d[k]+24&&d[k+2]>=d[k+1]&&d[k]<165)B[i]=1;
+  const C=[],st=[];for(let i=0;i<B.length;i++){if(B[i]!==1)continue;let x0=w,x1=0,y0=h,y1=0,n=0;st.push(i);B[i]=2;while(st.length){const p=st.pop(),x=p%w,y=p/w|0;n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const u=x+a,v=y+b;if(u>=0&&v>=0&&u<w&&v<h&&B[v*w+u]===1){B[v*w+u]=2;st.push(v*w+u)}}}
+    if(n>30)C.push({x0,x1,y0,y1})}
+  const tall=C.map(c=>c.y1-c.y0).filter(v=>v>h*.025&&v<h*.2);if(tall.length<2)return[];const H=med(tall.filter(v=>v>med(tall)*.7)),rows=[];
+  C.filter(c=>c.y1-c.y0<H*1.35).sort((a,b)=>(b.y1-b.y0)-(a.y1-a.y0)).forEach(c=>{const m=(c.y0+c.y1)/2,r=rows.find(r=>c.y0>r.y0-H*.25&&c.y1<r.y1+H*.25);if(r)r.c.push(c);else if(c.y1-c.y0>H*.75)rows.push({y0:c.y0,y1:c.y1,c:[c]})});
+  return rows.sort((a,b)=>a.y0-b.y0).map(r=>{const o=[];r.c.sort((a,b)=>a.x0-b.x0).forEach(c=>{const l=o[o.length-1];if(l&&Math.max(l.x1,c.x1)-l.x0<H*1.65)l.x1=Math.max(l.x1,c.x1);else o.push({x0:c.x0,x1:c.x1,y0:r.y0,y1:r.y1})});return o.filter(b=>b.x1-b.x0>H*.8)}).filter(r=>r.length)}
+
+// שכבת הדיו: בלי הכחול של הריבועים ובלי קווי החיבור השחורים
+function ink(D,w,h,H){const d=D.data,g=new Uint8Array(w*h),L=165;for(let i=0,k=0;i<g.length;i++,k+=4){const blue=d[k+2]>d[k]+18&&d[k+2]>=d[k+1]&&d[k+2]>45;g[i]=blue?255:(d[k]*3+d[k+1]*6+d[k+2])/10}
+  const cut=(n,m,at,min,thick)=>{for(let a=0;a<n;a++){let s=-1,gap=0;for(let b=0;b<=m;b++){const on=b<m&&g[at(a,b)]<L;if(on){if(s<0)s=b;gap=0}else if(s>=0&&(++gap>2||b===m)){const e=b-gap+1;if(e-s>min)for(let q=s;q<e;q++)for(let t=-thick;t<=thick;t++){const z=a+t;if(z>=0&&z<n)mark[at(z,q)]=1}s=-1;gap=0}}}},mark=new Uint8Array(w*h);
+  cut(h,w,(a,b)=>a*w+b,H*.55,1);cut(w,h,(a,b)=>b*w+a,H*.6,1);for(let i=0;i<g.length;i++)if(mark[i])g[i]=255;return g}
+
+const bands=(g,w,x0,x1,y0,y1,H)=>{const o=[];let s=-1,gap=0;for(let y=y0;y<=y1+1;y++){let n=0;if(y<=y1)for(let x=x0;x<=x1;x++)if(g[y*w+x]<130)n++;if(n>1){if(s<0)s=y;gap=0}else if(s>=0&&(++gap>2||y>y1)){o.push([s,y-gap]);s=-1;gap=0}}
+  return o.filter(b=>b[1]-b[0]>H*.1).map(([a,b])=>{let l=x1,r=x0;for(let y=a;y<=b;y++)for(let x=x0;x<=x1;x++)if(g[y*w+x]<130){if(x<l)l=x;if(x>r)r=x}return{x0:l,x1:r,y0:a,y1:b}}).filter(b=>b.x1-b.x0>H*.03)};
+function strip(g,w,h,b,size,wide=1){const p=3,x0=Math.max(0,b.x0-p),y0=Math.max(0,b.y0-p),cw=Math.min(w-1,b.x1+p)-x0+1,ch=Math.min(h-1,b.y1+p)-y0+1,a=canvas(cw,ch),x=a.getContext('2d'),I=x.createImageData(cw,ch);
+  for(let j=0;j<ch;j++)for(let i=0;i<cw;i++){const v=g[(y0+j)*w+x0+i],k=(j*cw+i)*4;I.data[k]=I.data[k+1]=I.data[k+2]=v>185?255:v;I.data[k+3]=255}x.putImageData(I,0,0);
+  const s=size/(b.y1-b.y0+1),o=canvas(cw*s*wide+40,ch*s+30),z=o.getContext('2d');z.fillStyle='#fff';z.fillRect(0,0,o.width,o.height);z.imageSmoothingQuality='high';z.drawImage(a,20,15,cw*s*wide,ch*s);return o}
+
+async function read(blob,cables,tick,known=[]){let bm;try{bm=await createImageBitmap(blob)}catch{throw Error('התמונה לא נפתחת בדפדפן. שמור אותה כ-JPG או PDF ונסה שוב.')}
+  // מגדילים כך שגובה ריבוע יהיה כ-110 נקודות, גם בצילום מסך קטן
+  let s=Math.min(3,2600/bm.width),cv,D,R,H,w,h;for(let z=0;z<2;z++){cv=canvas(bm.width*s,bm.height*s);const cx=cv.getContext('2d',{willReadFrequently:true});cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.imageSmoothingQuality='high';cx.drawImage(bm,0,0,cv.width,cv.height);
+    w=cv.width;h=cv.height;D=cx.getImageData(0,0,w,h);R=boxes(D,w,h);if(R.flat().length<2)return null;H=med(R.map(r=>r[0].y1-r[0].y0));const f=Math.min(110/H,Math.sqrt(15e6/(w*h)));if(z||f>.85&&f<1.18)break;s*=f}
+  const g=ink(D,w,h,H),T=await worker();
+  const num=async(b,re)=>{const v=[];for(const z of[38,52,30]){await T.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789'});const{data}=await T.recognize(strip(g,w,h,b,z)),t=data.text.replace(/\D/g,'');v.push({t,c:data.confidence});if(v.length>1&&v[0].t===v[1].t)break}
+    const ok=v.filter(x=>re.test(x.t));if(!ok.length)return null;const n={};ok.forEach(x=>n[x.t]=(n[x.t]||0)+1);const t=Object.keys(n).sort((a,b)=>n[b]-n[a])[0];return{t,low:n[t]<2,all:Object.keys(n)}};
+  const seq=R.flatMap((r,i)=>[...r].sort((a,b)=>i%2?a.x0-b.x0:b.x0-a.x0)),out=[];let q=0;
+  for(const b of seq){tick&&tick(++q,seq.length);const o={box:b,g:'',v:[null,null],low:[0,0]},cxm=(b.x0+b.x1)/2,mid=(b.y0+b.y1)/2;
+    // מספר הגוב: מתחת לריבוע, לפני או אחרי המילים "גוב בזק"
+    const L=bands(g,w,Math.max(0,Math.round(cxm-H*.95)),Math.min(w-1,Math.round(cxm+H*.95)),b.y1+3,Math.min(h-1,Math.round(b.y1+H*1.02)),H),G=[];for(const l of L){const t=await num(l,/^\d{4,9}$/);if(t)G.push(t)}o.G=G;
+    const V=bands(g,w,b.x0+3,b.x1-3,Math.max(0,Math.round(b.y0-H*.12)),Math.min(h-1,Math.round(b.y1+H*.08)),H);
+    const big=[...V].sort((p,q)=>(q.y1-q.y0)-(p.y1-p.y0))[0],word=!!big&&Math.abs((big.y0+big.y1)/2-mid)<H*.2&&V.every(v=>v===big||v.y1-v.y0<(big.y1-big.y0)*.65);   // "מעבר" במרכז הריבוע
+    if(!word)for(const l of V.slice(0,2)){const t=await num(l,/^\d{1,5}$/),i=V.length>1?V.indexOf(l):(l.y0+l.y1)/2<mid?0:1;if(t){o.v[i]=+t.t;o.low[i]=t.low;(o.alt??=[])[i]=t.all.map(Number)}else o.low[i]=1}
+    // הזוג לא נותן רזרבה של 20: קוראים שוב בכמה גדלים ובמתיחה, שמפרידה ספרות צמודות
+    if(!word&&V.length>1&&(o.v[0]==null||o.v[1]==null||Math.abs(o.v[0]-o.v[1])!==20))for(let i=0;i<2;i++){const a=(o.alt??=[])[i]??=[];for(const[z,k,m]of[[38,1.35,'7'],[52,1.2,'8'],[30,1.5,'7'],[64,1.35,'8']]){await T.setParameters({tessedit_pageseg_mode:m,tessedit_char_whitelist:'0123456789'});const t=(await T.recognize(strip(g,w,h,V[i],z,k))).data.text.replace(/\D/g,'');if(/^\d{1,5}$/.test(t)&&!a.includes(+t))a.push(+t)}if(o.v[i]==null&&a.length){o.v[i]=a[0];o.low[i]=1}}
+    // מתוך הקריאות השונות של אותו מספר, עדיפה זו שנותנת רזרבה של 20
+    if(o.alt?.[0]&&o.alt[1]&&Math.abs(o.v[0]-o.v[1])!==20)for(const a of o.alt[0])if(Math.abs(o.v[0]-o.v[1])!==20)for(const c of o.alt[1])if(Math.abs(a-c)===20){o.low=[a!==o.v[0]?1:0,c!==o.v[1]?1:0];o.v=[a,c];break}
+    // רזרבה של 20 בדיוק מאשרת את שני המספרים; הפרש לא סביר מסמן את שניהם לבדיקה
+    if(o.v[0]!=null&&o.v[1]!=null){const z=Math.abs(o.v[0]-o.v[1]);if(z<5||z>45)o.low=[1,1]}
+    if(o.v[0]===20&&o.v[1]==null&&!o.low[1]||o.v[1]===20&&o.v[0]==null&&!o.low[0])o.v=[null,null];
+    out.push(o)}
+  // כותרת ומספרים שנרשמו מחוץ לריבועים
+  const page=async(x0,y0,x1,y1,psm,wl,f=1)=>{let c=canvas(x1-x0,y1-y0),z=c.getContext('2d'),I=z.createImageData(c.width,c.height);for(let j=0;j<c.height;j++)for(let i=0;i<c.width;i++){const v=g[(y0+j)*w+x0+i],k=(j*c.width+i)*4;I.data[k]=I.data[k+1]=I.data[k+2]=v>185?255:v;I.data[k+3]=255}z.putImageData(I,0,0);if(f!==1){const e=canvas(c.width*f,c.height*f),q=e.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(c,0,0,e.width,e.height);c=e}
+    await T.setParameters({tessedit_pageseg_mode:psm,tessedit_char_whitelist:wl||''});const{data}=await T.recognize(c);return{text:data.text,words:data.words.map(k=>({t:k.text,c:k.confidence,x0:k.bbox.x0+x0,x1:k.bbox.x1+x0,y0:k.bbox.y0+y0,y1:k.bbox.y1+y0}))}};
+  const top=Math.max(40,Math.round(R[0][0].y0-H*.3)),hd=[await page(0,0,w,top,'11'),await page(0,0,w,top,'6'),await page(0,0,w,top,'11','0123456789./'),await page(0,0,w,top,'11','',.65),await page(0,0,w,top,'6','',.65)],ht=hd.map(x=>x.text).join('\n');
+  const free=[];{const zone=seq.map(b=>[b.x0-H*.5,b.y0-H*.2,b.x1+H*.5,b.y1+H*1.02]),y0=top,p=await page(0,y0,w,h,'11','0123456789'),N=p.words.map(k=>({...k,t:k.t.replace(/\D/g,'')})).filter(k=>k.t&&!zone.some(z=>(k.x0+k.x1)/2>z[0]&&(k.x0+k.x1)/2<z[2]&&(k.y0+k.y1)/2>z[1]&&(k.y0+k.y1)/2<z[3]));
+    for(const k of N.filter(k=>/^\d{5,7}$/.test(k.t))){const m=(k.x0+k.x1)/2,kh=k.y1-k.y0,P=N.filter(z=>/^\d{1,5}$/.test(z.t)&&z!==k&&Math.abs((z.x0+z.x1)/2-m)<H&&z.y0<k.y0&&z.y0>k.y0-kh*6).sort((a,b)=>b.y0-a.y0).slice(0,2);if(P.length===2)free.push({box:{x0:Math.min(k.x0,...P.map(z=>z.x0)),x1:Math.max(k.x1,...P.map(z=>z.x1)),y0:Math.min(...P.map(z=>z.y0)),y1:k.y1},free:1,G:[{t:k.t}],v:P.map(z=>+z.t),low:[1,1]})}}
+  // איזה כבל: לפי הכותרת ולפי מספרי הגובים
+  const hn=[...new Set((ht.match(/\d{4,6}/g)||[]))],score=c=>out.reduce((a,o)=>a+(o.G.some(x=>c.g.includes(x.t))?1:0),0)+(hn.includes(String(c.n))?2.5:0);
+  const best=cables.map(c=>({c,s:score(c)})).sort((a,b)=>b.s-a.s)[0],cab=best&&best.s>=2?best.c:null;
+  const all=new Set([...cables.flatMap(c=>c.g),...known]),used=new Set;
+  [...out,...free].forEach(o=>{const e=o.G.find(x=>cab?.g.includes(x.t))||o.G.find(x=>all.has(x.t));if(e){o.g=e.t;o.sure=1;used.add(o.g)}});
+  [...out,...free].forEach(o=>{if(o.g||!o.G.length)return;const c=(cab?.g||[]).filter(x=>!used.has(x)).map(x=>({x,d:Math.min(...o.G.map(t=>ed(t.t,x)))})).sort((a,b)=>a.d-b.d);if(c[0]&&c[0].d<=2&&(!c[1]||c[1].d>c[0].d)&&!o.free){o.g=c[0].x;o.near=1;used.add(o.g)}else{o.g=[...o.G].sort((a,b)=>(b.t.length===6)-(a.t.length===6))[0].t;o.lowG=1}});
+  // השרשרת יכולה להתחיל מימין או משמאל: בוחרים את הכיוון שבו המידות עולות או יורדות ברצף
+  const jumps=A=>{const v=A.map(o=>o.v.find(x=>x!=null)).filter(x=>x!=null);let a=0,b=0;for(let i=1;i<v.length;i++)v[i]>v[i-1]?a++:b++;return Math.min(a,b)};
+  {let k=0;const alt=R.flatMap((r,i)=>{const z=out.slice(k,k+=r.length);return z.reverse()});const pl=A=>{const v=A.map(o=>cab?cab.g.indexOf(o.g):-1).filter(i=>i>=0);let a=0,b=0;for(let i=1;i<v.length;i++)v[i]>v[i-1]?a++:b++;return Math.min(a,b)};if(R.length>1&&jumps(alt)+pl(alt)<jumps(out)+pl(out))out.splice(0,out.length,...alt)}
+  let rows=out.filter(o=>o.g||o.v.some(x=>x!=null)||o.low.some(Boolean));
+  // גובים שנרשמו מחוץ לריבועים נכנסים לפי המידות שלהם
+  const mn=o=>Math.min(...o.v.filter(x=>x!=null)),me=rows.filter(o=>o.v[0]!=null&&o.v[1]!=null),up=me.length<2||mn(me[me.length-1])>=mn(me[0]);
+  for(const f of free){const old=rows.find(o=>o.g===f.g);if(old){if(old.v.every(x=>x==null)){old.v=f.v;old.low=[1,1]}continue}const k=rows.findIndex(o=>o.v.some(x=>x!=null)&&(up?mn(o)>mn(f):mn(o)<mn(f)));
+    let i=k<0?rows.length:k;while(i>0&&rows[i-1].v.every(x=>x==null)&&k>=0)i--;rows.splice(i,0,f)}
+  rows.forEach(o=>{if(o.v[0]!=null&&o.v[1]!=null)o.v.sort((a,b)=>up?a-b:b-a);const b=o.box,m=H*.12,y=Math.max(0,b.y0-m),x=Math.max(0,(b.x0+b.x1)/2-H*.95),cw=Math.min(w-x,H*1.9),ch=Math.min(h-y,b.y1-b.y0+m+(o.free?m:H*1.0)),c=canvas(cw*.8,ch*.8);c.getContext('2d').drawImage(cv,x,y,cw,ch,0,0,c.width,c.height);o.img=c.toDataURL('image/jpeg',.85)});
+  const V=rows.flatMap(o=>o.v).filter(x=>x!=null),act=V.length>1?Math.max(...V)-Math.min(...V):0,tot=(ht.match(/\d{2,5}/g)||[]).map(Number).filter(x=>act&&Math.abs(x-act)<=2).sort((a,b)=>Math.abs(a-act)-Math.abs(b-act))[0];
+  const drum=(ht.match(/\b[A-Z]{2}[- ]?\d{4,5}\b/)||[''])[0].replace(/[- ]/,'');let date='';for(const m of ht.matchAll(/(\d{1,2})\s?[./]\s?(\d{1,2})\s?[./]\s?(20\d\d|\d\d)\b/g)){const y=m[3].length===2?2000+ +m[3]:+m[3],t=new Date(y,m[2]-1,+m[1]);if(+m[2]<=12&&t.getDate()===+m[1]&&y>2020&&t<=Date.now()+864e5){date=`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;break}}
+  return{cable:cab?.n||null,heads:hn,drum,date,total:tot||null,rows:rows.map(({g,v,low,lowG,near,free,img,sure})=>({g,v,low:low.map(Boolean),lowG:!!lowG,near:!!near,free:!!free,img}))}}
+return{read}})();

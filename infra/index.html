@@ -102,11 +102,22 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <div class="row" style="margin-top:10px"><button class="b p" id="gs">חבר</button><span id="gm" role="status"></span></div>
 <div id="adm" hidden><h3>מחיקה</h3><button class="b" id="del">מחק ציר</button></div></section>
 </div></main>
+<style>
+#sk{border:0;padding:0;width:min(100%,760px);max-width:100%;max-height:100dvh;margin:auto;border-radius:14px;color:var(--ink);overflow:auto}#sk::backdrop{background:#063b4acc}
+@media(max-width:700px){#sk{height:100dvh;border-radius:0}}
+.skh{background:var(--deep);color:#fff;padding:14px 16px}.skh h2{overflow-wrap:anywhere}.skh p{margin:4px 0 0;color:var(--sun);font-weight:500}.sk2{padding:14px 16px;display:grid;gap:12px}
+#skw p{margin:0 0 8px;background:#fff3c4;color:#6b5000;border-radius:8px;padding:8px 12px;font-size:15px}.skc{display:flex;gap:10px;align-items:start;background:#dcecfa;color:#0d4f8a;border-radius:8px;padding:10px 12px;font-size:15px}.skc input{width:22px;height:22px;flex:none}
+.skr{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.skr img{width:112px;border-radius:6px;border:1px solid var(--line);display:block}
+.skr.bad{background:#ffe1e4;margin:0 -16px;padding:10px 16px}.ski{display:grid;grid-template-columns:1.35fr 1fr 1fr 44px;gap:6px;align-items:end}.ski input{padding:8px 6px}.ski input.lo{border:2px solid #e0182d}.ski .b{padding:0}.t2{margin:4px 0 0;font-size:14px;color:#9b0f1f}.skr:not(.bad) .t2{color:var(--mut)}
+.skf{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:8px}.skf .p{flex:1}
+</style>
+<dialog id="sk" aria-labelledby="skt"><div class="skh"><h2 id="skt"></h2><p id="skq" role="status"></p></div><div class="sk2"><div class="two"><label class="f">כבל<select id="skn"></select></label><label class="f">מספר תוף<input id="sk-drum"></label><label class="f">תאריך ביצוע<input id="sk-date" type="date"></label><label class="f">אורך כללי שנרשם<input id="sk-total" inputmode="numeric"></label></div><div id="skw"></div><div id="skb"></div></div><div class="skf"><button class="b p" id="sks">אשר ושמור במפה</button><button class="b" id="skx">ביטול</button></div></dialog>
 <div id="rp"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="parse.js?v=2312n"></script>
 <script src="sb.js?v=2312u"></script>
 <script src="fault.js?v=2312m"></script>
 <script src="otdr.js?v=2312a"></script>
-<script src="app.js?v=2412a"></script>
+<script src="read.js?v=2412b"></script>
+<script src="app.js?v=2412b"></script>
 </body></html>
