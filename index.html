@@ -7579,11 +7579,18 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
   const nextWork = k => { const d = new Date(k + 'T12:00:00'); do d.setDate(d.getDate() + 1); while (d.getDay() > 4); return iso(d); };   // מדלג על שישי ושבת
   // היום לפי שעון ישראל. עד 4 בבוקר – עדיין סוגרים את אתמול
   const curDay = () => new Date(Date.now() - 4 * 36e5).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' });
+  // 25.12: סגירה של יום חמישי מחזיקה את כל סוף השבוע – גם הפעלות עם תאריך שישי / שבת נספרות לראשון, עד שמבטלים את הסגירה.
+  // מחזיר את היום הסגור שמחזיק את k, או '' אם אין
+  const heldBy = k => {
+    const d = new Date(k + 'T12:00:00');
+    while (d.getDay() > 4) { d.setDate(d.getDate() - 1); if (days.has(iso(d))) return iso(d); }
+    return '';
+  };
   const isHot = r => /hot|הוט/i.test(String(r.company || '')) && !isMtRep(r);
   function hotDay(r) {
     let k = String(r.date || '').slice(0, 10);
-    if (!days.size || !/^\d{4}-\d{2}-\d{2}$/.test(k) || !isHot(r) || !days.has(k) || !acts([r])) return k;
-    for (let i = 0; i < 400 && days.has(k) && +r.id > +days.get(k).last_report_id; i++) k = nextWork(k);
+    if (!days.size || !/^\d{4}-\d{2}-\d{2}$/.test(k) || !isHot(r) || !(days.has(k) || heldBy(k)) || !acts([r])) return k;
+    for (let i = 0; i < 400 && (heldBy(k) || (days.has(k) && +r.id > +days.get(k).last_report_id)); i++) k = nextWork(k);
     return k;
   }
   const shifted = r => { const k = hotDay(r); return k && k !== String(r.date || '').slice(0, 10) ? { ...r, date: k } : r; };
@@ -7623,7 +7630,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
     if (busy) return; busy = true;
     try {
       await loadDays(); await reloadReports(); refresh();   // קודם מרעננים – נסגר בדיוק מה שרואים על המסך
-      const k = curDay(); if (days.has(k)) { showToast('היום כבר נסגר'); return; }
+      const k = curDay(); if (days.has(k) || heldBy(k)) { showToast('היום כבר נסגר'); return; }
       const last = allReports.reduce((m, r) => Math.max(m, +r.id || 0), 0), rows = ofDay(k), nx = nextWork(k), T = sumTxt(rows);
       if (!(await dlg({ title: `לסגור את ${wd(k)} ${dm(k)}?`, text: `ביום הזה יש ${rows.length} דיווחי HOT, מתוכם ${T.a} הפעלות, סה״כ ${T.u} יח״ד${T.no}. כל הפעלת HOT שתיכנס מעכשיו תיספר ל${wd(nx)} ${dm(nx)}. שאר הדיווחים נשארים בתאריך הביצוע.`, ok: 'סגור את היום' }))) return;
       const r = await api(`${SB}/rest/v1/rpc/hot_day_close`, { method: 'POST', body: JSON.stringify({ p_day: k, p_last_id: last }) });
@@ -7635,8 +7642,8 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
   async function reopenDay() {
     if (busy) return; busy = true;
     try {
-      const k = curDay();
-      if (!(await dlg({ title: 'לבטל את סגירת היום?', text: `הפעלות שעברו ליום הבא יחזרו להיספר ל${wd(k)} ${dm(k)}.`, ok: 'בטל את הסגירה', danger: true }))) return;
+      const t = curDay(), h = heldBy(t), k = h || t;
+      if (!(await dlg({ title: h ? `לבטל את סגירת ${wd(k)}?` : 'לבטל את סגירת היום?', text: h ? `כל הפעלה תחזור להיספר לתאריך הביצוע שלה: הפעלות של ${wd(t)} ל-${dm(t)}, והפעלות שנקלטו אחרי הסגירה ב${wd(k)} ל-${dm(k)}.` : `הפעלות שעברו ליום הבא יחזרו להיספר ל${wd(k)} ${dm(k)}.`, ok: 'בטל את הסגירה', danger: true }))) return;
       const r = await api(`${SB}/rest/v1/rpc/hot_day_reopen`, { method: 'POST', body: JSON.stringify({ p_day: k }) });
       await loadDays(); refresh(); showToast(r.ok ? 'הסגירה בוטלה – היום פתוח' : 'הביטול נכשל – נסה שוב');
     } catch (e) { showToast('הביטול נכשל – בדוק חיבור לאינטרנט'); } finally { busy = false; }
@@ -7667,7 +7674,12 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
     }
     if (!can) return;
     const k = curDay(), c = days.get(k), rows = ofDay(k), T = sumTxt(rows), sum = `${rows.length} דיווחים, ${T.a} הפעלות · <strong class="hd-u">${T.u} יח״ד</strong>${T.no}`;
-    if (c) {
+    const h = heldBy(k);
+    if (h) {   // שישי / שבת אחרי שסגרו את חמישי
+      const nx = nextWork(k), S = sumTxt(ofDay(nx)), y = new Date(Date.now() - 864e5).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' });
+      bar.className = 'closed';   // השרת מאפשר ביטול רק עד יום אחרי הסגירה
+      bar.innerHTML = `<b>✓ HOT: ${wd(h)} ${dm(h)} נסגר</b><span>גם הפעלות של ${wd(k)} נספרות ל${wd(nx)} ${dm(nx)} · עד עכשיו ${S.a} הפעלות · <strong class="hd-u">${S.u} יח״ד</strong>${S.no}</span>${h >= y ? '<button type="button" class="btn sm" id="hd-undo">ביטול הסגירה</button>' : ''}`;
+    } else if (c) {
       const nx = nextWork(k), mv = reports.filter(r => !isTestRep(r) && isHot(r) && +r.id > +c.last_report_id && hotDay(r) === nx).length;
       bar.className = 'closed';
       bar.innerHTML = `<b>✓ יום HOT ${dm(k)} נסגר ב-${hm(c.closed_at)}</b><span>${c.closed_name ? 'סגירה: ' + esc(c.closed_name) + ' · ' : ''}${sum} · ${mv ? (mv === 1 ? 'הפעלה אחת שהגיעה אחרי נספרת ל-' : mv + ' הפעלות שהגיעו אחרי נספרות ל-') + dm(nx) : 'הפעלות חדשות ייספרו ל-' + dm(nx)}</span><button type="button" class="btn sm" id="hd-undo">ביטול הסגירה</button>`;
