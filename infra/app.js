@@ -11,7 +11,9 @@ const rid=n=>cur+'_'+n,rep=n=>{const r=reps[rid(n)]||{};if(!r.gs||!P)return r;co
 // המידות שמורות לפי סדר הגובים, ולצידן רשימת הגובים (gs). אם הסקיצה השתנתה, כל מידה חוזרת לגוב שלה; מידה של גוב שירד נשמרת ב-mx
 const fitM=(r,g)=>{const o=r.gs.split('|').map((g,i)=>({g,v:r.m?.[i]})).concat(Object.entries(r.mx||{}).map(([g,v])=>({g,v}))).filter(x=>x.v),m={},mx={};g.forEach((n,i)=>{const k=o.findIndex(x=>x.g===n);if(k>=0)m[i]=o.splice(k,1)[0].v});o.forEach(x=>mx[x.g]=x.v);return{m,mx,gs:g.join('|')}};
 const timers={},busy={};
-async function flush(id){if(busy[id]){busy[id]=2;return}busy[id]=1;try{await db.doc('reports/'+id).set(reps[id])}catch(e){say('השמירה נכשלה. בדוק חיבור ונסה שוב.')}const again=busy[id]===2;busy[id]=0;if(again)flush(id)}
+async function flush(id){if(!reps[id]){delete bad[id];return}if(busy[id]){busy[id]=2;return}busy[id]=1;try{await db.doc('reports/'+id).set(reps[id]);if(bad[id]){delete bad[id];if(!Object.keys(bad).length)say('החיבור חזר, והכול נשמר.')}}catch(e){bad[id]=1;say('השמירה נכשלה. אל תסגור את הדף, מנסה שוב לבד.');clearTimeout(timers[id]);timers[id]=setTimeout(()=>{delete timers[id];flush(id)},8000)}const again=busy[id]===2;busy[id]=0;if(again&&!timers[id])flush(id)}
+// 25.12: שינוי שעוד לא הגיע לשרת – הדפדפן שואל לפני יציאה מהדף. שמירה שנכשלה חוזרת לבד כל 8 שניות (bad)
+const bad={};addEventListener('beforeunload',e=>{if(db&&(Object.keys(timers).length||Object.values(busy).some(Boolean))){Object.keys(timers).forEach(id=>{clearTimeout(timers[id]);delete timers[id];flush(id)});e.preventDefault();e.returnValue=''}});
 let OC={};
 function put(n,ch){OC={};const id=rid(n);if(ch.m&&P&&cab(n))ch={mx:rep(n).mx||{},...ch,gs:cab(n).g.join('|')};reps[id]={...reps[id],...ch,p:cur,n};if(db){clearTimeout(timers[id]);timers[id]=setTimeout(()=>{delete timers[id];flush(id)},500)}else ls.set('hs-reps',JSON.stringify(reps));paint()}
 const list=()=>Object.entries(projs).map(([k,v])=>({...v,id:k})).sort((a,b)=>(b.created||0)-(a.created||0));
