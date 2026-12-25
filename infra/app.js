@@ -628,7 +628,7 @@ let syT=0;document.addEventListener('visibilitychange',()=>{if(document.hidden||
 /* דוח ביצוע ליזם: נבנה מהנתונים שעל המסך. בלי שמות צוותים ובלי הערות פנימיות, ובלי דיווחי בדיקה או דיווחים שלא אושרו */
 {
   // קלוז'ר נכנס לדוח רק אם סומן ידנית או שהדיווח של הטכנאי אושר
-  const okJ=j=>{const x=reps[cur+'_j'+j.g];return x?.fin?!repOf(x)?.rej:(a=>!!a&&a.ok&&!a.test)(auto(j.g))};
+  const okJ=j=>{const x=reps[cur+'_j'+j.g];return x?.fin?(r=>!r||r.ok)(repOf(x)):(a=>!!a&&a.ok&&!a.test)(auto(j.g))};
   const len=c=>actual(c)||c.total,ltr=s=>`<bdi dir="ltr">${s}</bdi>`,sum=(A,f)=>A.reduce((t,x)=>t+(+f(x)||0),0),m1=n=>(n/1000).toFixed(1),z=(a,b)=>b?Math.round(a/b*100):0;
   function issues(){const o=[];P.cables.forEach(c=>{const r=rep(c.n);if(did(c)){if(!actual(c))o.push(`כבל ${c.n}: הושחל בלי מידות, לכן נספר לפי התכנון`);else if(+r.total>200&&Math.abs(r.total-actual(c))>5)o.push(`כבל ${c.n}: בסקיצה כתוב ${num(r.total)} מ׳, מהמידות יוצא ${num(actual(c))} מ׳`)}else if(stat(c)==='part'&&Object.keys(r.m||{}).length)o.push(`כבל ${c.n}: יש מידות אבל חסרה מידה בגוב הראשון או האחרון, לכן הוא מופיע "בביצוע" ולא נספר`)});
     const k=chk().filter(x=>did(x.c)&&!/במפה כ-/.test(x.t));k.forEach(x=>o.push(`כבל ${x.c.n}, גוב ${x.g}: ${x.t}`));
