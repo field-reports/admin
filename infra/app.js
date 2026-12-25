@@ -597,7 +597,7 @@ $('imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)re
   await load(j.id);$('add').hidden=true;$('amsg').textContent='';say(`הציר יובא: ${j.project.cables.length} כבלים, ${(j.items||[]).length} דיווחים.`)}catch(x){t(x?.message||'הקובץ לא נקלט. צריך קובץ ייצוא של מפת השחלות.')}};
 // דיווח שאושר נשמר בקלוז'ר עצמו, כדי שהסימון יישאר גם אחרי מחיקת הדיווח
 function keep(){if(!ready||!P)return;joints().forEach(j=>{const a=auto(j.g);if(a&&a.ok&&!a.test&&!reps[cur+'_j'+j.g]?.fin){const w=wkOf(j.g);put('j'+j.g,{fin:true,...(j.x?{add:true}:{}),date:a.date,team:a.team,report:a.id,wk:w.wk,size:w.size,fus:w.fus,br:w.br,sp:w.sp,...(a.gps&&!jr(j.g).loc?{loc:a.gps}:{})})}})}
-async function sync(){try{AUTO=await Infra.closures();if(document.body.classList.contains('ov'))paintOv();$('sy').textContent='עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});keep();paint()}catch(e){$('sy').textContent='הדיווחים לא נטענו'}}
+async function sync(){try{AUTO=await Infra.closures();if(document.body.classList.contains('ov'))paintOv();$('sy').textContent='עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});keep();paint()}catch(e){$('sy').textContent='הדיווחים לא נטענו'+(e?.status?` (שגיאה ${e.status})`:'')}}
 $('rf').onclick=()=>{$('sy').textContent='מרענן…';sync()};setInterval(()=>document.hidden||sync(),300000);
 /* ---------- start ---------- */
 (async()=>{$('home').href=Infra.HOME;$('bdg').hidden=!Infra.TEST;const want=ls.get('hs-cur');let s;try{s=await Infra.start()}catch{say('אין חיבור לשרת. רענן את הדף.');return}

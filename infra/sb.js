@@ -68,7 +68,10 @@ const Infra = (() => {
   }
   const iso = s => { s = String(s || ''); let m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s); if (m) return m[0]; m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(s); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
   async function closures() {
-    const out = []; for (let off = 0; off < 20000; off += 1000) { const p = await (await must(await api(`/rest/v1/reports?select=report_id,date,created_at,company,contractor_name,city,approval_status,details&order=id.desc&limit=1000&offset=${off}`))).json(); p.forEach(r => { const c = closureOf(r); if (c) out.push(c); }); if (p.length < 1000) break; }
+    // 25.12: בלי created_at – כנראה אין עמודה כזו בטבלת הדיווחים, והשרת דוחה אז את כל הבקשה. אם עמודה אחרת תחסר, מבקשים את כל העמודות
+    let cols = 'report_id,date,company,contractor_name,city,approval_status,details';
+    const page = off => api(`/rest/v1/reports?select=${cols}&order=id.desc&limit=1000&offset=${off}`);
+    const out = []; for (let off = 0; off < 20000; off += 1000) { let r = await page(off); if (r.status === 400 && cols !== '*') { cols = '*'; r = await page(off); } const p = await (await must(r)).json(); p.forEach(r => { const c = closureOf(r); if (c) out.push(c); }); if (p.length < 1000) break; }
     return out;
   }
   async function start() {
