@@ -45,7 +45,8 @@ const Infra = (() => {
     collection: col,
     doc: p => { const i = p.indexOf('/'), c = p.slice(0, i), id = p.slice(i + 1); return {
       set: async d => { await must(await api(`/rest/v1/${T[c]}?on_conflict=id`, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(c === 'reports' ? { id, project_id: d.p, data: d } : { id, data: d }) })); },
-      delete: async () => { await must(await api(`/rest/v1/${T[c]}?id=eq.${E(id)}`, { method: 'DELETE' })); } }; }
+      delete: async () => { const r = await must(await api(`/rest/v1/${T[c]}?id=eq.${E(id)}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } }));
+        if (c === 'projects' && !(await r.json().catch(() => [])).length) throw Object.assign(Error('denied'), { status: 403 }); } }; }   // השרת חוסם בשקט מי שאינו מנהל מערכת
   };
   const ext = { 'application/json': 'json', 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
   const files = {
@@ -53,6 +54,12 @@ const Infra = (() => {
     delete: async id => { await must(await api(`/storage/v1/object/infra/${id}`, { method: 'DELETE' })); },
     get: async id => must(await api(`/storage/v1/object/authenticated/infra/${id}`)),
     link: async id => { const j = await (await must(await api(`/storage/v1/object/sign/infra/${id}`, { method: 'POST', body: JSON.stringify({ expiresIn: 600 }) }))).json(); return SB + '/storage/v1' + (j.signedURL || j.signedUrl); }
+  };
+
+  // 25.12 עותק גיבוי של כל מפה (infra_map_copies). בלי הטבלה, או בלי חיבור – פשוט לא קורה כלום
+  const copies = {
+    have: async () => new Set((await (await must(await api('/rest/v1/infra_map_copies?select=project_id,asset&limit=1000'))).json()).map(x => x.project_id + '|' + x.asset)),
+    add: async (project_id, asset, name, data) => { await must(await api('/rest/v1/infra_map_copies?on_conflict=project_id,asset', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ project_id, asset, name, data }) })); }
   };
 
   /* קלוז'רים מתוך דיווחי הטכנאים באפליקציה: מספר גוב -> הדיווח. נספרת עבודת קלוז'ר (הקמות / לקוח עסקי / ציר הזנה) שהמיקום שלה "גוב".
@@ -79,7 +86,7 @@ const Infra = (() => {
     if (!valid(S) || locked()) { leave(); return new Promise(() => {}); } put('dash_seen', String(Date.now()));
     const r = await (await must(await api(`/rest/v1/profiles?select=role,dept&id=eq.${E(claims(S.access_token).sub)}`))).json(), u = r[0] || {};
     if (!(u.role === 'admin' || (u.role === 'manager' && u.dept !== 'hotmt'))) { leave(); return new Promise(() => {}); }
-    return { db, files };
+    return { db, files, admin: u.role === 'admin' };
   }
-  return { start, files, closures, closureOf, TEST, HOME };
+  return { start, files, copies, closures, closureOf, TEST, HOME };
 })();

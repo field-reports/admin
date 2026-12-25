@@ -10,7 +10,7 @@ const say=t=>$('msg').textContent=t;
 const rid=n=>cur+'_'+n,rep=n=>{const r=reps[rid(n)]||{};if(!r.gs||!P)return r;const c=cab(n);return c&&r.gs!==c.g.join('|')?{...r,...fitM(r,c.g)}:r};
 // המידות שמורות לפי סדר הגובים, ולצידן רשימת הגובים (gs). אם הסקיצה השתנתה, כל מידה חוזרת לגוב שלה; מידה של גוב שירד נשמרת ב-mx
 const fitM=(r,g)=>{const o=r.gs.split('|').map((g,i)=>({g,v:r.m?.[i]})).concat(Object.entries(r.mx||{}).map(([g,v])=>({g,v}))).filter(x=>x.v),m={},mx={};g.forEach((n,i)=>{const k=o.findIndex(x=>x.g===n);if(k>=0)m[i]=o.splice(k,1)[0].v});o.forEach(x=>mx[x.g]=x.v);return{m,mx,gs:g.join('|')}};
-const timers={},busy={};
+const timers={},busy={};let isAdm=false;   // מחיקת ציר – רק מנהל מערכת
 async function flush(id){if(!reps[id]){delete bad[id];return}if(busy[id]){busy[id]=2;return}busy[id]=1;try{await db.doc('reports/'+id).set(reps[id]);if(bad[id]){delete bad[id];if(!Object.keys(bad).length)say('החיבור חזר, והכול נשמר.')}}catch(e){bad[id]=1;say('השמירה נכשלה. אל תסגור את הדף, מנסה שוב לבד.');clearTimeout(timers[id]);timers[id]=setTimeout(()=>{delete timers[id];flush(id)},8000)}const again=busy[id]===2;busy[id]=0;if(again&&!timers[id])flush(id)}
 // 25.12: שינוי שעוד לא הגיע לשרת – הדפדפן שואל לפני יציאה מהדף. שמירה שנכשלה חוזרת לבד כל 8 שניות (bad)
 const bad={};addEventListener('beforeunload',e=>{if(db&&(Object.keys(timers).length||Object.values(busy).some(Boolean))){Object.keys(timers).forEach(id=>{clearTimeout(timers[id]);delete timers[id];flush(id)});e.preventDefault();e.returnValue=''}});
@@ -22,7 +22,7 @@ const meta=()=>projs[cur]||{name:''};
 const liteOf=P=>({c:P.cables.map(c=>[c.n,c.route,c.g.length-1,c.total]),j:jointsOf(P).map(j=>[j.g,j.n])});
 async function saveProj(id,name,data,extra={},keepPrev=false){seen[id]=data;const m={...projs[id],name,created:projs[id]?.created||Date.now(),lite:liteOf(data),...extra};
   if(assets){const u=await assets.upload(new Blob([JSON.stringify(data)],{type:'application/json'}));const old=m.asset;m.asset=u.id;projs[id]=m;await db.doc('projects/'+id).set(m);if(m.prev&&m.prev!==old)assets.delete(m.prev).catch(()=>{});if(keepPrev&&old){m.prev=old;await db.doc('projects/'+id).set(m)}else{if(m.prev){delete m.prev;await db.doc('projects/'+id).set(m)}if(old)assets.delete(old).catch(()=>{})}}
-  else projs[id]=m;return!!assets}
+  else projs[id]=m;if(assets)bakSoon();return!!assets}
 async function load(id){document.body.classList.remove('ov');if(!projs[id])id=list()[0]?.id||'';cur=id;if(!id){P=null;document.body.classList.add('empty');$('add').hidden=false;$('ttl').textContent='מפת השחלות';$('pick').hidden=true;return}document.body.classList.remove('empty');ls.set('hs-cur',cur);const m=meta(),key=m.asset||cur;
   if(!seen[cur]||seen[cur].k&&seen[cur].k!==key){const r=await Infra.files.get(m.asset);const j=await r.json();j.k=key;seen[cur]=j}
   P=seen[cur];if(xund?.id!==cur)$('xt').textContent='';open=null;openJ=null;flt='';fltJ='';$('q').value='';$('la').innerHTML='';document.body.classList.remove('empty');build();map.invalidateSize();fit();if((projs[cur].lite?.c?.[0]||[]).length<4)setP({lite:liteOf(P)})}
@@ -138,7 +138,7 @@ function build(){OC={};oid='';unP();clearF();clearG();
   gov=L.layerGroup(Object.values(M).map(([x,p])=>L.circleMarker(ll(p),{renderer:rt,radius:4,color:'#0a5f9e',weight:2,fillColor:'#fff',fillOpacity:1}).on('click',e=>{L.DomEvent.stop(e);L.popup().setLatLng(ll(p)).setContent(`<div class="pj" style="width:auto"><h3>גוב ${esc(x)}</h3><div class="row"><button class="b" data-j="addj" data-g="${esc(x)}">בוצע כאן קלוז'ר</button>${waze(p)}</div></div>`).openOn(map)}).bindTooltip(esc(x),{permanent:true,direction:'top',offset:[0,-4],className:'g'})));
   mkS='';syncMk();
   box=L.latLngBounds(P.cables.flatMap(c=>c.p.filter(Boolean).map(ll)));fit();
-  $('pick').hidden=list().length<2;$('all').hidden=false;$('pick').replaceChildren(...list().map(p=>new Option(p.name,p.id,false,p.id===cur)));$('ttl').textContent=meta().name;$('adm').hidden=false;$('del').textContent='מחק ציר';go2('cab');
+  $('pick').hidden=list().length<2;$('all').hidden=false;$('pick').replaceChildren(...list().map(p=>new Option(p.name,p.id,false,p.id===cur)));$('ttl').textContent=meta().name;$('adm').hidden=!isAdm;$('del').textContent='מחק ציר';go2('cab');
   $('gm').textContent=projs[cur]?.geo?'מחובר':'';$('co').value=projs[cur]?.company||'';$('fr').value=projs[cur]?.from||'';paint();zoomed();
 }
 // כיתוב ליד קלוז'ר: מספר הגוב, ומה בוצע בו
@@ -516,7 +516,10 @@ $('cp').onclick=()=>{const N={plan:'ממתין',part:'חלקי',wait:'הושחל
 $('gs').onclick=async()=>{const t=x=>$('gm').textContent=x,rd=(g,l)=>{const c=P.cables.find(c=>c.g.includes(g)&&c.p[c.g.indexOf(g)]),m=l.match(/(-?\d{1,2}\.\d{3,})[^\d-]+(-?\d{1,3}\.\d{3,})/);return c&&m?{g,p:c.p[c.g.indexOf(g)],lat:+m[1],lon:+m[2]}:null},a=rd($('g1').value.trim(),$('l1').value),b=rd($('g2').value.trim(),$('l2').value);
   if(!a||!b||a.g===b.g)return t('צריך שני גובים שונים מהציר, עם מיקום לכל אחד.');const w=Math.hypot((b.lon-a.lon)*Math.cos(a.lat*Math.PI/180)*111320,(b.lat-a.lat)*110870),v=Math.hypot(b.p[0]-a.p[0],b.p[1]-a.p[1]);
   if(Math.abs(w/v-1)>.03)return t(`המרחק לא מתאים: במפה ${fmt(v)} מ׳, לפי המיקומים ${fmt(w)} מ׳. בדוק את המספרים.`);projs[cur]={...projs[cur],name:meta().name,geo:{a,b}};if(db)try{await db.doc('projects/'+cur).set(projs[cur])}catch{return t('השמירה נכשלה.')}build();t('מחובר. לחץ על גוב במפה כדי לנווט.')};
-$('del').onclick=async()=>{const b=$('del');if(b.textContent==='מחק ציר'){b.textContent='בטוח? הדיווחים יימחקו';return}const id=cur,a=projs[id]?.asset;try{if(db){for(const k of Object.keys(reps).filter(k=>k.startsWith(id+'_')))await db.doc('reports/'+k).delete();for(const k of Object.keys(reps).filter(k=>k.startsWith(id+'_'))){if(reps[k].file)await assets.delete(reps[k].file).catch(()=>{});delete reps[k]}await db.doc('projects/'+id).delete();if(a)await assets.delete(a).catch(()=>{})}delete projs[id];if(list().length>1)overview();else await load('');say('הציר נמחק.')}catch{say('המחיקה נכשלה.')}};
+$('del').onclick=async()=>{const b=$('del');if(!isAdm)return;if(b.textContent==='מחק ציר'){b.textContent='בטוח? הדיווחים יימחקו';return}const id=cur,a=projs[id]?.asset,K=Object.keys(reps).filter(k=>k.startsWith(id+'_'));try{if(db){await db.doc('projects/'+id).delete();for(const k of K){clearTimeout(timers[k]);delete timers[k];if(reps[k]?.file)await assets.delete(reps[k].file).catch(()=>{});delete reps[k]}if(a)await assets.delete(a).catch(()=>{})}delete projs[id];if(list().length>1)overview();else await load('');say('הציר נמחק.')}catch(e){say(e?.status===403?'רק מנהל מערכת יכול למחוק ציר.':'המחיקה נכשלה.')}};
+// 25.12 עותק גיבוי לכל מפה שעוד אין לה: פעם אחת אחרי הכניסה, ושוב אחרי כל שמירה של מפה
+let bkT=0,bkOn=false;const bakSoon=(ms=4000)=>{clearTimeout(bkT);bkT=setTimeout(bak,ms)};
+async function bak(){if(bkOn||!db)return;bkOn=true;try{const H=await Infra.copies.have();for(const p of list()){if(!p.asset||H.has(p.id+'|'+p.asset))continue;try{const j=seen[p.id]?.k===p.asset?{...seen[p.id]}:await(await Infra.files.get(p.asset)).json();delete j.k;await Infra.copies.add(p.id,p.asset,p.name,j)}catch{}}}catch{}bkOn=false}
 /* ---------- all projects ---------- */
 function sumOf(id){const l=projs[id].lite||{c:[],j:[]},ok=new Set;let km=0,all=0,last='';l.c.forEach(([n,rt0,z,tt])=>{const x=reps[id+'_'+n]||{},m=x.m||{},has=i=>m[i]&&(m[i][0]!=null||m[i][1]!=null);const v=Object.values(m).flat().filter(y=>y!=null),dn=x.done||(has(0)&&has(z)),rt=dn&&v.length>1?Math.max(...v)-Math.min(...v):tt||rt0;all+=rt;if(dn){ok.add(n);km+=rt;if((x.date||'')>last)last=x.date}});
   const X=Object.keys(reps).filter(k=>k.startsWith(id+'_j')&&reps[k].add&&!l.j.some(j=>id+'_j'+j[0]===k)).map(k=>[k.slice(id.length+2),isS(k)&&reps[k].xn?.length?[]:['']]),LJ=[...l.j,...X];let fj=0,rd=0;LJ.forEach(([g,n])=>{const x=reps[id+'_j'+g]||{},a=x.fin?null:auto(g,id);if(x.fin||a){fj++;const d=x.date||a?.date||'';if(d>last)last=d}else if([...n,...(x.xn||[])].every(k=>ok.has(k)))rd++});return{c:l.c.length,ok:ok.size,km,all,j:LJ.length,fj,rd,last}}
@@ -622,7 +625,7 @@ $('rf').onclick=()=>{$('sy').textContent='מרענן…';sync()};setInterval(()=
 let syT=0;document.addEventListener('visibilitychange',()=>{if(document.hidden||!ready||Date.now()-syT<5000)return;syT=Date.now();sync()});
 /* ---------- start ---------- */
 (async()=>{$('home').href=Infra.HOME;$('bdg').hidden=!Infra.TEST;const want=ls.get('hs-cur');let s;try{s=await Infra.start()}catch{say('אין חיבור לשרת. רענן את הדף.');return}
-  db=s.db;assets=s.files;const got={p:0,r:0};
+  db=s.db;assets=s.files;isAdm=!!s.admin;bakSoon(15000);const got={p:0,r:0};
   const bad=e=>{say(e?.status===404||/infra_/.test(e?.body||'')?'צריך להריץ קודם את הקובץ supabase_infra.sql ב-Supabase.':'החיבור לנתונים נפל. מנסה שוב לבד.')};
   const go=async()=>{if(!got.p||!got.r||ready)return;ready=true;try{if(list().length>1&&!projs[want])overview();else await load(want)}catch{say('הציר לא נטען. רענן את הדף.')}sync()};
   db.collection('projects').onSnapshot(x=>{projs=Object.fromEntries(x.docs.map(d=>[d.id,d.data()]));got.p=1;if(ready&&document.body.classList.contains('ov'))paintOv();if(P){$('pick').hidden=list().length<2;$('all').hidden=false;$('pick').replaceChildren(...list().map(p=>new Option(p.name,p.id,false,p.id===cur)))}go()},bad);
