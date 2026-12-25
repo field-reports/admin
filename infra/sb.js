@@ -71,7 +71,7 @@ const Infra = (() => {
     if (!isCl || w.loc !== 'גוב' || (r.company === 'HOT' && wk !== 'ציר הזנה')) return null;   // HOT הקמות: המספר הוא מספר קלוז'ר, לא גוב
     const g = String(w.locNum || '').replace(/\D/g, ''); if (g.length < 5) return null;
     return { g, id: String(r.report_id || ''), date: iso(r.date) || String(r.created_at || '').slice(0, 10), team: r.contractor_name || '', company: r.company || '', city: r.city || '', gps: d.gps && +d.gps.latitude && +d.gps.longitude ? [+(+d.gps.latitude).toFixed(6), +(+d.gps.longitude).toFixed(6)] : null, kind: String(w.ct || ''), fus: String(w.fus || '').replace(/\D/g, ''),
-      cb: (Array.isArray(w.cables) ? w.cables : []).filter(c => c && c.n).map(c => ({ n: String(c.n), t: String(c.t || '') })), fq: String(w.fbq || ''), fs: (Array.isArray(w.fbs) ? w.fbs : []).filter(s => s && s.at && s.bt), win: w.win === 'חלון' || w.win === 'כן', to: w.win === 'לא' || w.win === 'ללא חלון' ? '' : String(w.fbto || ''),   // win = הטכנאי סימן חלון (כן / לא = הנוסח הקודם)
+      cb: (Array.isArray(w.cables) ? w.cables : []).filter(c => c && c.n).map(c => ({ n: String(c.n), t: String(c.t || '') })), fq: String(w.fbq || ''), fs: (Array.isArray(w.fbs) ? w.fbs : []).filter(s => s && s.at && s.bt), win: w.win === 'חלון' || w.win === 'כן', to: String(w.fbto || ''),   // win = הטכנאי סימן חלון (כן / לא = הנוסח הקודם)
        ok: r.approval_status === 'approved', rej: r.approval_status === 'rejected', test: !!d.test };
   }
   const iso = s => { s = String(s || ''); let m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s); if (m) return m[0]; m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(s); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
