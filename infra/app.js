@@ -599,6 +599,8 @@ $('imp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)re
 function keep(){if(!ready||!P)return;joints().forEach(j=>{const a=auto(j.g);if(a&&a.ok&&!a.test&&!reps[cur+'_j'+j.g]?.fin){const w=wkOf(j.g);put('j'+j.g,{fin:true,...(j.x?{add:true}:{}),date:a.date,team:a.team,report:a.id,wk:w.wk,size:w.size,fus:w.fus,br:w.br,sp:w.sp,...(a.gps&&!jr(j.g).loc?{loc:a.gps}:{})})}})}
 async function sync(){try{AUTO=await Infra.closures();if(document.body.classList.contains('ov'))paintOv();$('sy').textContent='עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});keep();paint()}catch(e){$('sy').textContent='הדיווחים לא נטענו'+(e?.status?` (שגיאה ${e.status})`:'')}}
 $('rf').onclick=()=>{$('sy').textContent='מרענן…';sync()};setInterval(()=>document.hidden||sync(),300000);
+// 25.12: חזרה ללשונית – מושכים דיווחים מיד, ולא מחכים לסבב הבא (לא יותר מפעם ב-5 שניות)
+let syT=0;document.addEventListener('visibilitychange',()=>{if(document.hidden||!ready||Date.now()-syT<5000)return;syT=Date.now();sync()});
 /* ---------- start ---------- */
 (async()=>{$('home').href=Infra.HOME;$('bdg').hidden=!Infra.TEST;const want=ls.get('hs-cur');let s;try{s=await Infra.start()}catch{say('אין חיבור לשרת. רענן את הדף.');return}
   db=s.db;assets=s.files;const got={p:0,r:0};
