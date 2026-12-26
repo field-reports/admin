@@ -139,7 +139,7 @@ function build(){OC={};oid='';unP();clearF();clearG();
   P.cables.forEach(c=>{const seg=c.path.filter(Boolean).map(s=>s.map(ll));cas[c.n]=L.polyline(seg,{renderer:rt,weight:11,color:'#fff',interactive:false}).addTo(G)});
   P.cables.forEach(c=>{const seg=c.path.filter(Boolean).map(s=>s.map(ll)),mid=seg[seg.length>>1];lines[c.n]=L.polyline(seg,{renderer:rt,weight:6}).addTo(G).on('click',()=>show(c.n,true));
     if(mid)lines[c.n].tip=L.tooltip({permanent:true,direction:'center',className:'k',offset:[0,0]}).setLatLng(mid[mid.length>>1]).setContent(String(c.n));c.g.forEach((x,i)=>{if(c.p[i])M[x+'|'+c.p[i]]=[x,c.p[i]]})});
-  gov=L.layerGroup(Object.values(M).map(([x,p])=>L.circleMarker(ll(p),{renderer:rt,radius:4,color:'#0a5f9e',weight:2,fillColor:'#fff',fillOpacity:1}).on('click',e=>{L.DomEvent.stop(e);L.popup().setLatLng(ll(p)).setContent(`<div class="pj" style="width:auto"><h3>גוב ${esc(x)}</h3><div class="row"><button class="b" data-j="addj" data-g="${esc(x)}">בוצע כאן קלוז'ר</button>${waze(p)}</div></div>`).openOn(map)}).bindTooltip(esc(x),{permanent:true,direction:'top',offset:[0,-4],className:'g'})));
+  gov=L.layerGroup(Object.values(M).map(([x,p])=>L.circleMarker(ll(p),{renderer:rt,radius:4,color:'#0a5f9e',weight:2,fillColor:'#fff',fillOpacity:1}).on('click',e=>{L.DomEvent.stop(e);L.popup().setLatLng(ll(p)).setContent(`<div class="pj" style="width:auto"><h3>גוב ${esc(x)}</h3><div class="row"><button class="b" data-j="addj" data-g="${esc(x)}">בוצע כאן קלוז'ר</button><button class="b" data-st="new" data-g="${esc(x)}">חבר לאתר</button>${waze(p)}</div></div>`).openOn(map)}).bindTooltip(esc(x),{permanent:true,direction:'top',offset:[0,-4],className:'g'})));
   mkS='';syncMk();
   box=L.latLngBounds(P.cables.flatMap(c=>c.p.filter(Boolean).map(ll)));fit();
   $('pick').hidden=list().length<2;$('all').hidden=false;$('pick').replaceChildren(...list().map(p=>new Option(p.name,p.id,false,p.id===cur)));$('ttl').textContent=meta().name;$('adm').hidden=!isAdm;$('del').textContent='מחק ציר';go2('cab');
@@ -161,7 +161,7 @@ const JN0=j=>j.x?(j.n.length?`לא תוכנן, באמצע כבל ${j.n.join(', '
 const JN=j=>j.sub?(j.n.length?`קלוז'ר נוסף באותו גוב · כבל ${j.n.join(', ')}`:"קלוז'ר נוסף באותו גוב · עוד לא נבחרו כבלים"):j.e?JN0({...j,n:j.n.filter(n=>!j.e.includes(n))})+` · נוסף כבל ${j.e.join(', ')}`:JN0(j);
 let pj=null;// כמה קלוז'רים בגוב: כפתור לכל אחד
 const jTabs=j=>{const A=joints().filter(k=>bg(k.g)===bg(j.g));return A.length>1?`<div class="row" style="margin:6px 0">${A.map(k=>`<button class="ch" data-j="tab" data-g="${esc(k.g)}" aria-pressed="${k.g===j.g}">קלוז'ר ${isS(k.g)?k.g.split('~')[1]:1}</button>`).join('')}</div>`:''};
-const popH=j=>`<div class="pj"><h3>קלוז'ר בגוב ${esc(bg(j.g))}</h3>${jTabs(j)}<p class="n">${CL[jst(j)][0]}${sumW(j.g)?' · '+esc(sumW(j.g)):''}</p>${jst(j)==='fin'&&repOf(jr(j.g))?.rej?'<p class="er" style="margin:4px 0">הדיווח הוחזר לתיקון</p>':''}${draw(j)}${spList(j)}${cForm(j)}<div class="row"><button class="b" data-j="pop" data-g="${esc(j.g)}">מה בוצע</button><button class="b" data-j="flt" data-g="${esc(j.g)}">תקלה מכאן</button>${waze(j.p)}</div></div>`;
+const popH=j=>`<div class="pj"><h3>קלוז'ר בגוב ${esc(bg(j.g))}</h3>${jTabs(j)}<p class="n">${CL[jst(j)][0]}${sumW(j.g)?' · '+esc(sumW(j.g)):''}</p>${jst(j)==='fin'&&repOf(jr(j.g))?.rej?'<p class="er" style="margin:4px 0">הדיווח הוחזר לתיקון</p>':''}${draw(j)}${spList(j)}${cForm(j)}<div class="row"><button class="b" data-j="pop" data-g="${esc(j.g)}">מה בוצע</button><button class="b" data-j="flt" data-g="${esc(j.g)}">תקלה מכאן</button><button class="b" data-st="new" data-g="${esc(j.g)}">חבר לאתר</button>${waze(j.p)}</div></div>`;
 const unP=()=>{$('pjb').hidden=true;$('pjb').innerHTML='';pj?.ring?.remove();pj=null};
 $('pjb').onclick=e=>{const f=e.target.closest('[data-j=flt]');if(f){unP();return faultFrom(bg(f.dataset.g))}if(e.target.closest('[data-j=cx],[data-j=tab],[data-j=j2],[data-j=dj],[data-j=mr],[data-j=mrn]'))return jact(e);if(e.target.closest('[data-j=pop]')){const j=pj.j;unP();return pop(j)}if(e.target.closest('[data-x]'))unP()};
 function popM(j){if(innerWidth<900){unP();const h=popH(j);pj={j,h,ring:L.circleMarker(ll(j.p),{radius:17,color:'#0c2129',weight:3,fill:false,interactive:false}).addTo(map)};$('pjb').innerHTML='<button class="b x" data-x>סגור</button><div id="pjc">'+h+'</div>';$('pjb').hidden=false;map.panTo(ll(j.p));const y=$('mw').getBoundingClientRect().top;if(Math.abs(y)>4)scrollTo({top:$('mw').offsetTop,behavior:'smooth'});return}
@@ -203,12 +203,13 @@ function jrow(j,full){const s=jst(j),x=jr(j.g),mis=j.n.filter(n=>!did(cab(n))),o
   return`<div id="${full?'j'+esc(j.g):''}"><div class="r"><span><b>גוב ${esc(nmG(j.g))}</b></span><span class="s">${JN(j)}</span>${s==='fin'?`<span class="s">${[il(x.date),esc(x.team),(r=>r?r.test?'דיווח בדיקה מהניסיון':(r.rej?'מדיווח, הוחזר לתיקון':r.ok?'מדיווח שאושר':'מדיווח, ממתין לאישור')+(r.gone?' (הדיווח נמחק מהאתר)':''):x.report?'מדיווח':'סומן ידנית')(repOf(x))].filter(Boolean).join(' · ')}</span>`:mis.length?`<span class="s">ממתין לכבל ${mis.join(', ')}</span>`:''}
   <span class="g">${s==='ok'?`<button class="b v" data-j="fin" data-g="${esc(j.g)}">סמן בוצע</button>`:tag(CL[s])}${full?`<br><button class="b" data-j="open" data-g="${esc(j.g)}" aria-expanded="${on}" style="border:0;background:none;font-size:14px;padding:0 4px;min-height:40px">${on?'סגור':'פרטים'}</button>`:''}</span></div>
   ${sumW(j.g)?`<p class="wk">${esc(sumW(j.g))}</p>`:''}${cabMis(j)?`<p class="er" style="margin:4px 0">${esc(cabMis(j))}</p>`:''}${cabOut(j)?`<p class="n" style="margin:4px 0">${esc(cabOut(j))}</p>`:''}${oLine(j.g)}${locLine(j)}${on?`<div class="o">${cForm(j)}${wform(j)}${x.rep||x.report?`<p class="n" style="margin-bottom:8px">דיווח ${esc(x.rep?.id||x.report)}${x.rep?.kind?' · '+esc(x.rep.kind):''}${x.rep?.city?' · '+esc(x.rep.city):''}</p>`:''}<div class="two"><label class="f">תאריך ביצוע<input type="date" data-jk="date" value="${esc(x.date)}"></label><label class="f">צוות<input data-jk="team" value="${esc(x.team)}"></label><label class="f w">מיקום הגוב (מ-Waze, גוגל מפות או וואטסאפ)<input data-jl dir="ltr" placeholder="31.7512, 34.9871" value="${jr(bg(j.g)).loc?esc(jr(bg(j.g)).loc.join(', ')):''}"></label><label class="f w">הערות<input data-jk="note" value="${esc(x.note)}"></label></div><div class="row" style="margin-top:10px"><button class="b" data-j="map" data-g="${esc(j.g)}">הצג במפה</button>${s==='fin'?`<button class="b" data-j="un" data-g="${esc(j.g)}">בטל סימון</button><details class="gd" data-mg="${esc(j.g)}" ${mvO===j.g?'open':''} style="flex-basis:100%"><summary>הקלוז'ר בוצע בגוב אחר</summary><div class="row" style="margin-top:8px;align-items:end"><label class="f">מספר הגוב הנכון<input data-mv inputmode="numeric" autocomplete="off"></label><button class="b p" data-j="mvj" data-g="${esc(j.g)}">העבר לשם</button></div></details>`:s!=='ok'?`<button class="b" data-j="fin" data-g="${esc(j.g)}">סמן בוצע בכל זאת</button>`:''}</div></div>`:''}</div>`}
-function paint(){if(!P)return;syncMk();opaint();const dm=P.cables.reduce((a,c)=>a+(did(c)?actual(c)||c.total:0),0),tot=P.cables.reduce((a,c)=>a+(did(c)?0:c.total),dm),k={plan:0,part:0,wait:0,ok:0},J=joints(),kj={ok:0,mid:0,no:0,fin:0},C=chk(),q=$('q').value.trim();
+const reDet=()=>{if(tab==='det'&&open!=null)det(open)};
+function paint(){if(!P)return;syncMk();Site.draw();opaint();const dm=P.cables.reduce((a,c)=>a+(did(c)?actual(c)||c.total:0),0),tot=P.cables.reduce((a,c)=>a+(did(c)?0:c.total),dm),k={plan:0,part:0,wait:0,ok:0},J=joints(),kj={ok:0,mid:0,no:0,fin:0},C=chk(),q=$('q').value.trim();
   P.cables.forEach(c=>{const s=stat(c),on=open===c.n;k[s]++;lines[c.n].setStyle({color:ST[s][1],weight:on?10:6});cas[c.n].setStyle({weight:on?17:11,color:on?'#ffd23f':'#fff'})});J.forEach(j=>kj[jst(j)]++);
   const bar=(i,a,b)=>{$('k'+i).innerHTML=`${num(a)} <small>מתוך ${num(b)}</small>`;$('k'+i).parentNode.querySelector('i').style.setProperty('--w',(b?a/b*100:0)+'%')};bar(1,k.wait+k.ok,P.cables.length);bar(2,dm,tot);$('k2').innerHTML=`${(dm/1000).toFixed(1)} <small>מתוך ${(tot/1000).toFixed(1)}</small>`;bar(3,kj.fin,J.length);
   chips($('fc'),ST,k,flt,P.cables.length);chips($('fj'),CL,kj,fltJ,J.length);$('kc').hidden=!C.length;$('kc').textContent=C.length;
   const nf=n=>C.filter(x=>x.c.n===n).length;
-  $('ls').innerHTML=hitRow(q)+P.cables.filter(c=>(!flt||stat(c)===flt)&&(!q||String(c.n).includes(q)||c.g.some(g=>g.includes(q)))).map(c=>{const a=actual(c),f=nf(c.n);return`<button class="r" data-n="${c.n}"><span><b>${c.n}</b><span class="m">${a?num(a)+' מ׳ בפועל':num(c.total)+' מ׳ בתכנון'}</span></span><span class="s">${esc(c.a||c.g[0])} ← ${esc(c.b||c.g[c.g.length-1])}</span>${f||rep(c.n).note||(did(c)&&!a)?`<span class="e">${[did(c)&&!a?'הושחל, חסרות מידות':'',f?(f===1?'מידה אחת לבדיקה':f+' מידות לבדיקה'):'',esc(rep(c.n).note)].filter(Boolean).join(' · ')}</span>`:''}<span class="g">${tag(ST[stat(c)])}</span></button>`}).join('');if(!$('ls').innerHTML)$('ls').innerHTML='<p class="n" style="padding:20px 0">לא נמצא כבל או גוב כזה בציר.</p>';
+  $('ls').innerHTML=Site.rows(q)+hitRow(q)+P.cables.filter(c=>(!flt||stat(c)===flt)&&(!q||String(c.n).includes(q)||c.g.some(g=>g.includes(q)))).map(c=>{const a=actual(c),f=nf(c.n);return`<button class="r" data-n="${c.n}"><span><b>${c.n}</b><span class="m">${a?num(a)+' מ׳ בפועל':num(c.total)+' מ׳ בתכנון'}</span></span><span class="s">${esc(c.a||c.g[0])} ← ${esc(c.b||c.g[c.g.length-1])}</span>${f||rep(c.n).note||(did(c)&&!a)?`<span class="e">${[did(c)&&!a?'הושחל, חסרות מידות':'',f?(f===1?'מידה אחת לבדיקה':f+' מידות לבדיקה'):'',esc(rep(c.n).note)].filter(Boolean).join(' · ')}</span>`:''}<span class="g">${tag(ST[stat(c)])}</span></button>`}).join('');if(!$('ls').innerHTML)$('ls').innerHTML='<p class="n" style="padding:20px 0">לא נמצא כבל או גוב כזה בציר.</p>';
   if(!$('lj').contains(document.activeElement)||!/INPUT|SELECT/.test(document.activeElement.tagName))$('lj').innerHTML=J.filter(j=>!fltJ||jst(j)===fltJ||openJ===j.g).sort((a,b)=>(jst(b)==='ok')-(jst(a)==='ok')).map(j=>jrow(j,1)).join('')||'<p class="n" style="padding:20px 0">אין קלוז\'רים במצב הזה.</p>';
   const DJ=Object.keys(reps).filter(k=>k.startsWith(cur+'_j')&&isS(k)).map(k=>k.slice((cur+'_j').length)).filter(dbt).sort();$('kc').hidden=!(C.length+DJ.length);$('kc').textContent=C.length+DJ.length;
   $('lc').innerHTML=DJ.map(g=>`<button class="r" data-dj="${esc(g)}"><span><b>גוב ${esc(bg(g))}</b><span class="m">קלוז'ר ${g.split('~')[1]}</span></span><span class="e">${esc(dbt(g))} אולי דיווח כפול</span><span class="g s">פתח</span></button>`).join('')+C.map(x=>`<button class="r" data-n="${x.c.n}"><span><b>${x.c.n}</b><span class="m">גוב ${esc(x.g)}</span></span><span class="e">${esc(x.t)}</span><span class="g s">פתח</span></button>`).join('')||(DJ.length?'':'<p class="n" style="padding:20px 0">כל המידות מסתדרות.</p>');
@@ -243,16 +244,16 @@ let allL=null,allBad=0;
 const loadAll=()=>allL??=(async()=>{allBad=0;for(const p of list()){const k=p.asset||p.id;if(seen[p.id]&&(!seen[p.id].k||seen[p.id].k===k))continue;if(!p.asset)continue;try{const j=await(await Infra.files.get(p.asset)).json();j.k=k;if(projs[p.id]?.asset===p.asset)seen[p.id]=j}catch{allBad++}}})().finally(()=>{allL=null});
 const need=()=>list().some(p=>p.asset&&(!seen[p.id]||seen[p.id].k&&seen[p.id].k!==p.asset));
 const card=(p,h,s,a)=>`<div class="gr"><span><b>${h}</b><span class="n">${esc(p.name)} · ${s}</span></span><button class="b p" data-go="${esc(p.id)}" ${a}>הצג במפה</button></div>`;
-function hitsAll(q,skip){const o=[];let more=0;for(const p of list()){const D=seen[p.id];if(p.id===skip||!D)continue;D.cables.filter(c=>String(c.n)===q).forEach(c=>o.push(card(p,'כבל '+c.n,num(c.total)+' מ׳ בתכנון',`data-gn="${c.n}"`)));const H=govHits(q,D).filter(x=>x.p.length);more+=Math.max(0,H.length-5);H.slice(0,5).forEach(x=>o.push(card(p,'גוב '+esc(x.g),whereG(x,D),`data-gg="${esc(x.g)}"`)))}return o.join('')+(more?`<p class="n" style="padding:8px 0">עוד ${more} גובים מתאימים. הקלד עוד ספרות.</p>`:'')}
+function hitsAll(q,skip){const o=[];let more=0;for(const p of list()){const D=seen[p.id];if(p.id===skip||!D)continue;D.cables.filter(c=>String(c.n)===q).forEach(c=>o.push(card(p,'כבל '+c.n,num(c.total)+' מ׳ בתכנון',`data-gn="${c.n}"`)));const H=govHits(q,D).filter(x=>x.p.length);o.push(Site.cards(q,p.id));more+=Math.max(0,H.length-5);H.slice(0,5).forEach(x=>o.push(card(p,'גוב '+esc(x.g),whereG(x,D),`data-gg="${esc(x.g)}"`)))}return o.join('')+(more?`<p class="n" style="padding:8px 0">עוד ${more} גובים מתאימים. הקלד עוד ספרות.</p>`:'')}
 async function allFind(el,q,skip,none){const st=()=>{const h=hitsAll(q,skip),w=need();el.innerHTML=(h&&skip?'<h4 style="margin:18px 0 0">בצירים אחרים</h4>':'')+h+(w&&!allBad?'<p class="n" style="padding:10px 0">מחפש בשאר הצירים…</p>':w&&allBad?'<p class="n" style="padding:10px 0">חלק מהצירים לא נטענו, אז ייתכן שחסרות תוצאות.</p>':h?'':none)};
   if(!/^\d{3,}$/.test(q)){el.innerHTML='';return}el.dataset.q=q;st();if(need()&&!allBad){await loadAll();if(el.dataset.q===q&&el.isConnected&&(skip?$('q'):$('qa')).value.trim()===q)st()}}
-async function goAll(e){const b=e.target.closest('[data-go]');if(!b)return;const{go,gg,gn}=b.dataset;try{await load(go)}catch{return say('הציר לא נטען. רענן את הדף.')}if(gn)return show(+gn,true);$('q').value=gg;paint();goG(govs().find(o=>o.g===gg),true)}
+async function goAll(e){const b=e.target.closest('[data-go]');if(!b)return;const{go,gg,gn,gs}=b.dataset;try{await load(go)}catch{return say('הציר לא נטען. רענן את הדף.')}if(gs)return Site.go(gs);if(gn)return show(+gn,true);$('q').value=gg;paint();goG(govs().find(o=>o.g===gg),true)}
 /* ---------- איתור תקלה לפי מרחק OTDR (fault.js) ---------- */
 map.createPane('flt').style.zIndex=440;map.createPane('fltm').style.zIndex=660;map.getPane('fltm').style.pointerEvents='none';
 let FL=L.layerGroup().addTo(map),FR=[],fsel=0;const fren=L.svg({pane:'flt',padding:.3}),fnum=i=>parseFloat($(i).value.replace(',','.'))||0,fm=n=>num(n)+' מ׳';
-function clearF(){FL.clearLayers();FR=[];fsel=0;for(const i of['fg','fd'])$(i).value='';$('fr1').innerHTML=''}
+function clearF(){Site.off();FL.clearLayers();FR=[];fsel=0;for(const i of['fg','fd'])$(i).value='';$('fr1').innerHTML=''}
 function faultOpen(){go2('flt');const G=[...new Set(P.cables.flatMap(c=>c.g))];$('fgl').replaceChildren(...G.map(g=>new Option(g,g)));if(innerWidth>=900)$('side').scrollTop=0;opaint()}
-function faultFrom(g){faultOpen();$('fg').value=g;fault();$('fd').focus({preventScroll:innerWidth>=900})}
+function faultFrom(g){faultOpen();Site.off();$('fg').value=g;fault();$('fd').focus({preventScroll:innerWidth>=900})}
 // כבלים במסלול שעוד לא סומנו כהושחלו: כיוון כזה כנראה לא רלוונטי, ולכן מופיע אחרון
 const fnot=r=>r.legs.map(l=>l.c).filter(c=>!did(c)).map(c=>c.n);
 const fdir=r=>{const a=r.legs[0],n=a.c.g.length-1;return`מגוב ${a.c.g[a.from]} לכיוון גוב ${a.c.g[a.dir>0?n:0]}`};
@@ -266,16 +267,16 @@ function fcard(r,i){const c=r.c,on=i===fsel,via=r.legs.length>1?`<p class="n">ד
 function drawF(fly){FL.clearLayers();const r=FR[fsel];if(!r||r.end)return;const all=[];r.legs.forEach(l=>{const Q=Fault.route(l.c,Fault.posOf(l.c,rep(l.c.n).m),l.x0,l.to).filter(Boolean).map(ll);if(Q.length>1){all.push(...Q);L.polyline(Q,{pane:'flt',renderer:fren,color:'#ffc400',weight:22,opacity:.85,lineCap:'round',interactive:false}).addTo(FL)}});
   const p=Fault.point(r.c,Fault.posOf(r.c,rep(r.c.n).m),r.x).p;if(!p)return say('לנקודה הזאת אין מיקום על המפה, אבל החישוב תקף.');L.marker(ll(p),{pane:'fltm',interactive:false,icon:L.divIcon({className:'',html:'<svg class="fm" viewBox="0 0 44 58"><path d="M22 56C17 44 3 36 3 21a19 19 0 0 1 38 0c0 15-14 23-19 35Z" fill="#0c2129" stroke="#fff" stroke-width="3"/><path d="M25 7 13 24h8l-3 13 13-18h-8Z" fill="#ffd23f"/></svg>',iconSize:[0,0]})}).addTo(FL);
   if(fly){map.flyTo(ll(p),Math.max(map.getZoom(),-1),{duration:.6});if(innerWidth<900)scrollTo({top:$('mw').offsetTop,behavior:'smooth'})}}
-function fpaint(){$('fr1').innerHTML=(FR.filter(r=>!r.end).length>1?'<p class="n" style="margin-top:14px">יש כמה כיוונים אפשריים מהגוב הזה. בחר את הכיוון שאליו מדדת.</p>':'')+FR.map(fcard).join('')}
+function fpaint(){$('fr1').innerHTML=Site.note()+(FR.filter(r=>!r.end).length>1?'<p class="n" style="margin-top:14px">יש כמה כיוונים אפשריים מהגוב הזה. בחר את הכיוון שאליו מדדת.</p>':'')+FR.map(fcard).join('')}
 function fault(){const g=$('fg').value.trim(),d=fnum('fd');FR=[];fsel=0;FL.clearLayers();const h=t=>$('fr1').innerHTML=`<p class="n" style="margin-top:14px">${t}</p>`;
   if(!g||!$('fd').value.trim())return h('כתוב מאיזה גוב מודדים ואת המרחק שה-OTDR מראה.');if(!P.cables.some(c=>c.g.includes(g)))return g.length<5?h(''):h(`גוב ${esc(g)} לא נמצא בכבלים של הציר הזה.`);
-  const x=d-fnum('fo');if(!(d>0))return h('המרחק צריך להיות מספר גדול מאפס.');if(x<0)return h('התקלה לפני הגוב: המרחק קצר מהכבל שבין המכשיר לגוב.');
-  FR=Fault.trace(P.cables,c=>rep(c.n).m,g,x,fnum('fe')).sort((a,b)=>!!a.end-!!b.end||fnot(a).length-fnot(b).length);fpaint();drawF(false)}
+  const x=d-fnum('fo');if(!(d>0))return h('המרחק צריך להיות מספר גדול מאפס.');if(x<0)return h(Site.short(d)||'התקלה לפני הגוב: המרחק קצר מהכבל שבין המכשיר לגוב.');
+  FR=Fault.trace(P.cables,c=>rep(c.n).m,g,x,fnum('fe')).filter(Site.keep).sort((a,b)=>!!a.end-!!b.end||fnot(a).length-fnot(b).length);fpaint();drawF(false)}
 /* ---------- מדידות OTDR שמורות לציר (otdr.js) ---------- */
-const oList=()=>Object.entries(reps).filter(([k,v])=>k.startsWith(cur+'_o')&&v.F?.length).map(([k,v])=>({...v,k:k.slice(cur.length+1)})).sort((a,b)=>(b.at||0)-(a.at||0));
+const oList=()=>Object.entries(reps).filter(([k,v])=>k.startsWith(cur+'_o')&&v.F?.length).map(([k,v])=>Site.live({...v,k:k.slice(cur.length+1)})).sort((a,b)=>(b.at||0)-(a.at||0));
 const sig=L=>L.map(l=>l.c.n+(l.dir>0?'>':'<')).join(' ');
 // המסלולים האפשריים מהגוב שמודדים ממנו, עד סוף המדידה
-function oWays(m){const far=Math.max(...m.F.map(f=>Otdr.endOf(f)))-(m.off||0),W=new Map;if(!(far>0))return[];Fault.trace(P.cables,c=>rep(c.n).m,m.g,far).forEach(r=>{const s=sig(r.legs);W.has(s)||W.set(s,r)});return[...W].map(([s,r])=>({s,r})).sort((a,b)=>(!!a.r.end&&a.r.over>far*.08)-(!!b.r.end&&b.r.over>far*.08)||fnot(a.r).length-fnot(b.r).length)}
+function oWays(m){const far=Math.max(...m.F.map(f=>Otdr.endOf(f)))-(m.off||0),W=new Map;if(!(far>0))return[];Fault.trace(P.cables,c=>rep(c.n).m,m.g,far).filter(a=>Site.way(m,a)).forEach(r=>{const s=sig(r.legs);W.has(s)||W.set(s,r)});return[...W].map(([s,r])=>({s,r})).sort((a,b)=>(!!a.r.end&&a.r.over>far*.08)-(!!b.r.end&&b.r.over>far*.08)||fnot(a.r).length-fnot(b.r).length)}
 function oRun(m){if(OC[m.k])return OC[m.k];const W=oWays(m);let best=null;const J=new Set(joints().map(j=>j.g)),run=w=>{const D=Otdr.stops(w.r.legs,c=>Fault.posOf(c,rep(c.n).m),g=>J.has(g),!!w.r.end);return{w,D,a:Otdr.analyze(m.F,D,{off:m.off||0})}};
   // בלי בחירה ידנית: המסלול שבו הכי הרבה היתוכים נופלים על קלוז'רים
   if(m.way&&W.some(w=>w.s===m.way))best=run(W.find(w=>w.s===m.way));else W.slice(0,8).forEach(w=>{const x=run(w);if(!best||x.a.cal.K.length>best.a.cal.K.length)best=x});return OC[m.k]={W,...best}}
@@ -283,7 +284,7 @@ function oRun(m){if(OC[m.k])return OC[m.k];const W=oWays(m);let best=null;const 
 const oAt=(R,x)=>{const S=R.w.r.legs,L=Fault.trace(P.cables,c=>rep(c.n).m,S[0].c.g[S[0].from],Math.max(1,x)).filter(q=>!q.end&&q.legs.every((l,i)=>S[i]?.c===l.c&&S[i].dir===l.dir));return L[0]||null};
 const oFor=g=>{for(const m of oList()){const R=oRun(m),j=R.a?.J[g];if(j?.v.length)return{m,j}}return null},db2=x=>(+x).toFixed(2),nl=(a,k=14)=>a.slice(0,k).join(', ')+(a.length>k?` ועוד ${a.length-k}`:'');
 const oLine=g=>{const o=oFor(g);if(!o)return'';const b=o.j.bad;return`<p class="n" style="margin:4px 0">OTDR ${il(o.m.date)}: ניחות אמצעי ${db2(o.j.med)} dB ב-${o.j.c} סיבים. ${b.length?`<span style="color:#a33c00">מעל 0.20: ${nl([...new Set(b.map(x=>`סיב ${x.n} (${db2(x.l)})`))],6)}</span>`:'הכול בתוך המותר.'}</p>`};
-function oCard(m){const R=oRun(m),del=`<button class="b" data-o="del">מחק מדידה</button>`,hd=`<p class="n">${il(m.date)} · ${m.F.length} קבצים · נמדד מגוב ${esc(m.g)}${m.off?` · ${num(m.off)} מ׳ לפני הגוב`:''}</p>`;
+function oCard(m){const R=oRun(m),del=`<button class="b" data-o="del">מחק מדידה</button>`,hd=`<p class="n">${il(m.date)} · ${m.F.length} קבצים · נמדד ${m.sm?`מ${esc(m.sm)}`:`מגוב ${esc(m.g)}`}${m.off?` · ${num(m.off)} מ׳ ${m.sm?`עד גוב ${esc(m.g)}`:'לפני הגוב'}`:''}</p>${m.sx?'<p class="fw">לא רשום האורך מהאתר עד הגוב, לכן המקומות לא מדויקים.</p>':''}`;
   if(!R.a)return hd+`<p class="q">גוב ${esc(m.g)} לא נמצא על כבל בציר, או שהמרחק שלפניו ארוך מהמדידה.</p><div class="row">${del}</div>`;
   const a=R.a,c=a.cal,pc=(c.s-1)*100,btn=(x,t='הצג במפה')=>`<div class="row"><button class="b" data-o="map" data-x="${x}">${t}</button></div>`,where=(x,g)=>{if(g)return`בקלוז'ר בגוב ${esc(g)}`;const p=oAt(R,x);return!p?'אחרי סוף המסלול במפה':p.inside?`בגוב ${esc(p.c.g[p.k])}, על הרזרבה`:`בין גוב ${esc(p.c.g[p.k])} לגוב ${esc(p.c.g[p.k+1])}`};
   const way=R.W.length>1?`<label class="f">לאיזה כיוון מדדו<select data-o="way">${R.W.map(w=>{const L=w.r.legs;return`<option value="${esc(w.s)}" ${w===R.w?'selected':''}>${esc(fdir(w.r))} · כבלים ${L.length>4?L[0].c.n+' עד '+L[L.length-1].c.n:L.map(l=>l.c.n).join(', ')}</option>`}).join('')}</select></label>`:'';
@@ -302,12 +303,12 @@ $('ou').onchange=async e=>{const I=e.target,fs=[...I.files],s=x=>$('om').textCon
     const F=[],bad=[],one=(b,n)=>{try{F.push(Otdr.parse(b,n))}catch{bad.push(n.replace(/^.*[\\/]/,''))}};
     for(const f of fs){if(/\.zip$/i.test(f.name)){const Z=await(await jszip()).loadAsync(await f.arrayBuffer());for(const z of Object.values(Z.files))if(!z.dir&&/\.sor$/i.test(z.name)&&!/__MACOSX/.test(z.name))one(await z.async('arraybuffer'),z.name)}else if(/\.sor$/i.test(f.name))one(await f.arrayBuffer(),f.name);else bad.push(f.name)}
     if(!F.length)throw Error('לא נמצאו קובצי SOR שאפשר לקרוא. צריך את הקבצים המקוריים מהמכשיר, לא PDF או תמונה.');
-    F.sort((a,b)=>a.n-b.n||a.wl-b.wl);const k='o'+Date.now().toString(36);put(k,{F,g,off,date:today(),at:Date.now(),name:fs[0].name.replace(/\.(zip|sor)$/i,'')});oid=k;paint();opaint();s(`${F.length} קבצים נקראו ונשמרו.${bad.length?` ${bad.length} לא נקראו: ${nl(bad,4)}.`:''}`)}catch(x){s(x.message||'הקריאה נכשלה.')}I.value=''};
+    F.sort((a,b)=>a.n-b.n||a.wl-b.wl);const k='o'+Date.now().toString(36);put(k,{F,g,off,...Site.tagO(),date:today(),at:Date.now(),name:fs[0].name.replace(/\.(zip|sor)$/i,'')});oid=k;paint();opaint();s(`${F.length} קבצים נקראו ונשמרו.${bad.length?` ${bad.length} לא נקראו: ${nl(bad,4)}.`:''}`)}catch(x){s(x.message||'הקריאה נכשלה.')}I.value=''};
 $('or').onchange=e=>{const k=e.target.dataset.o;if(k==='pick'){oid=e.target.value;opaint()}else if(k==='way'){put(oid,{way:e.target.value});opaint()}};
 $('or').onclick=async e=>{const b=e.target.closest('button[data-o]');if(!b)return;if(b.dataset.o==='map'){const m=oList().find(m=>m.k===oid),p=m&&oAt(oRun(m),+b.dataset.x);if(!p)return say('הנקודה אחרי סוף המסלול שבמפה.');FR=[p];fsel=0;$('fr1').innerHTML='';drawF(true);return}
   if(b.dataset.o==='del'){if(b.textContent!=='לחץ שוב למחיקה'){b.textContent='לחץ שוב למחיקה';return}const id=cur+'_'+oid;clearTimeout(timers[id]);delete timers[id];const old=reps[id];delete reps[id];OC={};try{if(db)await db.doc('reports/'+id).delete();$('om').textContent='המדידה נמחקה.'}catch{reps[id]=old;$('om').textContent='המחיקה נכשלה. נסה שוב.'}paint();opaint()}};
 $('fb').onclick=()=>P&&(tab==='flt'?(clearF(),go2('cab')):faultOpen(),fault());$('fx').onclick=()=>{clearF();go2('cab')};
-for(const i of['fg','fd','fo','fe'])$(i).oninput=fault;
+for(const i of['fg','fd','fo','fe'])$(i).oninput=()=>{if(i==='fg'&&Site.sel()){Site.off()}else if(i==='fo'&&Site.sel()){const v=$('fo').value;Site.off();$('fo').value=v}fault()};
 $('fr1').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;const i=+b.dataset.i;if(b.dataset.f==='cab')return show(FR[i].c.n);fsel=i;fpaint();drawF(true)};
 /* ---------- שינויים בגובים ---------- */
 const pin=async()=>{for(const c of P.cables){const x=reps[rid(c.n)];if(x?.m&&Object.keys(x.m).length&&x.gs!==c.g.join('|'))put(c.n,{m:rep(c.n).m})}};
@@ -384,7 +385,7 @@ const chgForm=c=>`${c.chg?.length?`<h3>שינויים בגובים</h3><ul class
 function det(n){const c=cab(n),r=rep(n),e=$('v-det'),o=odd(c),ck=checks(c),nw=new Set((c.chg||[]).filter(x=>x.t==='mv'||x.t==='add').map(x=>x.g)),pw=(a,b)=>nw.has(c.g[a])||nw.has(c.g[b])?'מעודכן':'תכנון',last=c.g.length-1,gp=gaps(c),s=stat(c),D=(t,v)=>v?`<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`:'',a=actual(c),F=(k,t,x='')=>`<label class="f">${t}<input data-k="${k}" ${x} value="${esc(r[k])}"></label>`;
   e.innerHTML=`<div class="hd"><button class="b" data-a="back">חזרה</button><h2>${c.n}</h2>${tag(ST[s])}</div><p class="n">${esc(c.a||c.g[0])} ← ${esc(c.b||c.g[last])}</p>
   <fieldset style="border:0;padding:0;margin:0" ${ready?'':'disabled'}><dl>${D('אורך כללי בתכנון',num(c.total)+' מ׳')}${c.adj?D('אורך אחרי שינויים',num(c.total+c.adj)+' מ׳'):''}${D('בפועל',a?num(a)+' מ׳':'טרם הושחל')}${D('אורך תוואי',num(c.route)+' מ׳')}${D('סוג כבל',[c.size,c.kind].filter(Boolean).join(', '))}${D('קוד קו בבזק',c.line)}</dl>
-  <h3>קלוז'רים בקצוות</h3><div id="dj"></div>
+  <h3>קלוז'רים בקצוות</h3><div id="dj"></div>${Site.det(c)}
   <h3>פרטי ביצוע</h3><div class="two">${F('drum','מספר תוף')}${F('team','צוות')}${F('date','תאריך ביצוע','type="date"')}${F('total','אורך כללי שנרשם','inputmode="numeric"')}${F('sup','שם מפקח')}<label class="f w">הערות<input data-k="note" value="${esc(r.note)}"></label></div>
   <h3>מטראז׳ בגובים</h3><p class="n">מידה בגוב הראשון ובאחרון מסמנת את הכבל כהושחל.</p>
   <table><thead><tr><th>גוב</th><th>מרחק</th><th>כניסה</th><th>יציאה</th></tr></thead><tbody>${c.g.map((g,i)=>`<tr><td>${esc(g)}${c.guess.includes(i)?'<small>מיקום משוער</small>':''}${ck[i]?`<small>${esc(ck[i])}</small>`:''}</td><td>${!i?'התחלה':gp[i]&&gp[i].act>=0?`<b class="act">${gp[i].act} מ׳</b><small class="pl">${gp[i].p<i-1?`מגוב ${esc(c.g[gp[i].p])}, `:''}${pw(gp[i].p,i)} ${gp[i].plan}</small>`:`<span class="pl">${pw(i-1,i)} ${c.d[i-1]??'?'}</span>`}${i&&o.includes(i-1)?`<small>במפה כ-${c.len[i-1]}</small>`:''}</td>${[0,1].map(j=>`<td><input inputmode="numeric" class="${i===0||i===last?'must':''}" data-i="${i}" data-j="${j}" aria-label="גוב ${esc(g)} ${j?'יציאה':'כניסה'}" value="${r.m?.[i]?.[j]??''}"></td>`).join('')}</tr>`).join('')}</tbody></table>${Object.keys(r.mx||{}).length?`<p class="n" style="margin-top:10px">מידות של גובים שירדו: ${Object.entries(r.mx).map(([g,v])=>`גוב ${esc(g)} <bdi dir="ltr">${v.map(x=>x??'?').join('–')}</bdi>`).join(', ')}</p>`:''}${chgForm(c)}
@@ -447,8 +448,8 @@ $('q').oninput=()=>{paint();allBad=0;if(P){findG();allFind($('la'),$('q').value.
 const nrm=t=>String(t||'').toLowerCase().replace(/["'״׳’”“\-–_.,()]/g,'').replace(/\s+/g,' ').trim();
 function nameFind(q){const W=nrm(q).split(' ').filter(w=>w.length>1);if(!W.length)return'';const A=list().map(p=>({p,t:nrm(p.name+' '+(p.company||''))})).map(x=>({...x,k:W.filter(w=>x.t.includes(w)).length})).filter(x=>x.k),mx=Math.max(0,...A.map(x=>x.k)),H=A.filter(x=>x.k===mx);
   return H.length?H.map(({p})=>{const w=seen[p.id]&&!placeP(p.id);return`<div class="gr"><span><b>${esc(p.name)}</b><span class="n">${esc(p.company||'בלי חברה')}${w?' · עוד בלי מיקום במפה':''}</span></span><span class="row"><button class="b p" data-im="${esc(p.id)}">${w?'סמן מיקום':'הצג במפה'}</button><button class="b" data-io="${esc(p.id)}">פתח</button></span></div>`}).join(''):'<p class="n" style="padding:14px 0">לא נמצא ציר בשם הזה.</p>'}
-$('qa').oninput=()=>{const q=$('qa').value.trim(),n=/^\d+$/.test(q);allBad=0;$('ovl').hidden=n?q.length>2:nrm(q).length>1;if(q&&!n){delete $('qr').dataset.q;$('qr').innerHTML=nameFind(q);return}allFind($('qr'),q,'','<p class="n" style="padding:14px 0">לא נמצא כבל או גוב כזה באף ציר.</p>')};
-$('qr').onclick=e=>{const m=e.target.closest('[data-im]'),o=e.target.closest('[data-io]'),g=e.target.closest('[data-go]');if(m)iGo(m.dataset.im);else if(o)load(o.dataset.io).catch(()=>say('הציר לא נטען. רענן את הדף.'));else if(g)iGo(g.dataset.go,g.dataset.gg,g.dataset.gn)||goAll(e)};
+$('qa').oninput=()=>{const q=$('qa').value.trim(),n=/^\d+$/.test(q);allBad=0;$('ovl').hidden=n?q.length>2:nrm(q).length>1;if(q&&!n){delete $('qr').dataset.q;const S=list().map(p=>Site.cards(q,p.id)).join(''),N=nameFind(q);$('qr').innerHTML=S+(S&&!N.includes('class="gr"')?'':N);return}allFind($('qr'),q,'','<p class="n" style="padding:14px 0">לא נמצא כבל או גוב כזה באף ציר.</p>')};
+$('qr').onclick=e=>{const m=e.target.closest('[data-im]'),o=e.target.closest('[data-io]'),g=e.target.closest('[data-go]');if(m)iGo(m.dataset.im);else if(o)load(o.dataset.io).catch(()=>say('הציר לא נטען. רענן את הדף.'));else if(g?.dataset.gs)goAll(e);else if(g)iGo(g.dataset.go,g.dataset.gg,g.dataset.gn)||goAll(e)};
 $('q').onkeydown=e=>{if(e.key==='Enter'&&P){e.preventDefault();findG(true)}};$('ls').addEventListener('click',e=>{const b=e.target.closest('[data-gq]');if(b)goG(govs().find(o=>o.g===b.dataset.gq),true);else jact(e)});$('fit').onclick=()=>{clearG();if(tab!=='flt')show(null);fit()};$('gv').onclick=e=>{gOn=!gOn;e.currentTarget.setAttribute('aria-pressed',gOn);zoomed()};
 $('pick').onchange=e=>load(e.target.value).catch(()=>say('הציר לא נטען. רענן את הדף.'));
 /* ---------- reading PDFs ---------- */
@@ -587,7 +588,7 @@ function iGo(id,gg,gn){const p=projs[id];if(!p||!IM)return false;const co=p.comp
 let ID=null,iR=[];const jAll=id=>{const D=seen[id],J=jointsOf(D).map(j=>({...j,n:[...j.n]})),S=new Set(J.map(j=>j.g)),M=midsOf(D),pre=id+'_j',add=(g,p)=>{if(!S.has(g)&&p){S.add(g);J.push({g,p,n:[...(M.get(g)?.n||[])]})}};
   for(const k in reps)if(k.startsWith(pre)&&reps[k].add&&!isS(k)){const g=k.slice(pre.length);add(g,M.get(g)?.p||reps[k].xp||D.mh?.[g]?.[0])}AUTO.forEach(a=>M.has(a.g)&&!S.has(a.g)&&auto(a.g,id)&&add(a.g,M.get(a.g).p));
   const z=new Map(D.cables.map(c=>[c.n,c.g.length-1]));J.forEach(j=>{const x=reps[pre+j.g]||{};(x.xn||[]).forEach(n=>z.has(n)&&!j.n.includes(n)&&j.n.push(n));const k=j.n.filter(n=>iDid(id,n,z.get(n))).length;j.s=x.fin||auto(j.g,id)?subs(j.g,id).every(g=>reps[pre+g].fin||auto(g,id))?'fin':'mid':j.n.length&&k===j.n.length?'ok':k?'mid':'no'});return J};
-function iDet(){if(!IM||!iOn())return;ID??=L.layerGroup().addTo(IM);ID.clearLayers();const z=IM.getZoom(),B=IM.getBounds().pad(.05),used=[],sz=IM.getSize();$('imap').classList.toggle('near',z>=14);IL.getLayers().forEach(g=>g.dot?.setStyle({opacity:z>=14?0:1,fillOpacity:z>=14?0:1}));if(z<11)return;
+function iDet(){if(!IM||!iOn())return;ID??=L.layerGroup().addTo(IM);ID.clearLayers();const z=IM.getZoom(),B=IM.getBounds().pad(.05),used=[],sz=IM.getSize();$('imap').classList.toggle('near',z>=14);IL.getLayers().forEach(g=>g.dot?.setStyle({opacity:z>=14?0:1,fillOpacity:z>=14?0:1}));Site.nat(IM,ID,iR,z);if(z<11)return;
   const lab=(q,w,h,dy)=>{const p=IM.latLngToContainerPoint(q),x0=p.x-w/2,y0=p.y+dy-h/2;if(p.x<0||p.y<0||p.x>sz.x||p.y>sz.y||used.some(u=>x0<u[0]+u[2]&&x0+w>u[0]&&y0<u[1]+u[3]&&y0+h>u[1]))return false;used.push([x0,y0,w,h]);return true};
   const pop=iPop;
   const T=(q,t,c,dy,f)=>L.marker(q,{keyboard:false,icon:L.divIcon({className:'il '+c,html:`<span>${esc(t)}</span>`,iconSize:[0,0]}),zIndexOffset:dy}).on('click',f).addTo(ID);
@@ -605,6 +606,145 @@ function iInfo(R){if(iAl){$('imt').innerHTML=`<span>${iAl.p?'2 מתוך 2: לח�
 async function iShow(){if(!iOn())return;$('ims').hidden=!list().length;try{iDraw()}catch{$('imt').textContent='המפה לא נטענה. רענן את הדף.';return}iBad=0;for(const p of list()){if(!iOn())return;if(!p.asset||seen[p.id]&&!(seen[p.id].k&&seen[p.id].k!==p.asset))continue;try{const j=await(await Infra.files.get(p.asset)).json();j.k=p.asset;if(projs[p.id]?.asset===p.asset)seen[p.id]=j}catch{iBad++}iDraw()}iDraw()}
 $('imc').onclick=e=>{const b=e.target.closest('[data-ic]');if(!b)return;iCo=b.dataset.ic;ls.set('hs-co',iCo);iPick='';iAl?.m?.remove();iAl=null;$('imap').classList.remove('pk');IM.closePopup();paintOv();if(IL.getLayers().length)IM.fitBounds(IL.getBounds(),{padding:[36,36],maxZoom:13});else IM.setView([31.6,34.95],8)};
 $('ims').addEventListener('click',e=>{const al=e.target.closest('[data-ia]'),ud=e.target.closest('[data-iu]');if(al){IM.closePopup();iPick='';iAl={id:al.dataset.ia};iMode();return iInfo()}if(ud){IM.closePopup();return iSave(ud.dataset.iu,{pins:[]},'היישור הידני בוטל.')}const zz=e.target.closest('[data-iz]');if(zz){const G=IL.getLayers().find(g=>g.pid===zz.dataset.iz);IM.closePopup();if(G)IM.fitBounds(G.getBounds(),{padding:[20,20],maxZoom:16});return}if(e.target.closest('[data-go]')){IM.closePopup();return goAll(e)}const o=e.target.closest('[data-io]'),q=e.target.closest('[data-ip]');if(o){IM.closePopup();load(o.dataset.io).catch(()=>say('הציר לא נטען. רענן את הדף.'))}else if(q){IM.closePopup();iPick=q.dataset.ip;$('imap').classList.add('pk');iInfo()}else if(e.target.closest('[data-ix]')){iPick='';iAl?.m?.remove();iAl=null;iMode();iInfo()}});
+/* 26.12 אתרים: קצה כבל שנכנס לאתר, וכבל בלי סקיצה שיוצא מגוב לאתר.
+   רשומה אחת לכל כבל שנכנס לאתר, במפתח <ציר>_s<מזהה>:
+   nm/no שם ומספר, cn כבל, e קצה (0 התחלה, 1 סוף), g הגוב שממנו נכנסים, mode 'p' הנקודה האחרונה היא הפאנל / 'm' יש עוד כבל מהגוב,
+   ex מטרים מהגוב לפאנל, free כבל בלי סקיצה (len אורך, xp מיקום האתר), size גודל כבל, pnl גודל פאנל, pos מיקום הפאנל */
+const Site = (() => {
+  const PNL = [12, 24, 48, 72, 96, 144, 288], el = i => document.getElementById(i);
+  let SL = null, sg = '', FS = null, dlg = null, ctx = null;
+  const nm = r => r.nm && r.no ? `${r.nm} (${r.no})` : r.nm || 'אתר ' + r.no, ttl = r => r.nm && !/^אתר\s/.test(r.nm) ? 'אתר ' + nm(r) : nm(r);
+  const recs = (id = cur) => Object.entries(reps).filter(([k, v]) => v.site && k.startsWith(id + '_s')).map(([k, v]) => ({ ...v, k: k.slice(id.length + 1) }));
+  const get = k => recs().find(r => r.k === k);
+  const same = (a, b) => a.no && b.no ? nrm(a.no) === nrm(b.no) : !!(a.nm && b.nm) && nrm(a.nm) === nrm(b.nm);
+  const at = (g, D, id) => midsOf(D).get(bg(g))?.p || reps[id + '_j' + bg(g)]?.xp || D.mh?.[bg(g)]?.[0] || null;
+  // איפה האתר, ומאיזה גוב נכנסים אליו. off = מטרים מהפאנל עד הגוב, null = לא ידוע
+  function res(r, D = P, id = cur) {
+    const c = D.cables.find(c => String(c.n) === String(r.cn ?? '').trim()), z = c && c.g.length - 1;
+    if (r.free && !c) return { g: bg(r.g), p: r.xp || null, from: at(r.g, D, id), off: r.len ?? null };
+    if (!c) return { g: r.g, p: null, off: null };
+    // כבל שנרשם בלי סקיצה והסקיצה שלו הגיעה: האתר עובר לקצה השני שלו
+    const e = r.free ? (c.g[0] === bg(r.g) ? z : c.g[z] === bg(r.g) ? 0 : z) : c.g[r.e ? z : 0] === r.g ? (r.e ? z : 0) : c.g[r.e ? 0 : z] === r.g ? (r.e ? 0 : z) : r.e ? z : 0;
+    return { c, e, g: c.g[e], p: c.p[e] || r.xp || null, off: r.free ? null : r.mode === 'p' ? 0 : r.ex ?? null, came: !!r.free };
+  }
+  function groups(D = P, id = cur) {
+    const G = []; recs(id).forEach(r => { const x = res(r, D, id); if (!x.p) return; const h = G.find(h => same(h.r, r) && Math.hypot(h.p[0] - x.p[0], h.p[1] - x.p[1]) < 60); h ? h.L.push({ r, x }) : G.push({ r, p: x.p, L: [{ r, x }] }); }); return G;
+  }
+  const svg = '<svg viewBox="0 0 34 40" aria-hidden="true"><path d="M17 2v13M11 6q-4 4 0 8M23 6q4 4 0 8M5 38V21l12-7 12 7v17Z" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M17 3v12M12.500 6.500q-3 3.500 0 7M21.500 6.500q3 3.500 0 7" fill="none" stroke="#8a1c7c" stroke-width="2.400" stroke-linecap="round"/><path d="M5 38V21l12-7 12 7v17Z" fill="#8a1c7c"/><path d="M10 24h5v4h-5zM19 24h5v4h-5zM14 31h6v7h-6z" fill="#fff"/></svg>';
+  const icon = (t, c = '') => L.divIcon({ className: 'st ' + c, html: `${svg}<span>${esc(t)}</span>`, iconSize: [0, 0] });
+  const zc = () => el('map').classList.toggle('sfar', map.getZoom() < -3.6);
+  function draw() {
+    if (!P) return; if (!SL) { map.createPane('site').style.zIndex = 656; SL = L.layerGroup().addTo(map); map.on('zoomend', zc); } zc();
+    const s = JSON.stringify([cur, projs[cur]?.asset, recs()]); if (s !== sg) { sg = s; SL.clearLayers();
+      groups().forEach(h => {
+        h.L.forEach(({ x }) => { if (x.c || !x.from) return; [['#fff', 9, null], ['#8a1c7c', 4, '3 9']].forEach(([color, weight, dashArray]) => L.polyline([ll(x.from), ll(h.p)], { color, weight, dashArray, interactive: false }).addTo(SL)); });
+        L.marker(ll(h.p), { icon: icon(nm(h.r)), pane: 'site', keyboard: false, zIndexOffset: 900 }).on('click', e => { L.DomEvent.stop(e); pop(h.L[0].r.k); }).addTo(SL);
+      }); }
+    chips();
+  }
+  const m = n => num(n) + ' מ׳';
+  function line({ r, x }) {
+    const o = [], L0 = x.c ? actual(x.c) || x.c.total : 0;
+    if (x.c) o.push(`אורך הכבל ${m(L0 + (x.off || 0))}${actual(x.c) ? '' : ' בתכנון'}${x.off ? `, מהם ${m(x.off)} מגוב ${esc(x.g)} עד הפאנל` : ''}`);
+    else o.push(`בלי סקיצה, מגוב ${esc(x.g)}${x.off != null ? ', ' + m(x.off) + ' עד הפאנל' : ''}`);
+    const pn = [r.pnl ? 'פאנל ' + r.pnl : '', r.pos ? esc(r.pos) : ''].filter(Boolean).join(' · ');
+    return `<div class="sc"><b>${r.cn ? 'כבל ' + esc(r.cn) : 'כבל בלי מספר'}${r.size ? `<small> · ${esc(r.size)} סיבים</small>` : ''}</b><p class="n">${o.join('')}</p>${pn ? `<p class="n">${pn}</p>` : ''}${x.came ? '<p class="er">הגיעה סקיצה לכבל הזה. לחץ "ערוך" ואשר את האורך עד הפאנל.</p>' : x.off == null ? `<p class="er">לא רשום האורך ${x.c ? `מגוב ${esc(x.g)} ` : ''}עד הפאנל.</p>` : ''}<div class="row"><button class="b p" data-st="flt" data-k="${r.k}">מדידה מהאתר</button><button class="b" data-st="edit" data-k="${r.k}">ערוך</button>${!x.c ? `<button class="b" data-st="mv" data-k="${r.k}">הזז אתר</button>` : ''}</div></div>`;
+  }
+  function pop(k) {
+    const h = groups().find(h => h.L.some(l => l.r.k === k)); if (!h) return;
+    const H = `<div class="pj"><h3>${esc(ttl(h.r))}</h3>${h.L.map(line).join('')}<div class="row" style="margin-top:8px">${waze(h.p)}</div></div>`; map.closePopup(); unP();
+    if (innerWidth < 900) { el('pjb').innerHTML = '<button class="b x" data-x>סגור</button>' + H; el('pjb').hidden = false; map.panTo(ll(h.p)); scrollTo({ top: el('mw').offsetTop, behavior: 'smooth' }); }
+    else L.popup({ maxWidth: 330, minWidth: 240, offset: [0, -56], autoPanPaddingTopLeft: [12, 62] }).setLatLng(ll(h.p)).setContent(H).openOn(map);
+  }
+  function go(k) { const x = get(k) && res(get(k)); if (!x) return; if (!x.p) return x.c ? show(x.c.n, true) : say('לאתר הזה אין מקום על המפה.'); map.once('moveend', () => pop(k)); map.flyTo(ll(x.p), Math.max(map.getZoom(), -.5) + .01, { duration: .6 }); }
+  // בפרטי הכבל: האתר בכל אחד מהקצוות
+  function det(c) {
+    const R = recs().map(r => ({ r, x: res(r) })).filter(l => l.x.c === c);
+    return `<h3>אתר בקצה הכבל</h3>${R.map(l => `<div class="fc" style="margin-top:0;margin-bottom:10px"><h3>${esc(ttl(l.r))}</h3>${line(l)}</div>`).join('')}${R.length > 1 ? '' : `<button class="b" data-st="new" data-n="${c.n}">חבר לאתר</button>`}`;
+  }
+  /* ---------- טופס ---------- */
+  function build() {
+    dlg = document.createElement('dialog'); dlg.id = 'sd'; dlg.setAttribute('aria-labelledby', 'sdt');
+    dlg.innerHTML = `<form><div class="skh"><h2 id="sdt"></h2></div><div class="sk2">
+      <label class="f">איזה כבל נכנס לאתר<select id="sd-c"></select></label>
+      <div class="two"><label class="f">שם האתר<input id="sd-nm" list="sd-l" maxlength="60" autocomplete="off"></label><label class="f">מספר האתר<input id="sd-no" maxlength="30" autocomplete="off" dir="ltr"></label></div><datalist id="sd-l"></datalist>
+      <fieldset id="sd-m"><legend class="f"></legend><label><input type="radio" name="sdm" value="m"> <span id="sd-mt"></span></label><label class="f" id="sd-xw">כמה מטרים מהגוב עד הפאנל<input id="sd-ex" inputmode="numeric" placeholder="לא ידוע? השאר ריק"></label><p class="n" id="sd-h"></p><label><input type="radio" name="sdm" value="p"> <span>המידה האחרונה בסקיצה היא כבר בפאנל</span></label></fieldset>
+      <div class="two" id="sd-f"><label class="f">מספר כבל<input id="sd-n" inputmode="numeric" autocomplete="off"></label><label class="f">אורך מהגוב עד הפאנל<input id="sd-len" inputmode="numeric"></label></div>
+      <div class="two"><label class="f">גודל פאנל<select id="sd-p"><option value="">לא נבחר</option>${PNL.map(p => `<option>${p}</option>`).join('')}</select></label><label class="f">גודל כבל, בסיבים<input id="sd-s" inputmode="numeric"></label><label class="f w">מיקום הפאנל, לא חובה<input id="sd-pos" maxlength="80" placeholder="למשל ארון 3, פאנל 2" autocomplete="off"></label></div>
+      <p class="er" id="sd-e" role="alert"></p></div><div class="skf"><button class="b p" id="sd-ok">שמור</button><button type="button" class="b" id="sd-d">מחק</button><button type="button" class="b" id="sd-x">ביטול</button></div></form>`;
+    document.body.append(dlg); el('sd-x').onclick = () => dlg.close(); el('sd-c').onchange = () => sync(true);
+    dlg.querySelectorAll('[name=sdm]').forEach(i => i.onchange = () => sync());
+    for (const i of ['sd-ex', 'sd-len', 'sd-n', 'sd-s']) el(i).oninput = e => { const v = e.target.value.replace(/\D/g, ''); if (v !== e.target.value) e.target.value = v; };
+    // בחירת אתר קיים ממלאת גם את המספר שלו
+    el('sd-nm').onchange = () => { const v = el('sd-nm').value.trim(), h = v && all().find(r => r.nm && nrm(r.nm) === nrm(v)); if (h?.no && !el('sd-no').value) el('sd-no').value = h.no; };
+    el('sd-no').onchange = () => { const v = el('sd-no').value.trim(), h = v && all().find(r => r.no && nrm(r.no) === nrm(v)); if (h?.nm && !el('sd-nm').value) el('sd-nm').value = h.nm; };
+    el('sd-d').onclick = del; dlg.querySelector('form').onsubmit = e => { e.preventDefault(); save(); };
+  }
+  const all = () => Object.keys(projs).flatMap(id => recs(id));
+  const sel = () => { const v = el('sd-c').value; if (v === 'free') return null; const [n, e] = v.split('|'), c = cab(+n), z = +e ? c.g.length - 1 : 0; return { c, e: +e, z, g: c.g[z] }; };
+  function sync(fresh) {
+    const s = sel(); el('sd-m').hidden = !s; el('sd-f').hidden = !!s; if (!s) return;
+    const mode = dlg.querySelector('[name=sdm]:checked')?.value; el('sd-m').querySelector('legend').textContent = `המפה מכירה את הכבל עד גוב ${s.g}`;
+    el('sd-mt').textContent = `יש עוד כבל מגוב ${s.g} עד הפאנל`; el('sd-xw').hidden = mode !== 'm';
+    const v = (rep(s.c.n).m?.[s.z] || []).filter(x => x != null); el('sd-h').hidden = mode !== 'm' || !v.length; el('sd-h').textContent = v.length ? `בגוב הזה רשום בסקיצה ${v.join(' / ')}. אם כתוב בה גם המטר בפאנל, ההפרש ביניהם הוא האורך.` : '';
+    if (fresh) el('sd-s').value = s.c.size || '';
+  }
+  function open(o) {
+    if (!ready) return say('עוד רגע, הנתונים נטענים.'); if (!dlg) build(); map.closePopup(); unP();
+    const r = o.k ? get(o.k) : null, x = r && res(r); if (o.k && !r) return; ctx = { k: o.k || '', g: r ? r.g : o.g };
+    const C = x?.c ? [x.c] : o.n ? [cab(+o.n)] : P.cables.filter(c => c.g[0] === bg(o.g ?? r?.g) || c.g[c.g.length - 1] === bg(o.g ?? r?.g)), opt = [];
+    C.forEach(c => [0, 1].forEach(e => { const g = c.g[e ? c.g.length - 1 : 0]; if (o.g && g !== bg(o.g)) return; if (!r && recs().some(q => { const y = res(q); return y.c === c && !!y.e === !!e; })) return; opt.push(new Option(`כבל ${c.n}, בקצה של גוב ${g}`, c.n + '|' + e)); }));
+    if (!o.n && !x?.c) opt.push(new Option('כבל אחר, שאין לו סקיצה במפה', 'free'));
+    if (!opt.length) return say('שני הקצוות של הכבל כבר מחוברים לאתר.');
+    el('sd-c').replaceChildren(...opt); const jn = o.g && joints().some(j => bg(j.g) === bg(o.g) && j.n.length > 1);
+    el('sd-c').value = r ? (x.c ? x.c.n + '|' + (x.e ? 1 : 0) : 'free') : jn ? 'free' : o.n ? opt[opt.length - 1].value : opt[0].value;
+    const md = r && !x.came && r.mode || 'm'; dlg.querySelector(`[name=sdm][value=${md}]`).checked = true;
+    const S = (i, v) => el(i).value = v ?? ''; S('sd-nm', r?.nm); S('sd-no', r?.no); S('sd-ex', r?.ex); S('sd-n', r?.cn); S('sd-len', r?.len); S('sd-p', r?.pnl); S('sd-pos', r?.pos); S('sd-s', r?.size);
+    const seenS = []; all().forEach(q => q.nm && !seenS.some(s => nrm(s) === nrm(q.nm)) && seenS.push(q.nm)); el('sd-l').replaceChildren(...seenS.map(v => new Option(v, v)));
+    el('sdt').textContent = r ? 'עריכת חיבור לאתר' : 'חיבור כבל לאתר'; el('sd-d').hidden = !r; el('sd-d').textContent = 'מחק'; el('sd-e').textContent = ''; sync(!r || x.came); dlg.showModal(); if (!r) el('sd-nm').focus();
+  }
+  function save() {
+    const V = i => el(i).value.trim(), N = i => V(i) === '' ? null : +V(i), s = sel(), er = t => el('sd-e').textContent = t; if (!V('sd-nm') && !V('sd-no')) return er('כתוב שם או מספר של האתר.');
+    const old = ctx.k ? get(ctx.k) : null, d = { site: true, nm: V('sd-nm'), no: V('sd-no'), pnl: V('sd-p'), pos: V('sd-pos'), size: V('sd-s') };
+    if (s) { const mode = dlg.querySelector('[name=sdm]:checked').value; Object.assign(d, { free: false, cn: s.c.n, e: s.e, g: s.g, mode, ex: mode === 'm' ? N('sd-ex') : null, len: null }); }
+    else { const n = V('sd-n'), c = n && cab(+n); if (c && !(c.g[0] === bg(ctx.g) || c.g[c.g.length - 1] === bg(ctx.g))) return er(`כבל ${n} כבר נמצא במפה, אבל הוא לא מגיע לגוב ${bg(ctx.g)}. בדוק את המספר.`); if (c) return er(`לכבל ${n} כבר יש סקיצה במפה. פתח את הכבל ולחץ שם "חבר לאתר".`); Object.assign(d, { free: true, cn: n, g: bg(ctx.g), len: N('sd-len'), mode: '', ex: null }); }
+    const k = ctx.k || 's' + Date.now().toString(36), fin = xp => { put(k, { ...d, ...(xp ? { xp } : {}) }); after(); say(`${ttl(d)} נשמר במפה.`); if (tab !== 'det' && tab !== 'flt') pop(k); }; dlg.close();
+    if (s || old?.xp) return fin(); const h = groups().find(h => same(h.r, d)); if (h) return fin(h.p);   // האתר כבר במפה: הכבל מתחבר אליו
+    askPt(`לחץ על המקום של ${ttl(d)} במפה`, at(ctx.g, P, cur), fin);
+  }
+  const after = () => { reDet(); if (FS) pick(FS.k); };
+  async function del() {
+    const b = el('sd-d'); if (b.textContent !== 'לחץ שוב למחיקה') { b.textContent = 'לחץ שוב למחיקה'; return; }
+    const k = ctx.k, id = cur + '_' + k, old = reps[id]; clearTimeout(timers[id]); delete timers[id]; delete reps[id]; OC = {}; dlg.close(); if (FS?.k === k) clearF(); paint();
+    try { await db.doc('reports/' + id).delete(); say('החיבור לאתר נמחק.'); } catch { reps[id] = old; paint(); say('המחיקה נכשלה. נסה שוב.'); } reDet();
+  }
+  /* ---------- איתור תקלה ומדידות מהאתר ---------- */
+  function chips() { const e = el('fsl'); if (!e || tab !== 'flt') return; const R = recs().map(r => ({ r, x: res(r) })).filter(l => l.x.g), h = R.length ? `<p class="n">מודדים מאתר? בחר אותו, והגוב והמרחק יתמלאו לבד.</p><div class="row">${R.map(({ r }) => `<button class="ch" data-st="flt" data-k="${r.k}" aria-pressed="${FS?.k === r.k}">${esc(nm(r))}${r.cn ? ' · כבל ' + esc(r.cn) : ''}</button>`).join('')}</div>` : ''; if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }
+  function pick(k) { const r = get(k); if (!r) return; const x = res(r); el('fg').value = x.g; el('fo').value = x.off || ''; FS = { k, r, off: x.off, g: x.g, n: x.c?.n ?? null, dir: x.c ? (x.e ? -1 : 1) : 0 }; chips(); fault(); }
+  function off() { if (!FS) return; FS = null; el('fo').value = ''; chips(); }
+  const keep = a => !FS || FS.n == null || a.legs[0]?.c.n === FS.n && a.legs[0].dir === FS.dir;
+  const note = () => FS && FS.off == null ? `<p class="fw">לא רשום כמה כבל יש מ${esc(ttl(FS.r))} עד גוב ${esc(FS.g)}, לכן המקום לא מדויק. התקלה קרובה לאתר יותר ממה שמוצג כאן.</p>` : '';
+  const short = d => FS ? `התקלה לפני גוב ${esc(FS.g)}, בכבל שנכנס ל${esc(ttl(FS.r))}. היא במרחק ${m(d)} מהפאנל, ו-${m(FS.off - d)} מהגוב.` : '';
+  const tagO = () => FS ? { st: FS.k, sn: FS.n, sd: FS.dir } : {};
+  // האורך עד הפאנל נלקח מהאתר כפי שהוא רשום עכשיו, גם למדידות שכבר הועלו
+  const live = v => { const r = v.st && get(v.st), x = r && res(r); return x ? { ...v, g: x.g, off: x.off || 0, sm: ttl(r), sx: x.off == null } : v; };
+  const way = (v, a) => !v.st || v.sn == null || a.legs[0]?.c.n === v.sn && a.legs[0].dir === v.sd;
+  /* ---------- חיפוש, ומפת ישראל ---------- */
+  const hit = (q, id) => { const t = nrm(q); return t.length < 2 ? [] : recs(id).filter(r => nrm(r.nm).includes(t) || nrm(r.no).includes(t)); };
+  const rows = q => hit(q, cur).map(r => `<div class="gr"><span><b>${esc(ttl(r))}</b><span class="n">${r.cn ? 'כבל ' + esc(r.cn) : 'בלי סקיצה'}${r.pnl ? ' · פאנל ' + esc(r.pnl) : ''}</span></span><button class="b p" data-st="go" data-k="${r.k}">הצג במפה</button></div>`).join('');
+  const cards = (q, id) => hit(q, id).map(r => card(projs[id] ? { ...projs[id], id } : { id, name: '' }, esc(ttl(r)), r.cn ? 'כבל ' + esc(r.cn) : 'בלי סקיצה', `data-gs="${r.k}"`)).join('');
+  function nat(IM, ID, iR, z) {
+    if (z < 9) return; if (!IM.getPane('site')) IM.createPane('site').style.zIndex = 656; const G = [];
+    for (const { p, at } of iR) { const D = seen[p.id]; if (!at || !D) continue; for (const h of groups(D, p.id)) { const q = at.f(h.p), o = G.find(o => same(o.r, h.r) && IM.distance(o.q, q) < 3000), it = { p, k: h.L[0].r.k, n: h.L.map(l => l.r.cn).filter(Boolean) }; if (o) { o.L.push(it); if (at.k > o.a) { o.a = at.k; o.q = q; } } else G.push({ r: h.r, q, a: at.k, L: [it] }); } }
+    G.forEach(o => L.marker(o.q, { icon: icon(z >= 12 ? nm(o.r) : '', z < 12 ? 'sfr' : ''), pane: 'site', keyboard: false, zIndexOffset: 900 }).on('click', e => { L.DomEvent.stop(e); L.popup({ offset: [0, z >= 12 ? -56 : -24] }).setLatLng(o.q).setContent(natH(o)).openOn(IM); }).addTo(ID));
+  }
+  const natH = o => `<div class="pj" style="width:230px"><h3>${esc(ttl(o.r))}</h3>${o.L.map(l => `<p class="n">${esc(l.p.name)}${l.n.length ? ' · כבל ' + esc(l.n.join(', ')) : ''}</p><div class="row"><button class="b p" data-go="${esc(l.p.id)}" data-gs="${l.k}">פתח בפרויקט</button></div>`).join('')}</div>`;
+  document.addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (!b) return; const k = b.dataset.k;
+    if (b.dataset.st === 'new') open({ g: b.dataset.g, n: b.dataset.n }); else if (b.dataset.st === 'edit') open({ k }); else if (b.dataset.st === 'go') go(k);
+    else if (b.dataset.st === 'mv') { const r = get(k); if (r) askPt(`לחץ על המקום הנכון של ${ttl(r)}`, r.xp, xp => { recs().filter(q => q.free && same(q, r)).forEach(q => put(q.k, { xp })); say('האתר הוזז.'); }); }
+    else if (b.dataset.st === 'flt') { map.closePopup(); unP(); const d = el('fd').value; if (tab !== 'flt') faultOpen(); el('fd').value = d; pick(k); el('fd').focus({ preventScroll: innerWidth >= 900 }); } });
+  return { draw, det, off, keep, note, short, tagO, live, way, rows, cards, nat, go, pick, sel: () => FS };
+})();
 /* ---------- settings, import ---------- */
 const setP=async ch=>{if(!cur)return;projs[cur]={...projs[cur],...ch};try{await db.doc('projects/'+cur).set(projs[cur])}catch{say('השמירה נכשלה.')}keep();paint()};
 // שינוי שם: רק השם בשורת הציר משתנה. נשמר קודם בשרת, ורק אז מוצג
