@@ -118,9 +118,9 @@ function weak1(A,B){const S=Object.keys(A.tx).filter(g=>B.tx[g]).slice(0,12);if(
     if(sp<150||[[23,14],[-17,26]].some(([i,j])=>hits([z[0],z[1],z[2]+i,z[3]+j],1.2).o.length>h.o.length*.3))continue;if(!best||h.o.length>best.hit)best={f:T(z),n:Math.min(3,S.length),hit:h.o.length,of:h.n,err:med(h.o.map(([p,q])=>dist(T(z)(p),q)))}}
   return best}
 const link=(o,m)=>{const r=align({pos:o.pos},m);if(r||!o.m)return r;const w=weak(o.m,m);return w&&{...w,f:p=>o.f(w.f(p))}};
-function merge(M,C,first){if(M.length===1)return{mpu:M[0].mpu?.v||0,m:M[0],left:[]};const G=[...new Set(C.flatMap(c=>c.g))],cnt=m=>G.filter(g=>m.pos[g]).length,todo=M.map((m,i)=>({m,i,n:cnt(m)})).sort((a,b)=>b.n-a.n);
+function merge(M,C,first,f0){if(M.length===1&&!f0)return{mpu:M[0].mpu?.v||0,m:M[0],left:[]};const G=[...new Set(C.flatMap(c=>c.g))],cnt=m=>G.filter(g=>m.pos[g]).length,todo=M.map((m,i)=>({m,i,n:cnt(m)})).sort((a,b)=>b.n-a.n);
   const box=m=>{const p=Object.values(m.pos).flat(),x=p.map(q=>q[0]).sort((a,b)=>a-b),y=p.map(q=>q[1]).sort((a,b)=>a-b),k=p.length*.005|0;return[x[k],y[k],x[x.length-1-k],y[y.length-1-k]]},inv=(f)=>{const o=f([0,0]),u=f([1,0]),z=[u[0]-o[0],u[1]-o[1]],l=z[0]*z[0]+z[1]*z[1];return p=>{const x=p[0]-o[0],y=p[1]-o[1];return[(x*z[0]+y*z[1])/l,(y*z[0]-x*z[1])/l]}};
-  const put=(m,f)=>{const pos={};for(const g in m.pos)pos[g]=m.pos[g].map(f);return{m,f,g:inv(f),b:box(m),pos}},on=[put(todo.splice(first==null?0:todo.findIndex(t=>t.i===first),1)[0].m,p=>p)];
+  const put=(m,f)=>{const pos={};for(const g in m.pos)pos[g]=m.pos[g].map(f);return{m,f,g:inv(f),b:box(m),pos}},on=[put(todo.splice(first==null?0:todo.findIndex(t=>t.i===first),1)[0].m,f0||(p=>p))];
   while(todo.length){let b=null;for(const t of todo)for(const o of on){const r=link(o,t.m);if(r&&(!b||r.n>b.r.n))b={t,r}}if(!b)break;on.push(put(b.t.m,b.r.f));todo.splice(todo.indexOf(b.t),1)}
   // גיליון שלא מוסיף גובים של הציר (מפת-על) עוזר רק ביישור
   const seen=new Set,use=[];for(const o of [...on].sort((a,b)=>cnt(b.m)-cnt(a.m))){const w=G.filter(g=>o.pos[g]&&!seen.has(g));if(use.length&&!w.length)continue;w.forEach(g=>seen.add(g));use.push(o)}
@@ -148,12 +148,13 @@ function build(C,m,name,o={}){
   return{v:1,name,sc:SC,...(o.full?{full:1}:{}),cables:C.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1/SC).map(q)),len:c.path.map(P=>P?Math.round(len(P)*SC):null)})),encl,mh,line:E.map(s=>s.map(q)),bg};
 }
 // 27.12 מפה של המתכנן בלי סקיצות: גובים, קווי הכבלים והרקע. קנה המידה נלקח מהכיתוב במפה (1:2500), ואם אין – הערכה לפי הצפיפות של הגובים. עדיף: האורכים שכתובים על קווי התשתית
-function rawMap(M,name,o={}){const all=[...new Set(M.flatMap(m=>Object.keys(m.pos)))],mg=merge(M,[{g:all}],o.first),m=mg.m,pts=Object.values(m.pos).flat();if(pts.length<2)throw Error('לא נמצאו מספיק גובים במפה.');
+function rawMap(M,name,o={}){const all=[...new Set(M.flatMap(m=>Object.keys(m.pos)))],mg=merge(M,[{g:all}],o.first,o.f0),m=mg.m,pts=Object.values(m.pos).flat();if(pts.length<2)throw Error('לא נמצאו מספיק גובים במפה.');
   const plot=M.map(x=>x.plot).find(Boolean)||0,nn=pts.slice(0,400).map(p=>{let b=1e9;for(const q of pts)if(q!==p){const d=dist(p,q);if(d>.5&&d<b)b=d}return b}).filter(d=>d<1e9),SC=o.sc||mg.mpu||(plot?plot*.0254/72:o.sc0||55/(med(nn)||1));
   const L=Object.entries(m.lay).filter(([n])=>/כבל|cable|fib(er|re)|סיב/i.test(n)&&!/קיים|exist|text|טקסט|txt/i.test(n)).map(([n,e])=>({n,s:segs(e)})).filter(l=>l.s.length).sort((a,b)=>b.s.length-a.s.length),LS=L.filter(l=>kin(L[0].n,l.n)).flatMap(l=>l.s);
   const q=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10],mh={};for(const g in m.pos)mh[g]=m.pos[g].map(q);return{left:mg.left,data:{v:1,name,sc:SC,scOk:o.scOk||!!(mg.mpu||plot),raw:1,cables:[],encl:[],mh,line:LS.map(s=>s.map(q)),bg:ground(pts,m.lay,SC)}}}
-// הגיליון שלפיו נבנתה מפה שמורה (raw): המקום של הגובים בו זהה למפה. ככה הוספת גיליון לא מזיזה כלום
-const rawBase=(M,pr)=>{let b=-1,m=1;M.forEach((x,i)=>{let n=0;for(const g in x.pos)if(pr.mh[g]?.some(p=>x.pos[g].some(q=>Math.abs(q[0]*pr.sc-p[0])<.2&&Math.abs(q[1]*pr.sc-p[1])<.2)))n++;if(n>m){m=n;b=i}});return b};
+// הגיליון שלפיו מניחים את כולם כדי שמפה שמורה (raw) לא תזוז: i = הגיליון, f = המקום שלו במפה. null = אין גיליון שמזוהה עם המפה
+const rawBase=(M,pr)=>{let b=-1,m=1;M.forEach((x,i)=>{let n=0;for(const g in x.pos)if(pr.mh[g]?.some(p=>x.pos[g].some(q=>Math.abs(q[0]*pr.sc-p[0])<.2&&Math.abs(q[1]*pr.sc-p[1])<.2)))n++;if(n>m){m=n;b=i}});if(b>=0)return{i:b,f:null};
+  const pos={};for(const g in pr.mh)pos[g]=pr.mh[g].map(p=>[p[0]/pr.sc,p[1]/pr.sc]);let w=null;M.forEach((x,i)=>{const a=align({pos},x);if(a&&(!w||a.n>w.n))w={i,f:a.f,n:a.n}});return w};
 // add or replace cables on a stored project
 function extend(proj,C){const N=C.map(c=>({...c}));place(N,proj.mh);const miss=N.filter(c=>c.p.filter(Boolean).length<2).map(c=>c.n),ok=N.filter(c=>!miss.includes(c.n));trace(ok,proj.line,1);
   const q=p=>p.map(v=>Math.round(v*10)/10),add=ok.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1).map(q)),len:c.path.map(P=>P?Math.round(len(P)):null)}));
