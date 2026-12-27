@@ -30,8 +30,8 @@ function sketchPage(T){
 }
 
 async function readMap(pdfjs,doc,page,tick){
-  const T=await items(page),pos={};
-  for(const t of T){const m=t.s.match(/^\d{5,7}$/);if(!m)continue;const h=Math.hypot(t.a[0],t.a[1])||1,q=[t.x+t.a[0]/h*t.w/2,t.y+t.a[1]/h*t.w/2],o=pos[m[0]]??=[];if(o.every(z=>dist(z,q)>1))o.push(q)}
+  const T=await items(page),pos={},tx={};
+  for(const t of T){const m=t.s.match(/^\d{5,7}$/);if(!m)continue;const h=Math.hypot(t.a[0],t.a[1])||1,q=[t.x+t.a[0]/h*t.w/2,t.y+t.a[1]/h*t.w/2],o=pos[m[0]]??=[];(tx[m[0]]??=[]).push({q,h,a:Math.atan2(t.a[1],t.a[0])});if(o.every(z=>dist(z,q)>1))o.push(q)}
   tick&&tick('קורא את הקווים במפה');
   const O=await page.getOperatorList(),oc=await doc.getOptionalContentConfig(),S=pdfjs.OPS,lay={};
   let M=[1,0,0,1,0,0],st=[],L=[],col='',scol=[0,0,0],pend=null;
@@ -48,7 +48,7 @@ async function readMap(pdfjs,doc,page,tick){
       (fill?e.fill:e.line).push(...pend);if(!fill&&Math.abs(scol[0]-scol[1])<4&&Math.abs(scol[1]-scol[2])<4&&scol[0]>90&&scol[0]<225)e.gray+=pend.length;pend=null}}
     else if(f===S.endPath)pend=null}
   const sc=T.map(t=>/(?:^|\D)1\s*:\s*(\d{3,5})(?!\d)/.exec(t.s.replace(/,/g,''))).filter(Boolean).map(m=>+m[1]).filter(n=>n>=250&&n<=50000);
-  return{pos,lay,ext:page.view,plot:new Set(sc).size===1?sc[0]:0};
+  return{pos,tx,lay,ext:page.view,plot:new Set(sc).size===1?sc[0]:0};
 }
 // AutoCAD plots a wide polyline as pairs of triangles: take the centre line
 function segs(e){const o=[];for(const P of e.line)for(let i=1;i<P.length;i++)o.push([P[i-1],P[i]]);
@@ -81,11 +81,13 @@ function trace(C,E,SC){
     const n=c.g.length;if(k.length){if(k[0]===1)edge(1,0,0);if(k[k.length-1]===n-2)edge(n-2,n-1,n-2)}
     for(let i=0;i<n-1;i++)c.path[i]??=null}
 }
+// 27.12 אותו ציר משורטט לפעמים בכמה שכבות לפי גודל הכבל (48F - כבל, 288F - כבל): שכבות ששמן זהה מלבד המספר
+const fam=n=>n.replace(/\d+/g,'').trim(),kin=(a,b)=>fam(b).startsWith(fam(a));
 const cableLayer=(C,lay)=>{const ps=C.flatMap(c=>c.p.filter(Boolean)).slice(0,120);if(!ps.length)return[];const all=Object.entries(lay).map(([n,e])=>({n,s:segs(e)})).filter(l=>l.s.length>5&&!/road|bldg|build|רקע|כביש|מבנ|FRAME/i.test(l.n));
   const score=l=>med(ps.map(p=>{let m=1e9;for(const s of l.s){const d=dist(p,proj(p,s[0],s[1])[0]);if(d<m)m=d}return m}));
   const wide=l=>l.s.reduce((a,s)=>a+dist(s[0],s[1]),0),need=C.reduce((a,c)=>{for(let i=1;i<c.p.length;i++)if(c.p[i]&&c.p[i-1])a+=dist(c.p[i],c.p[i-1]);return a},0)*.8;
   const ok=all.filter(l=>wide(l)>need).map(l=>({...l,m:score(l)})).filter(l=>l.m<6);
-  ok.sort((a,b)=>(/כבל|cable/i.test(b.n)&&!/קיים/.test(b.n))-(/כבל|cable/i.test(a.n)&&!/קיים/.test(a.n))||a.m-b.m);return ok[0]?ok[0].s:[]};
+  ok.sort((a,b)=>(/כבל|cable/i.test(b.n)&&!/קיים/.test(b.n))-(/כבל|cable/i.test(a.n)&&!/קיים/.test(a.n))||a.m-b.m);if(ok[0])return ok[0].s;const K=all.filter(l=>/כבל|cable/i.test(l.n)&&!/קיים|exist|text|טקסט|txt/i.test(l.n)).sort((a,b)=>wide(b)-wide(a)),U=K.filter(l=>kin(K[0].n,l.n));if(U.length<2)return[];const u={s:U.flatMap(l=>l.s)};return wide(u)>need&&score(u)<6?u.s:[]};
 
 // כמה גיליונות של אותו ציר: מיישר אותם לגיליון אחד לפי גובים שמופיעים בשניהם (הזזה, סיבוב וקנה מידה)
 function align(A,B){const s=Object.keys(A.pos).filter(g=>B.pos[g]&&A.pos[g].length===1&&B.pos[g].length===1),a=s.map(g=>A.pos[g][0]),b=s.map(g=>B.pos[g][0]);if(s.length<4)return null;
@@ -94,10 +96,26 @@ function align(A,B){const s=Object.keys(A.pos).filter(g=>B.pos[g]&&A.pos[g].leng
   if(best.length<4||best.length<s.length*.3)return null;
   const n=best.length,m=(P,k)=>best.reduce((t,i)=>t+P[i][k],0)/n,ax=m(a,0),ay=m(a,1),bx=m(b,0),by=m(b,1);let l=0,c=0,d=0;for(const i of best){const x=b[i][0]-bx,y=b[i][1]-by,u=a[i][0]-ax,v=a[i][1]-ay;l+=x*x+y*y;c+=u*x+v*y;d+=v*x-u*y}const z=[c/l,d/l],f=T(z,[ax-z[0]*bx+z[1]*by,ay-z[1]*bx-z[0]*by]);
   return{f,n,err:med(best.map(i=>dist(f(b[i]),a[i])))}}
-function merge(M,C){if(M.length===1)return{m:M[0],left:[]};const G=[...new Set(C.flatMap(c=>c.g))],cnt=m=>G.filter(g=>m.pos[g]).length,todo=M.map((m,i)=>({m,i,n:cnt(m)})).sort((a,b)=>b.n-a.n);
+// 27.12 גיליונות שכנים עם פחות מארבעה גובים משותפים: הכיתוב של גוב משותף אחד נותן מקום, גודל וסיבוב, והקווים שמופיעים בשני הגיליונות מדייקים ומאמתים.
+// בלי התאמה ברורה של הקווים אין חיבור. A,B = תוצאות של readMap
+const vert=m=>m.vt??=(()=>{const o=[],s=new Set,[x0,y0,x1,y1]=m.ext;for(const e of Object.values(m.lay))for(const L of[e.line,e.fill])for(const P of L)for(const p of P){if(!p||p[0]<x0||p[1]<y0||p[0]>x1||p[1]>y1)continue;const k=Math.round(p[0]*2)+','+Math.round(p[1]*2);if(!s.has(k)){s.add(k);o.push(p)}}
+  const g=new Map;o.forEach(p=>{const k=Math.floor(p[0]/8)+','+Math.floor(p[1]/8);(g.get(k)||g.set(k,[]).get(k)).push(p)});return{o,g}})();
+const wkC=new WeakMap;
+function weak(A,B){if(!A.tx||!B.tx||!A.ext||!B.ext)return null;let c=wkC.get(A);if(!c)wkC.set(A,c=new Map);if(!c.has(B))c.set(B,weak1(A,B));return c.get(B)}
+function weak1(A,B){const S=Object.keys(A.tx).filter(g=>B.tx[g]).slice(0,12);if(!S.length)return null;const va=vert(A),vb=vert(B),[X0,Y0,X1,Y1]=A.ext;
+  const T=z=>p=>[z[0]*p[0]-z[1]*p[1]+z[2],z[1]*p[0]+z[0]*p[1]+z[3]],near=(q,r)=>{let b=null,m=r;const i=Math.floor(q[0]/8),j=Math.floor(q[1]/8);for(let x=i-1;x<=i+1;x++)for(let y=j-1;y<=j+1;y++)for(const p of va.g.get(x+','+y)||[]){const d=dist(p,q);if(d<m){m=d;b=p}}return b};
+  const inA=q=>q[0]>X0+2&&q[1]>Y0+2&&q[0]<X1-2&&q[1]<Y1-2,hits=(z,r,c,R)=>{const f=T(z),o=[];let n=0;for(const p of vb.o){const q=f(p);if(!inA(q)||c&&dist(q,c)>R)continue;n++;const a=near(q,r);if(a)o.push([p,a])}return{o,n}};
+  const fit=(H)=>{const n=H.length;let ax=0,ay=0,bx=0,by=0,l=0,c=0,d=0;for(const[b,a]of H){ax+=a[0]/n;ay+=a[1]/n;bx+=b[0]/n;by+=b[1]/n}for(const[b,a]of H){const x=b[0]-bx,y=b[1]-by,u=a[0]-ax,v=a[1]-ay;l+=x*x+y*y;c+=u*x+v*y;d+=v*x-u*y}if(l<1)return null;const z=[c/l,d/l];return[z[0],z[1],ax-z[0]*bx+z[1]*by,ay-z[1]*bx-z[0]*by]};
+  let best=null;for(const g of S)for(const a of A.tx[g].slice(0,4))for(const b of B.tx[g].slice(0,4)){const k=a.h/b.h,w=a.a-b.a,k0=k,c0=k*Math.cos(w),s0=k*Math.sin(w);let z=[c0,s0,a.q[0]-c0*b.q[0]+s0*b.q[1],a.q[1]-s0*b.q[0]-c0*b.q[1]];
+    for(const[R,r]of[[200,5],[500,5],[1200,4],[1e9,3],[1e9,1.5],[1e9,1]]){const h=hits(z,r,a.q,R).o;if(h.length<6)continue;const y=fit(h),m=y&&Math.hypot(y[0],y[1]);if(y&&Math.abs(m/k0-1)<.04)z=y}
+    const h=hits(z,1.2),x=h.o.map(p=>p[1]);if(h.o.length<8||h.o.length<h.n*.6)continue;const sp=Math.hypot(Math.max(...x.map(p=>p[0]))-Math.min(...x.map(p=>p[0])),Math.max(...x.map(p=>p[1]))-Math.min(...x.map(p=>p[1])));
+    if(sp<150||[[23,14],[-17,26]].some(([i,j])=>hits([z[0],z[1],z[2]+i,z[3]+j],1.2).o.length>h.o.length*.3))continue;if(!best||h.o.length>best.hit)best={f:T(z),n:Math.min(3,S.length),hit:h.o.length,of:h.n,err:med(h.o.map(([p,q])=>dist(T(z)(p),q)))}}
+  return best}
+const link=(o,m)=>{const r=align({pos:o.pos},m);if(r||!o.m)return r;const w=weak(o.m,m);return w&&{...w,f:p=>o.f(w.f(p))}};
+function merge(M,C,first){if(M.length===1)return{m:M[0],left:[]};const G=[...new Set(C.flatMap(c=>c.g))],cnt=m=>G.filter(g=>m.pos[g]).length,todo=M.map((m,i)=>({m,i,n:cnt(m)})).sort((a,b)=>b.n-a.n);
   const box=m=>{const p=Object.values(m.pos).flat(),x=p.map(q=>q[0]).sort((a,b)=>a-b),y=p.map(q=>q[1]).sort((a,b)=>a-b),k=p.length*.005|0;return[x[k],y[k],x[x.length-1-k],y[y.length-1-k]]},inv=(f)=>{const o=f([0,0]),u=f([1,0]),z=[u[0]-o[0],u[1]-o[1]],l=z[0]*z[0]+z[1]*z[1];return p=>{const x=p[0]-o[0],y=p[1]-o[1];return[(x*z[0]+y*z[1])/l,(y*z[0]-x*z[1])/l]}};
-  const put=(m,f)=>{const pos={};for(const g in m.pos)pos[g]=m.pos[g].map(f);return{m,f,g:inv(f),b:box(m),pos}},on=[put(todo.shift().m,p=>p)];
-  while(todo.length){let b=null;for(const t of todo)for(const o of on){const r=align({pos:o.pos},t.m);if(r&&(!b||r.n>b.r.n))b={t,r}}if(!b)break;on.push(put(b.t.m,b.r.f));todo.splice(todo.indexOf(b.t),1)}
+  const put=(m,f)=>{const pos={};for(const g in m.pos)pos[g]=m.pos[g].map(f);return{m,f,g:inv(f),b:box(m),pos}},on=[put(todo.splice(first==null?0:todo.findIndex(t=>t.i===first),1)[0].m,p=>p)];
+  while(todo.length){let b=null;for(const t of todo)for(const o of on){const r=link(o,t.m);if(r&&(!b||r.n>b.r.n))b={t,r}}if(!b)break;on.push(put(b.t.m,b.r.f));todo.splice(todo.indexOf(b.t),1)}
   // גיליון שלא מוסיף גובים של הציר (מפת-על) עוזר רק ביישור
   const seen=new Set,use=[];for(const o of [...on].sort((a,b)=>cnt(b.m)-cnt(a.m))){const w=G.filter(g=>o.pos[g]&&!seen.has(g));if(use.length&&!w.length)continue;w.forEach(g=>seen.add(g));use.push(o)}
   const pos={},lay={};use.forEach((o,k)=>{for(const g in o.pos)for(const p of o.pos[g]){const z=pos[g]??=[];if(z.every(q=>dist(p,q)>8))z.push(p)}
@@ -123,19 +141,22 @@ function build(C,m,name,o={}){
   return{v:1,name,sc:SC,...(o.full?{full:1}:{}),cables:C.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1/SC).map(q)),len:c.path.map(P=>P?Math.round(len(P)*SC):null)})),encl,mh,line:E.map(s=>s.map(q)),bg};
 }
 // 27.12 מפה של המתכנן בלי סקיצות: גובים, קווי הכבלים והרקע. קנה המידה נלקח מהכיתוב במפה (1:2500), ואם אין – הערכה לפי הצפיפות של הגובים
-function rawMap(M,name){const all=[...new Set(M.flatMap(m=>Object.keys(m.pos)))],mg=merge(M,[{g:all}]),m=mg.m,pts=Object.values(m.pos).flat();if(pts.length<2)throw Error('לא נמצאו מספיק גובים במפה.');
-  const plot=M.map(x=>x.plot).find(Boolean)||0,nn=pts.slice(0,400).map(p=>{let b=1e9;for(const q of pts)if(q!==p){const d=dist(p,q);if(d>.5&&d<b)b=d}return b}).filter(d=>d<1e9),SC=plot?plot*.0254/72:55/(med(nn)||1);
-  const L=Object.entries(m.lay).filter(([n])=>/כבל|cable|fib(er|re)|סיב/i.test(n)&&!/קיים|exist|text|טקסט|txt/i.test(n)).map(([n,e])=>segs(e)).filter(s=>s.length).sort((a,b)=>b.length-a.length)[0]||[];
-  const q=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10],mh={};for(const g in m.pos)mh[g]=m.pos[g].map(q);return{left:mg.left,data:{v:1,name,sc:SC,scOk:!!plot,raw:1,cables:[],encl:[],mh,line:L.map(s=>s.map(q)),bg:ground(pts,m.lay,SC)}}}
+function rawMap(M,name,o={}){const all=[...new Set(M.flatMap(m=>Object.keys(m.pos)))],mg=merge(M,[{g:all}],o.first),m=mg.m,pts=Object.values(m.pos).flat();if(pts.length<2)throw Error('לא נמצאו מספיק גובים במפה.');
+  const plot=M.map(x=>x.plot).find(Boolean)||0,nn=pts.slice(0,400).map(p=>{let b=1e9;for(const q of pts)if(q!==p){const d=dist(p,q);if(d>.5&&d<b)b=d}return b}).filter(d=>d<1e9),SC=o.sc||(plot?plot*.0254/72:55/(med(nn)||1));
+  const L=Object.entries(m.lay).filter(([n])=>/כבל|cable|fib(er|re)|סיב/i.test(n)&&!/קיים|exist|text|טקסט|txt/i.test(n)).map(([n,e])=>({n,s:segs(e)})).filter(l=>l.s.length).sort((a,b)=>b.s.length-a.s.length),LS=L.filter(l=>kin(L[0].n,l.n)).flatMap(l=>l.s);
+  const q=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10],mh={};for(const g in m.pos)mh[g]=m.pos[g].map(q);return{left:mg.left,data:{v:1,name,sc:SC,scOk:o.scOk??!!plot,raw:1,cables:[],encl:[],mh,line:LS.map(s=>s.map(q)),bg:ground(pts,m.lay,SC)}}}
+// הגיליון שלפיו נבנתה מפה שמורה (raw): המקום של הגובים בו זהה למפה. ככה הוספת גיליון לא מזיזה כלום
+const rawBase=(M,pr)=>{let b=-1,m=1;M.forEach((x,i)=>{let n=0;for(const g in x.pos)if(pr.mh[g]?.some(p=>x.pos[g].some(q=>Math.abs(q[0]*pr.sc-p[0])<.2&&Math.abs(q[1]*pr.sc-p[1])<.2)))n++;if(n>m){m=n;b=i}});return b};
 // add or replace cables on a stored project
 function extend(proj,C){const N=C.map(c=>({...c}));place(N,proj.mh);const miss=N.filter(c=>c.p.filter(Boolean).length<2).map(c=>c.n),ok=N.filter(c=>!miss.includes(c.n));trace(ok,proj.line,1);
   const q=p=>p.map(v=>Math.round(v*10)/10),add=ok.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1).map(q)),len:c.path.map(P=>P?Math.round(len(P)):null)}));
   return{proj:{...proj,cables:[...proj.cables.filter(c=>!add.some(a=>a.n===c.n||String(a.n).split('-').includes(String(c.n)))),...add].sort(nSort)},add:add.map(c=>c.n),miss}}
 // מרחיב ציר שמור בגיליונות נוספים. מה שכבר על המפה נשאר במקומו; משלימים רק כבלים שחסר להם מיקום, ומוסיפים כבלים חדשים (C)
+// גיליון עם bridge = כבר חלק מהציר, משמש רק כדי לחבר אליו את החדשים
 function addMaps(pr,M,C){const SC=pr.sc,dn=p=>[p[0]/SC,p[1]/SC],up=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10],pos={};for(const g in pr.mh)pos[g]=pr.mh[g].map(dn);
-  const on=[],todo=M.map((m,i)=>({m,i}));while(todo.length){let b=null;for(const t of todo)for(const o of [{pos},...on]){const r=align(o,t.m);if(r&&(!b||r.n>b.r.n))b={t,r}}if(!b)break;
-    const f=b.r.f,mv=P=>{const q=P.map(f);if(P.z)q.z=P.z;return q},m=b.t.m,o={i:b.t.i,pos:{},lay:{}};for(const g in m.pos)o.pos[g]=m.pos[g].map(f);for(const[n,e]of Object.entries(m.lay))o.lay[n]={line:e.line.map(mv),fill:e.fill.map(mv),gray:e.gray};on.push(o);todo.splice(todo.indexOf(b.t),1)}
-  const left=todo.map(t=>t.i);if(!on.length)return{left,on:0};
+  const on=[],todo=M.map((m,i)=>({m,i}));while(todo.length){let b=null;for(const t of todo)for(const o of [{pos},...on]){const r=link(o,t.m);if(r&&(!b||r.n>b.r.n))b={t,r}}if(!b)break;
+    const f=b.r.f,mv=P=>{const q=P.map(f);if(P.z)q.z=P.z;return q},m=b.t.m,o={i:b.t.i,pos:{},lay:{},m,f};for(const g in m.pos)o.pos[g]=m.pos[g].map(f);for(const[n,e]of Object.entries(m.lay))o.lay[n]={line:e.line.map(mv),fill:e.fill.map(mv),gray:e.gray};on.push(o);todo.splice(todo.indexOf(b.t),1)}
+  const left=todo.filter(t=>!t.m.bridge).map(t=>t.i);on.splice(0,on.length,...on.filter(o=>!o.m.bridge));if(!on.length)return{left,on:0};
   const U={};for(const g in pos)U[g]=[...pos[g]];const nw=new Set;for(const o of on)for(const g in o.pos)for(const p of o.pos[g]){const z=U[g]??=[];if(z.every(q=>dist(p,q)*SC>25)){z.push(p);nw.add(g)}}
   const has=n=>pr.cables.some(c=>c.n===n),fix=c=>c.p.some((p,i)=>!p||c.guess.includes(i)&&nw.has(c.g[i])&&!c.chg?.length),add=C.filter(c=>!has(c.n)),T=[...pr.cables.filter(fix),...add].map(c=>({...c}));place(T,U);
   const ok=T.filter(c=>c.p.filter(Boolean).length>1),E=(pr.line||[]).map(s=>s.map(dn));
@@ -148,6 +169,6 @@ function addMaps(pr,M,C){const SC=pr.sc,dn=p=>[p[0]/SC,p[1]/SC],up=p=>[Math.roun
   const encl=[...new Set([...(pr.encl||[]),...on.flatMap(o=>enclOf(ok,o.lay,SC))])],cables=[...pr.cables.map(c=>fin.find(x=>x.n===c.n)||c),...add.map(c=>fin.find(x=>x.n===c.n)).filter(Boolean)].sort(nSort);
   const full=c=>c.p.every(Boolean);return{proj:{...pr,cables,mh,encl,bg,line:[...(pr.line||[]),...E.slice((pr.line||[]).length).map(s=>s.map(up))]},left,on:on.length,
     fixed:fin.filter(c=>has(c.n)&&c.p.filter(Boolean).length>pr.cables.find(x=>x.n===c.n).p.filter(Boolean).length).map(c=>c.n),add:add.filter(c=>fin.some(x=>x.n===c.n)).map(c=>c.n),miss:add.filter(c=>!fin.some(x=>x.n===c.n)).map(c=>c.n),dup:C.filter(c=>has(c.n)).map(c=>c.n),off:cables.filter(c=>!full(c)).map(c=>c.n)}}
-const api={items,sketchPage,readMap,align,merge,build,rawMap,extend,addMaps};
+const api={weak,rawBase,items,sketchPage,readMap,align,merge,build,rawMap,extend,addMaps};
 if(typeof module!=='undefined')module.exports=api;else root.Parse=api;
 })(typeof self!=='undefined'?self:this);
