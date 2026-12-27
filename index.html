@@ -239,9 +239,9 @@ main { max-width: 1220px; margin: 0 auto; padding: 24px 20px 48px; }
   width: 5px;
   background: var(--pri);
 }
-.stat.s-ok::after { background: var(--ok); }
+
 .stat.s-acc::after { background: var(--acc); }
-.stat.s-warn::after { background: var(--warn); }
+
 .stat-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .stat b { font-size: 30px; font-weight: 800; line-height: 1.1; color: var(--tx); }
 .stat-ico { font-size: 20px; opacity: 0.85; }
@@ -717,18 +717,7 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
 }
 
 /* Gallery Hub Controls & Smart Logical Tree */
-.gallery-hub-controls {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-bottom: 18px;
-  background: var(--card);
-  padding: 14px 18px;
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-sm);
-}
+
 .hub-group {
   background: var(--card);
   border: 1px solid var(--line);
@@ -737,19 +726,7 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
   margin-bottom: 18px;
   box-shadow: var(--shadow-sm);
 }
-.hub-group-title {
-  font-size: 18px;
-  font-weight: 800;
-  color: var(--pri);
-  margin: 0 0 14px;
-  padding-bottom: 10px;
-  border-bottom: 2px solid var(--pri-light);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+
 .hub-sub-title {
   font-size: 14px;
   font-weight: 700;
@@ -762,16 +739,7 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
   display: flex;
   justify-content: space-between;
 }
-.hub-photo-meta {
-  padding: 7px 9px;
-  font-size: 11.5px;
-  color: var(--mut);
-  background: var(--card-alt);
-  border-top: 1px solid var(--line);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+
 
 /* Toast Notification */
 .toast {
@@ -917,7 +885,7 @@ header h1 { font-weight: 700; }
 .stat::after { display: none !important; }
 .stat:hover { transform: none !important; box-shadow: none !important; }
 .stat b { font-weight: 700; }
-.stat-ico { color: var(--mut); opacity: 1; }
+
 .stat small { color: var(--mut); font-size: 12px; }
 .row, .stat, .city-card { animation: none !important; }
 .row { border-radius: 10px; transition: background .12s ease, border-color .12s ease; box-shadow: none; }
@@ -981,7 +949,7 @@ header .btn.bad { background: rgba(251,113,133,.18); color: #fecdd3; border-colo
 .side { position: sticky; top: 58px; height: calc(100vh - 58px); overflow-y: auto; box-sizing: border-box; padding: 18px 14px; background: var(--card); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .side-h { font-size: 11.5px; font-weight: 600; color: var(--mut); letter-spacing: .4px; padding: 10px 10px 4px; }
 .side .tabs { display: flex; flex-direction: column; gap: 2px; background: none; border: 0; box-shadow: none; padding: 0; }
-.side .tabs .btn, .side-ex .btn { width: 100%; justify-content: flex-start; padding: 10px 12px; font-size: 14px; font-weight: 500; border: 0; background: transparent !important; color: var(--tx-sec); box-shadow: none; border-radius: 9px; gap: 10px; }
+.side .tabs .btn{ width: 100%; justify-content: flex-start; padding: 10px 12px; font-size: 14px; font-weight: 500; border: 0; background: transparent !important; color: var(--tx-sec); box-shadow: none; border-radius: 9px; gap: 10px; }
 .side .tabs .btn:hover:not(:disabled), .side-ex .btn:hover:not(:disabled) { background: var(--card-alt) !important; color: var(--tx); }
 /* 14.12 מעבר מחלקה – אופטיקה / תחזוקת HOT */
 .side .tabs .btn.dept-btn { background: linear-gradient(135deg, #f97316, #ea580c) !important; color: #fff !important; font-weight: 800; margin-bottom: 8px; justify-content: center; box-shadow: 0 4px 14px rgba(234, 88, 12, .3); }
@@ -993,9 +961,9 @@ body.dept-mt header { background: linear-gradient(120deg, #9a3412, #ea580c) !imp
 .mt-banner { display: flex; align-items: center; gap: 8px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-weight: 800; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px; }
 .dark .mt-banner, html.dark .mt-banner { background: #431407; border-color: #9a3412; color: #fdba74; }
 .side .tabs .btn.pri { background: var(--pri-light) !important; color: var(--pri) !important; font-weight: 700; }
-.side .tabs .btn .ic, .side-ex .btn .ic { width: 18px; height: 18px; }
+.side .tabs .btn .ic{ width: 18px; height: 18px; }
 .side-ex { display: flex; flex-direction: column; gap: 2px; }
-.side-ex .btn.ok { color: var(--ok); }
+
 .shell main { max-width: none; margin: 0; padding: 22px 28px 56px; }
 .stats { gap: 14px; margin-bottom: 16px; }
 .stat { padding: 16px 18px; border-radius: 12px; }
@@ -1019,7 +987,7 @@ body.dept-mt header { background: linear-gradient(120deg, #9a3412, #ea580c) !imp
   .shell { grid-template-columns: 1fr; }
   .side { position: static; height: auto; flex-direction: row; align-items: center; overflow-x: auto; padding: 8px 12px; border-inline-end: 0; border-bottom: 1px solid var(--line); }
   .side-h { display: none; }
-  .side .tabs { flex-direction: row; } .side-ex { flex-direction: row; }
+  .side .tabs { flex-direction: row; } 
   .side .tabs .btn, .side-ex .btn { width: auto; white-space: nowrap; }
   .shell main { padding: 14px 14px 40px; }
   .controls-card { position: static; }
@@ -1059,7 +1027,7 @@ header .btn { border-radius: 999px; padding: 8px 14px; }
 }
 .stat small b.trend { font-size: inherit; line-height: inherit; display: inline; }
 .themeseg { display: inline-flex; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 3px; gap: 2px; }
-.themeseg .btn { border: 0 !important; background: transparent !important; padding: 6px 10px !important; color: rgba(255,255,255,.75) !important; }
+
 .themeseg .btn.on { background: #fff !important; color: #0f4c81 !important; }
 /* ===== כרטיסי KPI ===== */
 .k-blue { --k: #2563eb; --kbg: rgba(37,99,235,.10); } .k-violet { --k: #7c3aed; --kbg: rgba(124,58,237,.10); }
@@ -1103,7 +1071,7 @@ html { -webkit-text-size-adjust: 100%; }
   .row-side .btn, .row-side button, .appr-btn { min-height: 42px; }
   .row-side > div button:not(.appr-btn) { min-width: 42px; }
   .sel-cb input { width: 22px; height: 22px; }
-  .side .tabs .btn, .side-ex .btn { min-height: 46px; font-size: 15px; }
+  .side .tabs .btn{ min-height: 46px; font-size: 15px; }
   .shell main { padding: 16px 18px 48px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .controls-card { position: static !important; }
@@ -1145,21 +1113,21 @@ input[type=date]::-webkit-datetime-edit { direction: ltr; unicode-bidi: isolate;
 @media (max-height: 820px) {
   .side { padding: 8px 10px; gap: 2px; }
   .side-h { padding: 6px 10px 2px; }
-  .side .tabs .btn, .side-ex .btn { padding: 6px 10px; font-size: 13px; }
+  .side .tabs .btn{ padding: 6px 10px; font-size: 13px; }
   .shell main { padding-top: 14px; }
 }
-@media (max-height: 640px) { .side .tabs .btn, .side-ex .btn { padding: 4px 10px; font-size: 12.5px; } }
+@media (max-height: 640px) { .side .tabs .btn{ padding: 4px 10px; font-size: 12.5px; } }
 
 /* מספר קלוז׳ר / ארונית / הפעלה בשורת הדיווח */
 .unit-cells { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: flex-start; }
 .unit-cells .u-cell .val { direction: ltr; unicode-bidi: isolate; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
 .lh-unit { font-size: 12.5px; font-weight: 600; color: var(--mut); padding: 4px 0; text-align: start; }
 .row .unit-cells small { display: block !important; font-size: 11px; margin-bottom: 1px; }
-.unit-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; padding: 2px 10px; border-radius: 999px; background: rgba(15,76,129,.09); color: var(--pri); white-space: nowrap; }
+
 .unit-chip b { font-weight: 800; direction: ltr; unicode-bidi: isolate; }
-.unit-chip.cab { background: rgba(124,58,237,.10); color: #6d28d9; }
+
 .unit-chip.act { background: rgba(5,150,105,.11); color: #047857; }
-:root[data-theme=dark] .unit-chip { color: #93c5fd; } :root[data-theme=dark] .unit-chip.cab { color: #c4b5fd; } :root[data-theme=dark] .unit-chip.act { color: #6ee7b7; }
+ :root[data-theme=dark] .unit-chip.cab { color: #c4b5fd; } 
 /* ===== תיקון זום במסכים רחבים: עם zoom גם 100vh מוגדל, והסרגל/חלון הדיווח חרגו מתחתית המסך ===== */
 @media (min-width: 1900px) {
   .side { height: calc(100vh / 1.12 - var(--hh)) !important; }
@@ -1630,7 +1598,7 @@ ${esc(SQL_HINT)}` : 'הדיווחים לא נטענו. בדוק חיבור לא�
 let fCompany = '', fContractor = '', fProject = '', fCity = '', fFrom = '', fTo = '';
 var fStatus = '', fSaved = '';
 var admOpen = false;
-let view = (() => { try { const v = sessionStorage.getItem('dash_view'); sessionStorage.removeItem('dash_view'); return v || 'list'; } catch (e) { return 'list'; } })(), galleryGroupBy = 'company_project', mapObj = null, mapTok = 0, leafletP = null, mapMode = 'all', cityMaps = [];
+let view = (() => { try { const v = sessionStorage.getItem('dash_view'); sessionStorage.removeItem('dash_view'); return v || 'list'; } catch (e) { return 'list'; } })(), mapObj = null, mapTok = 0, leafletP = null, mapMode = 'all', cityMaps = [];
 var fltOpen = false;   // 21.12 'סינון ▾' – נשאר פתוח בין רענונים אם הפותח השאיר אותו פתוח
 
 function parseJ(v) { if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return null; } } return v; }
@@ -1739,18 +1707,6 @@ function phIds(r) {
     else if (/^מיקום ארונית$/.test(k) || (/^(מה הוקם\?|סוג עבודה)$/.test(k) && /ארונית|הפעלה בלבד/.test(s))) cabWork = true;
   });
   return { cl, cab, cabWork };
-}
-/* מספר קלוז׳ר / ארונית / הפעלה לשורת הדיווח ברשימה הראשית */
-function unitChips(r) {
-  try {
-    const id = phIds(r), L = linesOf(r), out = [];
-    const wt = String(r.work_type || '') + ' ' + L.filter(l => /^סוג עבודה$/.test(String(l[0] || '').trim())).map(l => joinV(l[1])).join(' ');
-    const actOnly = /הפעלה בלבד|הפעלות/.test(wt), act = actOnly || L.some(l => joinV(l[1]) === 'כולל הפעלה');
-    if (id.cl.length) out.push(`<span class="unit-chip cl">${id.cl.length > 1 ? 'קלוז׳רים' : 'קלוז׳ר'} <b>${esc(id.cl.join(', '))}</b></span>`);
-    if (id.cab.length && !actOnly) out.push(`<span class="unit-chip cab">${id.cab.length > 1 ? 'ארוניות' : 'ארונית'} <b>${esc(id.cab.join(', '))}</b></span>`);
-    if (act) out.push(`<span class="unit-chip act">הפעלה${actOnly && id.cab.length ? ` <b>${esc(id.cab.join(', '))}</b>` : ''}</span>`);
-    return out.join('');
-  } catch (e) { return ''; }
 }
 /* עמודת "מספר" ברשימה: כותרת קטנה (ארונית / קלוז׳ר / הפעלה) ומתחתיה המספר בלבד */
 // ארונית + הפעלה באותו דיווח (13.12): ברשימת הדיווחים מוצג בשתי שורות – אחת לארונית ואחת להפעלה.
@@ -2207,7 +2163,6 @@ function renderShell(extra = '') {
   $('#tw').onclick = () => { view = 'list'; fStatus = fStatus === 'pending' ? '' : 'pending'; refresh(); };
   /* 15.12 "לא אושרו" – לחיצה אחת מציגה את כל מה שלא אושר, בלי חיפוש: מנקה חיפוש וסינונים ומסננת רק "לא אושר" */
   const showRejected = () => { query = ''; fCompany = fProject = fContractor = fCity = fFrom = fTo = fSaved = ''; view = 'list'; fStatus = 'rejected'; renderShell(); };
-  if ($('#trs')) $('#trs').onclick = showRejected;
   if ($('#trj')) $('#trj').onclick = () => { if (fStatus === 'rejected') { fStatus = ''; view = 'list'; refresh(); } else showRejected(); };   // 15.12 כל מה שסומן "לא אושר"
   $('#tns').onclick = () => { view = 'list'; fSaved = fSaved === 'no' ? '' : 'no'; refresh(); };
   $('#tm').onclick = () => { view = 'map'; refresh(); if (canApprove()) startLocSync(); };
@@ -2216,7 +2171,6 @@ function renderShell(extra = '') {
   if ($('#tmfa')) $('#tmfa').onclick = () => { admOpen = true; view = 'mfa'; refresh(); };
   if ($('#tlog')) $('#tlog').onclick = () => { admOpen = true; view = 'log'; refresh(); };
   if ($('#tbin')) $('#tbin').onclick = () => { admOpen = true; view = 'bin'; refresh(); };
-  if ($('#tbk')) $('#tbk').onclick = () => backupReports();
   if ($('#tn')) $('#tn').onclick = () => { admOpen = true; view = 'msgs'; refresh(); };
 
   if ($('#tb')) $('#tb').onclick = enableAdminPush;
@@ -2318,7 +2272,6 @@ function _refreshInner() {
   { const rjN = reports.filter(r => r.approval_status === 'rejected').length, rn = $('#trjn'); if (rn) { rn.textContent = rjN; rn.style.display = rjN ? '' : 'none'; } if ($('#trj')) $('#trj').classList.toggle('pri', view === 'list' && fStatus === 'rejected'); const sn = $('#trsn'); if (sn) { sn.textContent = rjN; sn.style.display = rjN ? '' : 'none'; } }
   { const nsN = reports.reduce((n, r) => n + (isSaved(r) ? 0 : isCabAct(r) ? ['cab', 'act'].filter(p => !partSaved(r, p)).length : 1), 0), tn = $('#tnsn'); if (tn) { tn.textContent = nsN; tn.style.display = nsN ? '' : 'none'; } $('#tns').classList.toggle('pri', view === 'list' && fSaved === 'no'); }
   $('#tl').classList.toggle('pri', view === 'list' && fStatus !== 'rejected');
-  if ($('#trs')) $('#trs').classList.toggle('pri', view === 'list' && fStatus === 'rejected');
   $('#tm').classList.toggle('pri', view === 'map' || view === 'places');
   if ($('#ta')) $('#ta').classList.toggle('pri', view === 'analytics');
   if ($('#tu')) $('#tu').classList.toggle('pri', view === 'users');
@@ -2327,7 +2280,6 @@ function _refreshInner() {
   if ($('#tbin')) $('#tbin').classList.toggle('pri', view === 'bin');
   updateReqBadge(view === 'users');
   if ($('#tn')) $('#tn').classList.toggle('pri', view === 'msgs');
-  if ($('#ts')) $('#ts').classList.toggle('pri', view === 'storage');
   if ($('#tmo')) $('#tmo').classList.toggle('pri', view === 'monthly');
   if ($('#ttk')) $('#ttk').classList.toggle('pri', view === 'tasks');
   if ($('#tjb')) { $('#tjb').classList.toggle('pri', view === 'jobs'); if (typeof jobsBadge === 'function') jobsBadge(); }
@@ -2356,7 +2308,6 @@ function _refreshInner() {
   else if (view === 'tasks' && deptOf() === 'hotmt' && typeof renderHotTasks === 'function') renderHotTasks();
   else if (view === 'jobs' && JOBS_ON && typeof renderJobs === 'function') renderJobs();
   else if (view === 'monthly') renderMonthly();
-  else if (view === 'gallery') renderGalleryHub(rows);
   else if (view === 'analytics' && (userRole === 'admin' || userRole === 'manager')) renderTeam();   // 21.12 ביצועי צוות
   else renderList(rows);
 }
@@ -2396,50 +2347,23 @@ function goList(o) {
   view = 'list'; renderShell();
 }
 async function renderTodo() {
-  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
-  const ageD = d => Math.round((day0 - d) / 864e5);
-  const pend = reports.filter(r => !r.approval_status);
   let reqN = 0;
   if (userRole === 'admin') { try { const q = await api(`${SB}/rest/v1/password_requests?select=id&handled=eq.false`); if (q.ok) reqN = (await q.json()).length; } catch (e) {} }
-  const names = new Set(reports.map(r => r.contractor_name).filter(Boolean));
-  if (userRole === 'admin') { try { const q = await api(`${SB}/rest/v1/profiles?select=contractor_name,role&role=eq.contractor`); if (q.ok) (await q.json()).forEach(u => { if (u.contractor_name) names.add(u.contractor_name); }); } catch (e) {} }
-  const last = new Map();
-  reports.forEach(r => { const d = pDate(r.date); if (!d || !r.contractor_name) return; const o = last.get(r.contractor_name); if (!o || d > o) last.set(r.contractor_name, d); });
-  const crows = [...names].map(n => ({ n, d: last.get(n), a: last.has(n) ? ageD(last.get(n)) : null })).sort((x, y) => (y.a === null ? 9999 : y.a) - (x.a === null ? 9999 : x.a));
-  const recent = reports.filter(r => { const d = pDate(r.date); return d && ageD(d) <= 30; });
-  const noGps = recent.filter(r => !gpsOf(r)), noPh = recent.filter(r => !photosOf(r).length);
-  const qDup = recent.filter(r => dupsOf(r).length && !r.approval_status), qUnv = recent.filter(gpsUnver), qOld = recent.filter(r => oldPhotosOf(r).length);
-  const offC = new Map(); recent.filter(cityOff).forEach(r => { const c = String(r.city).trim(); offC.set(c, (offC.get(c) || 0) + 1); });
-  const qAddr = recent.filter(addrOff);
   const card = (t, body, c) => `<div style="background:var(--card);border:1px solid ${c || 'var(--line)'};border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)"><b>${t}</b>${body}</div>`;
   const line = (inner, attrs) => `<div ${attrs || ''} style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)">${inner}</div>`;
-  const ageTxt = a => a === null ? 'אין דיווחים' : a <= 0 ? 'דיווח היום' : a === 1 ? 'אתמול' : 'לפני ' + a + ' ימים';
-  const ageCol = a => a === null || a >= 3 ? 'var(--bad,#dc2626)' : a === 0 ? 'var(--ok,#16a34a)' : 'var(--mut)';
-  const sample = (arr) => arr.slice(0, 8).map(r => line(`<span style="font-weight:600">${esc(r.project || r.report_id || '')}</span><span style="color:var(--mut);font-size:12px">${esc(r.contractor_name || '')} · ${esc(r.date || '')}</span>`, `data-op="${esc(r.report_id)}" role="button" tabindex="0"`)).join('') + (arr.length > 8 ? `<div style="color:var(--mut);font-size:12px;padding-top:6px">ועוד ${arr.length - 8}…</div>` : '');
-  const todo = [];
   /* 21.12 סבב ניקוי: המסך הפך ל"מצב המערכת" (רק מנהל מערכת, בקבוצת ניהול). האישורים ובקרת האיכות עברו לראש מסך הדיווחים */
   $('#list').innerHTML = card('🧰 מצב המערכת',
       line(`<span>📦 נפח אחסון (תמונות ונתונים)</span><span style="margin-inline-start:auto"><button class="btn sm" id="td-st">הצג</button></span>`)
       + (userRole === 'admin' ? line(`<span>🔑 בקשות איפוס סיסמה</span><b>${reqN}</b><span style="margin-inline-start:auto">${reqN ? '<button class="btn sm pri" id="td-r">פתח</button>' : '<span style="color:var(--ok,#16a34a)">✓ אין</span>'}</span>`) : '')
       , reqN ? 'var(--warn)' : '');
-  if (false) card('👷 מתי כל קבלן דיווח לאחרונה', (crows.length ? crows.map(c => line(`<span style="font-weight:600;min-width:120px">${esc(c.n)}</span><span style="color:${ageCol(c.a)};font-weight:600">${ageTxt(c.a)}</span><span style="color:var(--mut);font-size:12px">${c.d ? c.d.toLocaleDateString('he-IL') : ''}</span><span style="margin-inline-start:auto"><button class="btn sm" data-tc="${esc(c.n)}">הצג דיווחים</button></span>`)).join('') : '<div style="color:var(--mut);margin-top:8px">אין קבלנים להצגה</div>')
-      + '<small style="color:var(--mut);display:block;margin-top:8px">באדום: 3 ימים ומעלה בלי דיווח (סופי שבוע נספרים).</small>')
 
   const g = id => document.getElementById(id);
   if (g('td-st')) g('td-st').onclick = () => { view = 'storage'; refresh(); };
   if (g('td-r')) g('td-r').onclick = () => { view = 'users'; refresh(); };
-  document.querySelectorAll('[data-tc]').forEach(b => b.onclick = () => goList({ c: b.dataset.tc }));
-  document.querySelectorAll('[data-op]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => openDetail(b.dataset.op); });
 }
 function fmtB(n) { n = Number(n) || 0; return n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'; }
 
 /* ===== אימות דו-שלבי (TOTP) ===== */
-// ה-QR מגיע כ-SVG בתוך data URI בלי קידוד; תווים כמו # שוברים אותו, לכן מקודדים מחדש
-function mfaQrSrc(q) {
-  q = String(q || '');
-  if (/^data:image\/svg\+xml/i.test(q)) { const i = q.indexOf(','); let svg = q.slice(i + 1); try { svg = decodeURIComponent(svg); } catch (e) {} return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }
-  return q;
-}
 // מצייר את ה-QR ישירות כ-SVG בדף (בלי תמונה חיצונית); אם נכשל – מציג הוראה להזנה ידנית
 function mfaDrawQr(el, q) {
   try {
@@ -2671,16 +2595,6 @@ async function renderBin() {
     if (rid && !(await ridLive(rid))) { try { const nm = await listPhotos(rid); if (nm.length) await api(`${SB}/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: JSON.stringify({ prefixes: nm.map(n => `${rid}/${n}`) }) }); } catch (e) {} }
     showToast('נמחק סופית'); renderBin();
   });
-}
-async function backupReports() {
-  showToast('מכין גיבוי…');
-  let all = [];
-  try { all = (await repAll()).rows; } catch (e) { showToast('הגיבוי נכשל'); return; }
-  if (!(await needLibs())) return;
-  try {
-    XLSX.writeFile(buildWorkbook(all, 'גיבוי כל הדיווחים', `${all.length} דיווחים · הופק ב-${new Date().toLocaleDateString('he-IL')}`), `גיבוי-דיווחים-${new Date().toISOString().slice(0, 10)}.xlsx`);
-  } catch (e) { showToast('הגיבוי נכשל: ' + ((e && e.message) || e)); return; }
-  showToast('הגיבוי נוצר: ' + all.length + ' דיווחים');
 }
 
 async function renderStorage() {
@@ -3118,8 +3032,6 @@ function waMsg(r) {
   return ['דוח ביצוע עבודה ' + r.report_id, r.date ? 'תאריך: ' + dmy(r.date) : '', r.company ? 'חברה: ' + r.company : '', r.contractor_name ? 'קבלן: ' + r.contractor_name : '', r.project ? 'פרויקט: ' + r.project : '',
     [r.city, r.address].filter(Boolean).length ? 'כתובת: ' + [r.city, r.address].filter(Boolean).join(', ') : '', g ? 'נ.צ: ' + ncText(g) : ''].filter(Boolean).join('\n');
 }
-var waTxtBlob = r => new Blob(['\ufeff' + waMsg(r).replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' });
-var waTxtName = r => pdfName(r).replace(/\.pdf$/i, '') + ' - הודעה.txt';
 function dlBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 async function copyWaMsg(r) { try { await navigator.clipboard.writeText(waMsg(r)); return true; } catch (e) { return false; } }
 async function savePdfFor(id, o = {}) {
@@ -3455,121 +3367,7 @@ function renderList(rows) {
   }
 }
 
-/* Smart Logical Sort Gallery Hub (Company -> Project / Category / Flat) */
-function renderGalleryHub(rows) {
-  const allItems = [];
-  rows.forEach(r => {
-    const phs = photosOf(r);
-    phs.forEach(p => {
-      allItems.push({
-        url: p.url,
-        category: p.category || 'תיעוד כללי',
-        label: photoName(r, p),
-        company: r.company || 'ללא שיוך חברה',
-        project: r.project || 'ללא שם פרויקט',
-        contractor: r.contractor_name || '',
-        date: r.date || '',
-        report_id: r.report_id
-      });
-    });
-  });
 
-  if (!allItems.length) {
-    $('#list').innerHTML = '<div class="empty">אין תמונות להצגה בסינון הנוכחי</div>';
-    return;
-  }
-
-  let contentHtml = '';
-
-  if (galleryGroupBy === 'company_project') {
-    // Hierarchical Logical Sort: Company -> Project
-    const tree = new Map();
-    allItems.forEach(item => {
-      if (!tree.has(item.company)) tree.set(item.company, new Map());
-      const projMap = tree.get(item.company);
-      if (!projMap.has(item.project)) projMap.set(item.project, []);
-      projMap.get(item.project).push(item);
-    });
-
-    contentHtml = [...tree].map(([compName, projMap]) => {
-      const compTotal = [...projMap.values()].reduce((s, a) => s + a.length, 0);
-      return `
-        <div class="hub-group">
-          <div class="hub-group-title">
-            <span>🏢 ${esc(compName)}</span>
-            <span class="badge co">${projMap.size} פרויקטים · ${compTotal} תמונות</span>
-          </div>
-          ${[...projMap].map(([projName, items]) => `
-            <div class="hub-sub-title">
-              <span>📁 ${esc(projName)}</span>
-              <span>${items.length} תמונות</span>
-            </div>
-            <div class="photos-grid">
-              ${items.map(i => renderHubPhotoCard(i)).join('')}
-            </div>
-          `).join('')}
-        </div>
-      `;
-    }).join('');
-  } else {
-    const groups = new Map();
-    allItems.forEach(item => {
-      const key = galleryGroupBy === 'company' ? item.company : (galleryGroupBy === 'category' ? item.category : item.project);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(item);
-    });
-
-    contentHtml = [...groups].map(([grpName, items]) => `
-      <div class="hub-group">
-        <div class="hub-group-title">
-          <span>${esc(grpName)}</span>
-          <span class="badge ph-cnt">${items.length} תמונות</span>
-        </div>
-        <div class="photos-grid">
-          ${items.map(i => renderHubPhotoCard(i)).join('')}
-        </div>
-      </div>
-    `).join('');
-  }
-
-  $('#list').innerHTML = `
-    <div class="gallery-hub-controls">
-      <span style="font-weight:800;font-size:14px">מיון לוגי חכם לפי:</span>
-      <select id="gb-sel" style="padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card-alt);color:var(--tx);font-weight:600">
-        <option value="company_project"${galleryGroupBy === 'company_project' ? ' selected' : ''}>🏢 חברה ⬅ 📁 פרויקט (היררכי)</option>
-        <option value="company"${galleryGroupBy === 'company' ? ' selected' : ''}>🏢 חברה / לקוח</option>
-        <option value="project"${galleryGroupBy === 'project' ? ' selected' : ''}>📁 ${pjLbl()}</option>
-        <option value="category"${galleryGroupBy === 'category' ? ' selected' : ''}>🏷️ קטגוריית תמונה</option>
-      </select>
-      <span style="color:var(--mut);font-size:13px;font-weight:600">סה״כ ${allItems.length} תמונות</span>
-      <div style="margin-right:auto">
-        <button class="btn pri sm" id="zip-btn">📦 הורדת תמונות כתיקיות (ZIP)</button>
-      </div>
-    </div>
-    ${contentHtml}
-  `;
-
-  $('#gb-sel').onchange = e => { galleryGroupBy = e.target.value; renderGalleryHub(rows); };
-  $('#zip-btn').onclick = () => downloadFilteredZip(rows);
-}
-
-function renderHubPhotoCard(i) {
-  const safeTitle = `${i.company} | ${i.project} - ${i.label || i.category}`;
-  return `
-    <div class="photo-card">
-      <img loading="lazy" data-pub="${esc(i.url)}" src="${esc(su(i.url))}" onclick="openLightbox('${esc(i.url)}', '${esc(safeTitle)}')">
-      <div class="hub-photo-meta" title="${esc(safeTitle)} | ${esc(i.contractor)} (${esc(i.date)})">
-        <b>${esc(i.label || i.category)}</b> · ${esc(i.date)}
-      </div>
-      <div class="photo-actions">
-        <button onclick="openLightbox('${esc(i.url)}', '${esc(safeTitle)}')" title="הגדל">🔍 הצג</button>
-        <button onclick="sharePhoto('${esc(i.url)}', '${esc(safeTitle)}')" title="שתף">📤 שלח</button>
-        <button onclick="openDetail('${esc(i.report_id)}')" title="פתח דיווח">📄 דיווח</button>
-        ${userRole === 'admin' ? `<button class="bad" data-delph="${esc(i.url)}" data-rid="${esc(i.report_id)}" title="מחק תמונה">🗑️ מחק</button>` : ''}
-      </div>
-    </div>
-  `;
-}
 
 /* מחיקת תמונה בודדת מהגלריה (מנהל מערכת בלבד): מוחקת את הקובץ מהאחסון ומסירה אותה מהדיווח */
 document.addEventListener('click', async ev => {
@@ -4212,6 +4010,11 @@ const apprTd = v => `<td class="ap ${v === 'אושר' ? 'ap-ok' : v === 'לא א
    דיווח חדש (שנשלח עם details.raw) מחושב מהנתונים עצמם – לא תלוי בניסוח הכותרות.
    דיווח ישן (בלי raw) מחושב כמו קודם מהטקסט. */
 function rawOf(r) { const dt = parseJ(r.details); const d = dt && dt.raw; return d && typeof d === 'object' && +d.v >= 2 ? d : null; }
+// 28.12 כמות יח״ד בדיווח HOT – חישוב אחד לאקסל "הפעלות HOT לפי יישוב" ולסגירת היום. שינוי כאן משנה את שניהם
+function hotUnitsOf(r) {
+    const d = rawOf(r); if (d && d.units != null && String(d.units).trim() !== '') return Number(d.units) || 0;
+    const h = linesOf(r).find(l => /^כמות יח״ד( שהארונית משחררת)?$/.test(String(l[0] || '').trim())); return h ? (Number(String(joinV(h[1])).trim()) || 0) : 0;
+}
 function wtRow(r) { const d = rawOf(r); if (d && typeof billQty === 'function') { try { return wtRowRaw(r, d); } catch (e) { console.warn('raw', e); } } return wtRowText(r); }
 function wtRowRaw(r, d) {
   const q = billQty(d);   // החישוב עצמו – בקובץ המשותף shared/rules.js (אותו קוד כמו באפליקציה)
@@ -4423,24 +4226,6 @@ function billCoSummary(co, rows, all) {
   const names = [...byCon.keys()].sort((a, b) => byCon.get(b)[5] - byCon.get(a)[5] || a.localeCompare(b, 'he'));
   return { names, byCon, days: [...byDay.keys()].sort(), byDay, conDay };
 }
-// מוסיף טבלה מעוצבת לגיליון קיים, החל משורה R0 (אינדקס 0). מחזיר את השורה שאחרי הטבלה
-function xlBlock(ws, R0, title, head, rows, totalRow) {
-  const all = [[title, ...Array(head.length - 1).fill('')], head, ...rows, ...(totalRow ? [totalRow] : [])];
-  all.forEach((row, k) => row.forEach((v, C) => {
-    const R = R0 + k, addr = XLSX.utils.encode_cell({ r: R, c: C }), o = v && typeof v === 'object' ? v : { v };
-    const cell = ws[addr] = { t: typeof o.v === 'number' ? 'n' : 's', v: o.v == null ? '' : o.v };
-    if (o.f) cell.f = o.f;
-    const isT = totalRow && k === all.length - 1;
-    cell.s = k === 0 ? { font: { name: 'Arial', sz: 12, bold: true, color: { rgb: '0A365C' } }, alignment: { horizontal: 'right', readingOrder: 2 } }
-      : k === 1 ? { font: { name: 'Arial', sz: 10.5, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '0F4C81' } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: BORD }
-      : { font: { name: 'Arial', sz: 10, bold: isT || C === head.length - 1 }, fill: { fgColor: { rgb: isT ? 'E2E8F0' : (k % 2 ? 'FFFFFF' : 'F1F5F9') } }, alignment: { horizontal: C === 0 ? 'right' : 'center', vertical: 'center' }, border: BORD };
-  }));
-  const ref = XLSX.utils.decode_range(ws['!ref']);
-  ref.e.r = Math.max(ref.e.r, R0 + all.length - 1); ref.e.c = Math.max(ref.e.c, head.length - 1);
-  ws['!ref'] = XLSX.utils.encode_range(ref);
-  (ws['!merges'] = ws['!merges'] || []).push({ s: { r: R0, c: 0 }, e: { r: R0, c: head.length - 1 } });
-  return R0 + all.length;
-}
 function billCoSheet(co, rows, ML, stamp) {
   const data = billCoRows(co, rows).map(x => x.cells), col = XLSX.utils.encode_col, L = 4 + data.length, head = billHead(co), qc = billQCols(co), C = BILL_CO[co];
   const a = C.det.length, z = a + C.items.length - 1, ex = C.extra ? a + C.items.length : -1, tc = head.length - 2, sc = head.length - 1;
@@ -4543,16 +4328,6 @@ function billCoBind() {
       showToast(txt ? 'נשמר' : 'הוחזר הערך מהדיווח'); renderMonthly();
     };
   });
-}
-async function exportWorkTableXlsx() {
-  if (!(await needLibs())) return;
-  const A = mAgg(mSel.month, mSel.scope);
-  if (!A.rows.length) { showToast('אין דיווחים בחודש הזה'); return; }
-  try {
-    const ML = monthLabelOf(mSel.month), wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
-    XLSX.utils.book_append_sheet(wb, wtSheet(A.rows, ML, mSel.scope === 'approved' ? 'דיווחים שאושרו בלבד' : 'כל הדיווחים', `הופק ב-${new Date().toLocaleDateString('he-IL')}`), 'טבלת עבודות');
-    XLSX.writeFile(wb, `${ML} – טבלת עבודות${mSel.scope === 'approved' ? ' (מאושרים)' : ''}.xlsx`); showToast('טבלת העבודות הורדה');
-  } catch (e) { console.error(e); showToast('יצירת הקובץ נכשלה: ' + ((e && e.message) || e)); }
 }
 function wtHtml(rows) {
   const data = wtData(wtApproved(rows));
@@ -4722,25 +4497,13 @@ function renderMonthly() {
   $('#m-mo').onchange = e => { mSel.month = e.target.value; renderMonthly(); };
   $('#m-sc').onchange = e => { mSel.scope = e.target.value; renderMonthly(); };
   $('#m-x').onclick = exportMonthlyXlsx;
-  if ($('#m-wt')) $('#m-wt').onclick = exportWorkTableXlsx;
   document.querySelectorAll('.m-hide').forEach(b => b.onclick = () => { if (!mHid.includes(b.dataset.k)) mHid.push(b.dataset.k); try { localStorage.setItem('m_hidden_items', JSON.stringify(mHid)); } catch (e) {} renderMonthly(); });
   if ($('#m-full')) $('#m-full').onclick = () => { try { localStorage.setItem('m_items_full', mFull ? '0' : '1'); } catch (e) {} renderMonthly(); };
   if ($('#m-showall')) $('#m-showall').onclick = () => { try { localStorage.removeItem('m_hidden_items'); } catch (e) {} renderMonthly(); };
-  if ($('#m-dir')) $('#m-dir').onclick = () => exportExcelMonthly(true);
   billCoBind();
   psBind();
 }
 
-/* ייצוא לפי הסינון הנוכחי – הורדה רגילה */
-async function exportExcelStyled() {
-  const rows = filtered();
-  if (!rows.length) { showToast('אין נתונים לייצוא בסינון הנוכחי'); return; }
-  if (!(await needLibs())) return;
-  try {
-    XLSX.writeFile(buildWorkbook(rows, 'דוח ביצוע עבודות', `לפי הסינון הנוכחי · ${rows.length} דיווחים · הופק ב-${new Date().toLocaleDateString('he-IL')}`), `דוח-בקרה-${today()}.xlsx`);
-    showToast('קובץ האקסל הורד בהצלחה!');
-  } catch (e) { console.error(e); showToast('יצירת קובץ האקסל נכשלה: ' + ((e && e.message) || e)); }
-}
 
 /* ייצוא חודשי: קובץ לכל חודש ("נובמבר 2026"); קבצי חודשים קודמים עוברים לתיקייה "דוח חודשי" */
 const idbOpen = () => new Promise((res, rej) => { const q = indexedDB.open('dash_fs', 1); q.onupgradeneeded = () => q.result.createObjectStore('h'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
@@ -4755,49 +4518,6 @@ async function getBaseDir(pick) {
 }
 async function writeFileTo(dir, name, data) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(data); await w.close(); }
 
-async function exportExcelMonthly(pick) {
-  let dir = null;
-  try { dir = await getBaseDir(pick); } catch (e) { if (e && e.name === 'AbortError') return; showToast('לא ניתן לגשת לתיקייה שנבחרה – הקובץ יורד כרגיל'); dir = null; }
-  if (!(await needLibs())) return;
-  showToast('מכין את קובץ האקסל…');
-  const now = new Date(), curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const curName = `${monthLabelOf(curKey)}.xlsx`;
-  let mk = null;
-  try {
-    const byMonth = new Map();
-    [...reports].sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).forEach(r => { const k = monthKeyOf(r); if (!k) return; if (!byMonth.has(k)) byMonth.set(k, []); byMonth.get(k).push(r); });
-    mk = k => buildWorkbook(byMonth.get(k) || [], `דוח ביצוע עבודות – ${monthLabelOf(k)}`, `חודש ${monthLabelOf(k)} · הופק ב-${now.toLocaleDateString('he-IL')} · ${(byMonth.get(k) || []).length} דיווחים`);
-    if (!dir) {
-      XLSX.writeFile(mk(curKey), curName);
-      showToast(`הקובץ "${curName}" הורד` + (window.showDirectoryPicker ? ' · לשמירה אוטומטית בתיקיות לחץ על "תיקיית שמירה"' : ''));
-      return;
-    }
-    const bytes = wb => XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    await writeFileTo(dir, curName, bytes(mk(curKey)));
-    const arch = await dir.getDirectoryHandle('דוח חודשי', { create: true });
-    const prevKeys = [...byMonth.keys()].filter(k => k < curKey).sort(), latestPrev = prevKeys[prevKeys.length - 1];
-    for (const k of prevKeys) {
-      const nm = `${monthLabelOf(k)}.xlsx`;
-      let exists = true; try { await arch.getFileHandle(nm); } catch (e) { exists = false; }
-      if (!exists || k === latestPrev) await writeFileTo(arch, nm, bytes(mk(k)));
-    }
-    // קבצי חודשים קודמים שנשארו בתיקייה הראשית – עוברים לתיקיית "דוח חודשי"
-    const re = new RegExp('^(' + HE_MONTHS.join('|') + ') (\\d{4})\\.xlsx$');
-    for await (const [nm, h] of dir.entries()) {
-      const m = h.kind === 'file' && re.exec(nm); if (!m || nm === curName) continue;
-      const key = `${m[2]}-${String(HE_MONTHS.indexOf(m[1]) + 1).padStart(2, '0')}`;
-      if (key >= curKey) continue;
-      let exists = true; try { await arch.getFileHandle(nm); } catch (e) { exists = false; }
-      if (!exists) await writeFileTo(arch, nm, await (await h.getFile()).arrayBuffer());
-      await dir.removeEntry(nm);
-    }
-    showToast(`נשמר: ${curName} בתיקייה שבחרת · חודשים קודמים בתיקייה "דוח חודשי"`);
-  } catch (e) {
-    console.error(e);
-    try { if (mk) { XLSX.writeFile(mk(curKey), curName); showToast('לא ניתן לכתוב לתיקייה – הקובץ הורד כרגיל'); return; } } catch (e2) { console.error(e2); }
-    showToast('יצירת קובץ האקסל נכשלה: ' + ((e && e.message) || e));
-  }
-}
 
 const photoUrl = (id, name) => `${SB}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(id)}/${encodeURIComponent(name)}`;
 
@@ -5019,14 +4739,6 @@ async function openDetail(id, part) {
   $('#cl').onclick = closeModal;
   $('#cl-top').onclick = closeModal;
 
-  if ($('#share-rep')) $('#share-rep').onclick = async () => {   // 21.12: הכפתור הוסר מהחלון
-    const summaryText = `דוח ביצוע עבודה #${r.report_id}\nפרויקט: ${r.project || '—'}\nחברה: ${r.company || '—'}\nקבלן: ${r.contractor_name || '—'}\nתאריך: ${r.date || '—'}\nכתובת: ${[r.city, r.address].filter(Boolean).join(', ') || '—'}` + (gps ? `\nנ.צ: ${ncText(gps)}\n${mapUrl}` : '') +
-      (lines.length ? `\n\nפירוט עבודות:\n` + lines.map(([k, v]) => `• ${k}: ${joinV(v)}`).join('\n') : '');
-    if (navigator.share) {
-      try { await navigator.share({ title: `דוח עבודה - ${r.project || r.report_id}`, text: summaryText }); return; } catch (e) {}
-    }
-    navigator.clipboard.writeText(summaryText).then(() => showToast('פרטי הדוח הועתקו ללוח לשליחה בוואטסאפ/מייל'));
-  };
 
   let items = (Array.isArray(parseJ(r.photos)) ? parseJ(r.photos) : []).filter(x => x && x.url).map(x => ({ cat: photoName(r, x), url: x.url }));
   const names = await listPhotos(id);
@@ -5553,7 +5265,6 @@ start();
     const top = document.createElement('div');
     top.innerHTML = '';   // 21.12: "אישור מהיר" עבר לפס שבראש מסך הדיווחים
     list.prepend(top);
-    const tq = document.getElementById('td-quick'); if (tq) tq.onclick = openQuick;   // 24.12: הכפתור הוסר ב-21.12, והשורה הזו עצרה את הצגת כרטיס השגיאות והגיבוי
 
     const errs = await loadErrs();
     const box = document.createElement('div'); box.id = 'err-card';
@@ -6059,10 +5770,7 @@ if (/test\.html$/.test(location.pathname)) window.addEventListener('load', () =>
    יח״ד = השדה "כמות יח״ד" מהדיווח (באפליקציה הוא מופיע רק בארונית פנימית PPC). */
 (() => {
   const isHot = r => /hot|הוט/i.test(String(r.company || ''));
-  const unitsOf = r => {
-    const d = rawOf(r); if (d && d.units != null && String(d.units).trim() !== '') return Number(d.units) || 0;
-    const h = linesOf(r).find(l => /^כמות יח״ד( שהארונית משחררת)?$/.test(String(l[0] || '').trim())); return h ? (Number(String(joinV(h[1])).trim()) || 0) : 0;
-  };
+  const unitsOf = hotUnitsOf;
   const actOf = r => { try { return +wtRow(r)[15] || 0; } catch (e) { return 0; } };
   const dayKey = r => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(r.date || '')) || /^(\d{4}-\d{2}-\d{2})/.exec(String(r.created_at || '')); return m ? m[1] : ''; };
 
@@ -7348,11 +7056,11 @@ function plPaintList() {
 .flt-row .filters select{padding:6px 10px!important;min-height:0!important;flex:0 1 auto!important}
 .flt-row .btn.sm{padding-inline:10px}
 .flt-row .quick-dates{margin:0}
-details.flt{flex:1 1 auto;min-width:0}
+
 details.flt>summary{list-style:none;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
-details.flt>summary::-webkit-details-marker{display:none}
+
 details.flt[open]>summary{background:var(--card-alt)!important}
-details.flt>.filters{margin-top:10px}
+
 details.pr-more{position:relative;display:inline-block}
 details.pr-more>summary{list-style:none;cursor:pointer;min-width:38px;justify-content:center}
 details.pr-more>summary::-webkit-details-marker{display:none}
@@ -7596,10 +7304,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#9cc9f0!important}
   const shifted = r => { const k = hotDay(r); return k && k !== String(r.date || '').slice(0, 10) ? { ...r, date: k } : r; };
   const acts = rows => rows.reduce((s, r) => { try { return s + (+wtRow(r)[15] || 0); } catch (e) { return s; } }, 0);
   // יח״ד – אותו חישוב כמו באקסל "הפעלות HOT לפי יישוב": רק בדיווחים שיש בהם הפעלה
-  const unitsOf = r => {
-    const d = rawOf(r); if (d && d.units != null && String(d.units).trim() !== '') return Number(d.units) || 0;
-    const h = linesOf(r).find(l => /^כמות יח״ד( שהארונית משחררת)?$/.test(String(l[0] || '').trim())); return h ? (Number(String(joinV(h[1])).trim()) || 0) : 0;
-  };
+  const unitsOf = hotUnitsOf;
   const sumTxt = rows => {
     const A = rows.filter(r => acts([r]) > 0), u = A.reduce((s, r) => s + unitsOf(r), 0), no = A.filter(r => !unitsOf(r)).length;
     return { a: acts(rows), u, no: no ? ` (${no === 1 ? 'הפעלה אחת' : no + ' הפעלות'} בלי יח״ד רשום)` : '' };
