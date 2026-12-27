@@ -105,7 +105,9 @@ function align(A,B){const s=Object.keys(A.pos).filter(g=>B.pos[g]&&A.pos[g].leng
 const vert=m=>m.vt??=(()=>{const o=[],s=new Set,[x0,y0,x1,y1]=m.ext;for(const e of Object.values(m.lay))for(const L of[e.line,e.fill])for(const P of L)for(const p of P){if(!p||p[0]<x0||p[1]<y0||p[0]>x1||p[1]>y1)continue;const k=Math.round(p[0]*2)+','+Math.round(p[1]*2);if(!s.has(k)){s.add(k);o.push(p)}}
   const g=new Map;o.forEach(p=>{const k=Math.floor(p[0]/8)+','+Math.floor(p[1]/8);(g.get(k)||g.set(k,[]).get(k)).push(p)});return{o,g}})();
 const wkC=new WeakMap;
-function weak(A,B){if(!A.tx||!B.tx||!A.ext||!B.ext)return null;let c=wkC.get(A);if(!c)wkC.set(A,c=new Map);if(!c.has(B))c.set(B,weak1(A,B));return c.get(B)}
+function weak(A,B){if(!A.tx||!B.tx||!A.ext||!B.ext)return null;let c=wkC.get(A);if(!c)wkC.set(A,c=new Map);if(!c.has(B)){let r=weak1(A,B);
+  // גיליון שהתוכן שלו חתוך לפני קצה הדף עובר את הבדיקה רק מהכיוון השני
+  if(!r){const v=weak1(B,A);if(v){const o=v.f([0,0]),u=v.f([1,0]),z=[u[0]-o[0],u[1]-o[1]],l=z[0]*z[0]+z[1]*z[1];r={...v,f:p=>{const x=p[0]-o[0],y=p[1]-o[1];return[(x*z[0]+y*z[1])/l,(y*z[0]-x*z[1])/l]}}}}c.set(B,r)}return c.get(B)}
 function weak1(A,B){const S=Object.keys(A.tx).filter(g=>B.tx[g]).slice(0,12);if(!S.length)return null;const va=vert(A),vb=vert(B),[X0,Y0,X1,Y1]=A.ext;
   const T=z=>p=>[z[0]*p[0]-z[1]*p[1]+z[2],z[1]*p[0]+z[0]*p[1]+z[3]],near=(q,r)=>{let b=null,m=r;const i=Math.floor(q[0]/8),j=Math.floor(q[1]/8);for(let x=i-1;x<=i+1;x++)for(let y=j-1;y<=j+1;y++)for(const p of va.g.get(x+','+y)||[]){const d=dist(p,q);if(d<m){m=d;b=p}}return b};
   const inA=q=>q[0]>X0+2&&q[1]>Y0+2&&q[0]<X1-2&&q[1]<Y1-2,hits=(z,r,c,R)=>{const f=T(z),o=[];let n=0;for(const p of vb.o){const q=f(p);if(!inA(q)||c&&dist(q,c)>R)continue;n++;const a=near(q,r);if(a)o.push([p,a])}return{o,n}};
