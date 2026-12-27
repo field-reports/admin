@@ -2,6 +2,7 @@
 (function(root){
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const len=P=>{let s=0;for(let i=1;i<P.length;i++)s+=dist(P[i-1],P[i]);return s};
+const nSort=(a,b)=>(parseInt(String(a.n).replace(/^\D+/,''))||0)-(parseInt(String(b.n).replace(/^\D+/,''))||0);
 const med=a=>{a=[...a].sort((x,y)=>x-y);return a.length?a[a.length>>1]:NaN};
 const items=async p=>(await p.getTextContent()).items.map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5],w:i.width,a:i.transform}));
 
@@ -10,7 +11,7 @@ function sketchPage(T){
   const val=k=>{const i=T.findIndex(t=>t.s.startsWith(k));if(i<0)return'';const o=[T[i].s.slice(k.length)];
     for(let j=i+1;j<T.length&&T[j].s!==''&&Math.abs(T[j].y-T[i].y)<3;j++)o.push(T[j].s);
     return o.join(' ').replace(/^[\s:]+/,'').replace(/_{2,}/g,'').replace(/\s+-\s+/g,'-').trim()};
-  const n=(val('מספר כבל').match(/\d{3,}/)||[])[0];if(!n)return null;
+  const nv=val('מספר כבל'),two=/(\d{4,6})\s*[-–\/,+ ]\s*(\d{4,6})/.exec(nv),n=two&&two[1].length===two[2].length&&two[1]!==two[2]?two[1]+'-'+two[2]:(nv.match(/\d{3,}/)||[])[0];if(!n)return null;
   const low=Math.min(...['מספר כבל','עיר','תאריך ביצוע','אורך כללי'].map(k=>T.find(t=>t.s.startsWith(k))?.y??1e9))-5;
   const B=T.filter(t=>t.s&&t.y<low),lab=B.filter(t=>/^(גוב|פילר|עמוד|גומחה|תא|חדר)/.test(t.s)&&t.s.length<16);
   const box=lab.map(l=>{const nm=B.filter(t=>t!==l&&t.y>l.y+6&&t.y<l.y+18&&Math.abs(t.x+t.w/2-l.x-l.w/2)<32).sort((a,b)=>b.x-a.x);
@@ -25,7 +26,7 @@ function sketchPage(T){
     const c=free.filter(t=>same?Math.abs(t.y-a.y-mid)<8&&t.x>Math.min(a.x,b.x)+12&&t.x<Math.max(a.x,b.x)-12:Math.abs(t.x-a.x)<55&&t.y<a.y+mid-15&&t.y>b.y+mid+15);
     c.sort((p,q)=>Math.abs(p.x-(a.x+b.x)/2)-Math.abs(q.x-(a.x+b.x)/2));return c[0]?c[0].v:null});
   const i=k=>+(val(k).match(/\d+/)||[0])[0];
-  return{n:+n,g:seq.map(b=>b.g),d,sp:sp.map(t=>t?t.v:0),route:i('אורך תוואי'),total:i('אורך כללי'),size:val('גודל כבל'),kind:val('סוג כבל'),city:val('עיר'),a:val('כתובת צד א'),b:val('כתובת צד ב'),line:val('קוד קו בבזק'),team:val('קבלן מבצע'),date:val('תאריך ביצוע'),sup:val('שם מפקח')};
+  return{n:/^\d+$/.test(n)?+n:n,g:seq.map(b=>b.g),d,sp:sp.map(t=>t?t.v:0),route:i('אורך תוואי'),total:i('אורך כללי'),size:val('גודל כבל'),kind:val('סוג כבל'),city:val('עיר'),a:val('כתובת צד א'),b:val('כתובת צד ב'),line:val('קוד קו בבזק'),team:val('קבלן מבצע'),date:val('תאריך ביצוע'),sup:val('שם מפקח')};
 }
 
 async function readMap(pdfjs,doc,page,tick){
@@ -46,7 +47,8 @@ async function readMap(pdfjs,doc,page,tick){
     else if(f===S.stroke||f===S.closeStroke||f===S.fillStroke||f===S.closeFillStroke||f===S.fill||f===S.eoFill){if(pend){const n=[...L].reverse().find(Boolean)||'',fill=f!==S.stroke&&f!==S.closeStroke,e=lay[n]??={line:[],fill:[],gray:0};
       (fill?e.fill:e.line).push(...pend);if(!fill&&Math.abs(scol[0]-scol[1])<4&&Math.abs(scol[1]-scol[2])<4&&scol[0]>90&&scol[0]<225)e.gray+=pend.length;pend=null}}
     else if(f===S.endPath)pend=null}
-  return{pos,lay,ext:page.view};
+  const sc=T.map(t=>/(?:^|\D)1\s*:\s*(\d{3,5})(?!\d)/.exec(t.s.replace(/,/g,''))).filter(Boolean).map(m=>+m[1]).filter(n=>n>=250&&n<=50000);
+  return{pos,lay,ext:page.view,plot:new Set(sc).size===1?sc[0]:0};
 }
 // AutoCAD plots a wide polyline as pairs of triangles: take the centre line
 function segs(e){const o=[];for(const P of e.line)for(let i=1;i<P.length;i++)o.push([P[i-1],P[i]]);
@@ -109,21 +111,26 @@ function ground(route,lay,SC,skip){const near=nearR(route,SC),n1=near(1),n4=near
 const enclOf=(C,lay,SC)=>{const sy=Object.entries(lay).filter(([n])=>/enclos|closure|splice.?cl|קלוז/i.test(n)).flatMap(([,e])=>e.line.map(P=>P[0]).filter(Boolean));return[...new Set(C.flatMap(c=>[0,c.g.length-1].filter(i=>c.p[i]&&!c.guess.includes(i)&&sy.some(z=>dist(z,c.p[i])*SC<25)).map(i=>c.g[i])))]};
 
 // C: sketch cables, m: result of readMap. Returns the stored project (metres, y up)
-function build(C,m,name){
+function build(C,m,name,o={}){
   C=C.map(c=>({...c}));place(C,m.pos);
   const R=[];C.forEach(c=>c.d.forEach((v,i)=>{if(v>15&&c.p[i]&&c.p[i+1]){const w=dist(c.p[i],c.p[i+1]);if(w>0)R.push([v,v/w])}}));{const L=R.filter(x=>x[0]>60),U=(L.length>2?L:R).map(x=>x[1]);R.length=0;R.push(...U)}
   if(R.length<3)throw Error('לא נמצאו על המפה הגובים שבסקיצות. בדוק שהמפה והסקיצות שייכות לאותו ציר.');
   const SC=med(R),E=cableLayer(C,m.lay);trace(C,E,SC);
   const q=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10];
   // background near the route, simplified
-  const route=C.flatMap(c=>c.p.filter(Boolean)),n1=nearR(route,SC)(1),bg=ground(route,m.lay,SC),encl=enclOf(C,m.lay,SC);
+  const route=[...C.flatMap(c=>c.p.filter(Boolean)),...(o.full?Object.values(m.pos).flat():[])],n1=nearR(route,SC)(1),bg=ground(route,m.lay,SC),encl=enclOf(C,m.lay,SC);
   const mh={};for(const g in m.pos)if(m.pos[g].some(n1))mh[g]=m.pos[g].filter(n1).map(q);
-  return{v:1,name,sc:SC,cables:C.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1/SC).map(q)),len:c.path.map(P=>P?Math.round(len(P)*SC):null)})),encl,mh,line:E.map(s=>s.map(q)),bg};
+  return{v:1,name,sc:SC,...(o.full?{full:1}:{}),cables:C.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1/SC).map(q)),len:c.path.map(P=>P?Math.round(len(P)*SC):null)})),encl,mh,line:E.map(s=>s.map(q)),bg};
 }
+// 27.12 מפה של המתכנן בלי סקיצות: גובים, קווי הכבלים והרקע. קנה המידה נלקח מהכיתוב במפה (1:2500), ואם אין – הערכה לפי הצפיפות של הגובים
+function rawMap(M,name){const all=[...new Set(M.flatMap(m=>Object.keys(m.pos)))],mg=merge(M,[{g:all}]),m=mg.m,pts=Object.values(m.pos).flat();if(pts.length<2)throw Error('לא נמצאו מספיק גובים במפה.');
+  const plot=M.map(x=>x.plot).find(Boolean)||0,nn=pts.slice(0,400).map(p=>{let b=1e9;for(const q of pts)if(q!==p){const d=dist(p,q);if(d>.5&&d<b)b=d}return b}).filter(d=>d<1e9),SC=plot?plot*.0254/72:55/(med(nn)||1);
+  const L=Object.entries(m.lay).filter(([n])=>/כבל|cable|fib(er|re)|סיב/i.test(n)&&!/קיים|exist|text|טקסט|txt/i.test(n)).map(([n,e])=>segs(e)).filter(s=>s.length).sort((a,b)=>b.length-a.length)[0]||[];
+  const q=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10],mh={};for(const g in m.pos)mh[g]=m.pos[g].map(q);return{left:mg.left,data:{v:1,name,sc:SC,scOk:!!plot,raw:1,cables:[],encl:[],mh,line:L.map(s=>s.map(q)),bg:ground(pts,m.lay,SC)}}}
 // add or replace cables on a stored project
 function extend(proj,C){const N=C.map(c=>({...c}));place(N,proj.mh);const miss=N.filter(c=>c.p.filter(Boolean).length<2).map(c=>c.n),ok=N.filter(c=>!miss.includes(c.n));trace(ok,proj.line,1);
   const q=p=>p.map(v=>Math.round(v*10)/10),add=ok.map(c=>({...c,p:c.p.map(p=>p&&q(p)),path:c.path.map(P=>P&&rdp(P,1).map(q)),len:c.path.map(P=>P?Math.round(len(P)):null)}));
-  return{proj:{...proj,cables:[...proj.cables.filter(c=>!add.some(a=>a.n===c.n)),...add].sort((a,b)=>a.n-b.n)},add:add.map(c=>c.n),miss}}
+  return{proj:{...proj,cables:[...proj.cables.filter(c=>!add.some(a=>a.n===c.n||String(a.n).split('-').includes(String(c.n)))),...add].sort(nSort)},add:add.map(c=>c.n),miss}}
 // מרחיב ציר שמור בגיליונות נוספים. מה שכבר על המפה נשאר במקומו; משלימים רק כבלים שחסר להם מיקום, ומוסיפים כבלים חדשים (C)
 function addMaps(pr,M,C){const SC=pr.sc,dn=p=>[p[0]/SC,p[1]/SC],up=p=>[Math.round(p[0]*SC*10)/10,Math.round(p[1]*SC*10)/10],pos={};for(const g in pr.mh)pos[g]=pr.mh[g].map(dn);
   const on=[],todo=M.map((m,i)=>({m,i}));while(todo.length){let b=null;for(const t of todo)for(const o of [{pos},...on]){const r=align(o,t.m);if(r&&(!b||r.n>b.r.n))b={t,r}}if(!b)break;
@@ -138,9 +145,9 @@ function addMaps(pr,M,C){const SC=pr.sc,dn=p=>[p[0]/SC,p[1]/SC],up=p=>[Math.roun
   const K=p=>Math.round(p[0]*SC/250)+','+Math.round(p[1]*SC/250),old=new Set;for(const b of pr.bg)for(let i=1;i<b.length;i+=2)old.add(K([b[i]/SC,b[i+1]/SC]));for(const g in pos)pos[g].forEach(p=>old.add(K(p)));
   const route=ok.flatMap(c=>c.p.filter(Boolean)),bg=[...pr.bg],mh={...pr.mh},n1=nearR(route,SC)(1);for(const o of on){const cov=new Set(old);bg.push(...ground(route,o.lay,SC,p=>cov.has(K(p))));for(const e of Object.values(o.lay))for(const P of e.line)P.length&&old.add(K(P[P.length>>1]))}
   for(const g of nw){const z=U[g].slice((pos[g]||[]).length).filter(n1).map(up);if(z.length)mh[g]=[...(mh[g]||[]),...z]}
-  const encl=[...new Set([...(pr.encl||[]),...on.flatMap(o=>enclOf(ok,o.lay,SC))])],cables=[...pr.cables.map(c=>fin.find(x=>x.n===c.n)||c),...add.map(c=>fin.find(x=>x.n===c.n)).filter(Boolean)].sort((a,b)=>a.n-b.n);
+  const encl=[...new Set([...(pr.encl||[]),...on.flatMap(o=>enclOf(ok,o.lay,SC))])],cables=[...pr.cables.map(c=>fin.find(x=>x.n===c.n)||c),...add.map(c=>fin.find(x=>x.n===c.n)).filter(Boolean)].sort(nSort);
   const full=c=>c.p.every(Boolean);return{proj:{...pr,cables,mh,encl,bg,line:[...(pr.line||[]),...E.slice((pr.line||[]).length).map(s=>s.map(up))]},left,on:on.length,
     fixed:fin.filter(c=>has(c.n)&&c.p.filter(Boolean).length>pr.cables.find(x=>x.n===c.n).p.filter(Boolean).length).map(c=>c.n),add:add.filter(c=>fin.some(x=>x.n===c.n)).map(c=>c.n),miss:add.filter(c=>!fin.some(x=>x.n===c.n)).map(c=>c.n),dup:C.filter(c=>has(c.n)).map(c=>c.n),off:cables.filter(c=>!full(c)).map(c=>c.n)}}
-const api={items,sketchPage,readMap,align,merge,build,extend,addMaps};
+const api={items,sketchPage,readMap,align,merge,build,rawMap,extend,addMaps};
 if(typeof module!=='undefined')module.exports=api;else root.Parse=api;
 })(typeof self!=='undefined'?self:this);

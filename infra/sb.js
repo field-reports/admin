@@ -65,13 +65,15 @@ const Infra = (() => {
   /* קלוז'רים מתוך דיווחי הטכנאים באפליקציה: מספר גוב -> הדיווח. נספרת עבודת קלוז'ר (הקמות / לקוח עסקי / ציר הזנה) שהמיקום שלה "גוב".
      25.12: העבודה בשטח בוצעה גם כשהדיווח ממתין או הוחזר לתיקון, לכן כל דיווח נספר והמצב שלו מוצג (ok / rej). דיווחי בדיקה נספרים רק בגרסת הניסיון, ומסומנים ככאלה. */
   const obj = v => { if (typeof v === 'string') try { v = JSON.parse(v); } catch (e) { v = null; } return v && typeof v === 'object' ? v : {}; };
+  // כבלים בדיווח: אלה שנרשמו, ובפתיחה סגירה גם הכבל הקיים שאליו חיברו (מופיע רק בניתוב)
+  const cabsOf = w => { const o = (Array.isArray(w.cables) ? w.cables : []).filter(c => c && c.n).map(c => ({ n: String(c.n), t: String(c.t || '') })); (Array.isArray(w.fbs) ? w.fbs : []).forEach(s => [s && s.a, s && s.b].forEach(n => { if (n && !o.some(c => c.n === String(n))) o.push({ n: String(n), t: '' }); })); return o; };
   function closureOf(r) {
     const d = obj(r.details), w = d.raw; if (!w || d.dept === 'hotmt' || (d.test && !TEST)) return null;
     const wk = String(w.wk || ''), isCl = ((wk === 'הקמות' || wk === 'לקוח עסקי') && w.ks === 'קלוז׳ר') || wk === 'ציר הזנה';
     if (!isCl || w.loc !== 'גוב' || (r.company === 'HOT' && wk !== 'ציר הזנה')) return null;   // HOT הקמות: המספר הוא מספר קלוז'ר, לא גוב
     const g = String(w.locNum || '').replace(/\D/g, ''); if (g.length < 5) return null;
     return { g, id: String(r.report_id || ''), date: iso(r.date) || String(r.created_at || '').slice(0, 10), team: r.contractor_name || '', company: r.company || '', city: r.city || '', gps: d.gps && +d.gps.latitude && +d.gps.longitude ? [+(+d.gps.latitude).toFixed(6), +(+d.gps.longitude).toFixed(6)] : null, kind: String(w.ct || ''), fus: String(w.fus || '').replace(/\D/g, ''),
-      cb: (Array.isArray(w.cables) ? w.cables : []).filter(c => c && c.n).map(c => ({ n: String(c.n), t: String(c.t || '') })), fq: String(w.fbq || ''), fs: (Array.isArray(w.fbs) ? w.fbs : []).filter(s => s && s.at && s.bt), win: w.win === 'חלון' || w.win === 'כן', to: String(w.fbto || ''),   // win = הטכנאי סימן חלון (כן / לא = הנוסח הקודם)
+      cb: cabsOf(w), fq: String(w.fbq || ''), fs: (Array.isArray(w.fbs) ? w.fbs : []).filter(s => s && s.at && s.bt), win: w.win === 'חלון' || w.win === 'כן', to: String(w.fbto || ''),   // win = הטכנאי סימן חלון (כן / לא = הנוסח הקודם)
        ok: r.approval_status === 'approved', rej: r.approval_status === 'rejected', test: !!d.test };
   }
   const iso = s => { s = String(s || ''); let m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s); if (m) return m[0]; m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(s); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };

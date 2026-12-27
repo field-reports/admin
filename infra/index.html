@@ -16,7 +16,7 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.n{color:var(--mut);font-size:14px;margin:0}
 .f{font-size:14px;color:var(--mut);display:block}.f input,#q,#qa,#jn,#pick{width:100%;min-height:44px;border:1px solid #9fb3b9;border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);font-size:16px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.two .w{grid-column:1/-1}
-</style><link rel="stylesheet" href="report.css?v=2312k">
+</style><link rel="stylesheet" href="report.css?v=2712a">
 </head><body>
 <style>
 header{background:var(--deep);color:#fff;padding:14px 16px;display:grid;gap:12px}
@@ -35,10 +35,10 @@ h1{margin:0;font-weight:700;font-size:clamp(22px,5.6vw,28px);line-height:1.1}#pi
 <div id="kp"><div><b id="k1">–</b>כבלים הושחלו<i></i></div><div><b id="k2">–</b>ק״מ כבל<i></i></div><div><b id="k3">–</b>קלוז'רים בוצעו<i></i></div></div>
 <div class="act"><label class="b y">העלאת סקיצות<input id="up" type="file" multiple accept=".pdf,image/*"></label><button class="b" id="new">מפה חדשה</button></div></header>
 <section id="add" hidden><form id="af"><h2>מפה חדשה</h2>
-<p class="n">צריך את המפה הכללית של המתכנן כ-PDF מקורי, ואת הסקיצות כ-PDF או כתמונה. הדף מוצא לבד את הכבלים, הגובים והמרחקים.</p>
+<p class="n">צריך את המפה הכללית של המתכנן כ-PDF מקורי. את הסקיצות אפשר להעלות עכשיו, או אחר כך לאותו ציר, כשמתחילים לעבוד.</p>
 <label class="f">שם הציר<input id="an" placeholder="ימולא משם העיר שבסקיצה"></label>
 <div class="two"><label class="f">חברה<select id="ac"><option value="">כל החברות</option><option>UNIGAEA</option><option>IBC</option><option>HOT</option><option>RIMON</option></select></label><label class="f">לספור דיווחי קלוז'ר מתאריך<input type="date" id="af2"></label></div>
-<label class="f">מפה כללית (PDF). אפשר לבחור כמה גיליונות יחד<input type="file" id="am" multiple accept=".pdf,application/pdf"></label><label class="f">סקיצות (PDF או JPG, אפשר כמה)<input type="file" id="as" accept=".pdf,application/pdf,image/*" multiple></label>
+<label class="f">מפה כללית (PDF). אפשר לבחור כמה גיליונות יחד<input type="file" id="am" multiple accept=".pdf,application/pdf"></label><label class="f">סקיצות, אם כבר יש (PDF או JPG, אפשר כמה)<input type="file" id="as" accept=".pdf,application/pdf,image/*" multiple></label>
 <div class="row"><button class="b p" id="ago">בנה מפה</button><button type="button" class="b" id="ax">סגור</button><label class="b" style="position:relative;cursor:pointer">ייבוא מקובץ<input id="imp" type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;width:100%"></label></div><p id="amsg" role="status" style="margin:0;font-weight:500"></p></form></section>
 <section id="ov"><input id="qa" type="search" placeholder="חיפוש ציר, גוב או כבל" aria-label="חיפוש ציר, גוב או כבל"><div id="qr"></div><div id="imc" class="row" role="group" aria-label="חברה" hidden></div><div id="ims" hidden><div id="imap" role="region" aria-label="מפת ישראל עם כל הפרויקטים"></div><p id="imt" class="n" role="status"></p></div><div id="ovl"></div></section>
 <style>
@@ -64,7 +64,7 @@ td input{width:100%;min-height:42px;border:1px solid #9fb3b9;border-radius:7px;p
 .ch{border:1px solid #9fb3b9;background:#fff;border-radius:8px;min-height:44px;padding:6px 14px;font-size:15px}.ch[aria-pressed=true]{background:#4b2fd6;border-color:#4b2fd6;color:#fff;font-weight:500}
 .br{display:grid;grid-template-columns:minmax(0,1fr) 84px auto;gap:6px 8px;align-items:end;margin-bottom:10px}.br .n{grid-column:1/-1}
 .jt{direction:rtl;text-align:center;padding:1px 5px!important}.jt b{display:block;font-weight:500}.jt b:empty{display:none}.jt span{display:block;color:#3b22b8;font-weight:600;white-space:normal;width:max-content;max-width:190px;margin:auto}
-.dw{display:block;width:100%;max-width:440px;margin:0 auto 6px}.dw text{font:11px Rubik,Arial;fill:#3f555d;text-anchor:middle;direction:rtl}.dw .a{font-size:13px;font-weight:600;fill:#0c2129}
+.dw{display:block;width:100%;max-width:440px;margin:0 auto 6px}.dw text{font:11px Rubik,Arial;fill:#3f555d;text-anchor:middle;direction:rtl}.dw .a{font-size:13px;font-weight:600;fill:#0c2129}.dw3{cursor:pointer}.dw3 .tu,.dw3.tb .bn{display:none}.dw3.tb .tu{display:inline}.dw .rg{font:600 10px Rubik,Arial;fill:#fff;stroke:#0c2129;stroke-width:2.6px;paint-order:stroke;direction:ltr}
 .sp{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;border-bottom:1px solid #cbd9dc;padding:4px 0 12px;margin-bottom:10px}.sd{display:grid;gap:6px;align-self:start}.sp select,.sp input{width:100%;min-height:44px;border:1px solid #9fb3b9;border-radius:8px;padding:6px 10px;background:#fff;color:var(--ink);font-size:16px}.sp input[data-sk$=t]{text-align:center;font-weight:600}.sp input:not(:placeholder-shown)[data-sk$=t]{direction:ltr}.sp input::placeholder{color:#7b8d93;font-weight:400;font-size:14px}.sp>span{color:var(--mut);font-size:14px}.sp .b{grid-column:1/-1;justify-self:start}.er{grid-column:1/-1;margin:0;color:#a33c00;font-size:14px}
 .sl{list-style:none;margin:10px 0 6px;padding:0;font-size:15px}.sl li{padding:2px 0}.sl b{font-weight:600}
 #pjb{padding:14px 16px;border-bottom:1px solid var(--line);position:relative;background:#fff}#pjb .pj{width:auto}#pjb .x{position:absolute;inset-inline-end:16px;top:8px}#pjb h3,#pjb .pj>p:first-of-type{padding-inline-end:80px}
@@ -122,11 +122,11 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <dialog id="sk" aria-labelledby="skt"><div class="skh"><h2 id="skt"></h2><p id="skq" role="status"></p></div><div class="sk2"><div class="two"><label class="f">כבל<select id="skn"></select></label><label class="f" hidden>מספר כבל<input id="skm" inputmode="numeric"></label><label class="f">מספר תוף<input id="sk-drum"></label><label class="f">תאריך ביצוע<input id="sk-date" type="date"></label><label class="f">אורך כללי שנרשם<input id="sk-total" inputmode="numeric"></label></div><div id="skw"></div><div id="skb"></div></div><div class="skf"><button class="b p" id="sks">אשר ושמור במפה</button><button class="b" id="skx">ביטול</button></div></dialog>
 <div id="rp"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="parse.js?v=2412g"></script>
-<script src="sb.js?v=2512h"></script>
+<script src="parse.js?v=2712a"></script>
+<script src="sb.js?v=2712a"></script>
 <script src="fault.js?v=2312m"></script>
 <script src="otdr.js?v=2312a"></script>
 <script src="geofit.js?v=2412t"></script>
-<script src="read.js?v=2412k"></script>
-<script src="app.js?v=2612b"></script>
+<script src="read.js?v=2712a"></script>
+<script src="app.js?v=2712a"></script>
 </body></html>
