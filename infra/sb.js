@@ -46,7 +46,7 @@ const Infra = (() => {
     doc: p => { const i = p.indexOf('/'), c = p.slice(0, i), id = p.slice(i + 1); return {
       set: async d => { await must(await api(`/rest/v1/${T[c]}?on_conflict=id`, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(c === 'reports' ? { id, project_id: d.p, data: d } : { id, data: d }) })); },
       delete: async () => { const r = await must(await api(`/rest/v1/${T[c]}?id=eq.${E(id)}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } }));
-        if (c === 'projects' && !(await r.json().catch(() => [])).length) throw Object.assign(Error('denied'), { status: 403 }); } }; }   // השרת חוסם בשקט מי שאינו מנהל מערכת
+        if (c === 'projects' && !(await r.json().catch(() => [])).length) throw Object.assign(Error('denied'), { status: 403 }); } }; }   // השרת חוסם בשקט מי שאינו מורשה למחוק
   };
   const ext = { 'application/json': 'json', 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
   const files = {
@@ -89,7 +89,10 @@ const Infra = (() => {
     if (!valid(S) || locked()) { leave(); return new Promise(() => {}); } put('dash_seen', String(Date.now()));
     const r = await (await must(await api(`/rest/v1/profiles?select=role,dept&id=eq.${E(claims(S.access_token).sub)}`))).json(), u = r[0] || {};
     if (!(u.role === 'admin' || (u.role === 'manager' && u.dept !== 'hotmt'))) { leave(); return new Promise(() => {}); }
-    return { db, files, admin: u.role === 'admin' };
+    // 28.12 מי מוחק: הרשימה infra_deleters בשרת. כל עוד supabase_infra_deleters.sql לא הורץ – מנהל מערכת, כמו קודם
+    let canDel = u.role === 'admin';
+    try { const q = await api('/rest/v1/rpc/infra_can_delete', { method: 'POST', body: '{}' }); if (q.ok) canDel = (await q.json()) === true; else if (q.status !== 404) canDel = false; } catch (e) { canDel = false; }
+    return { db, files, canDel };
   }
   return { start, files, copies, closures, closureOf, TEST, HOME };
 })();
