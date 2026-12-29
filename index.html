@@ -4096,7 +4096,7 @@ const BILL_CO = {
   RIMON: { det: ['קבלן', 'תאריך', 'מתחם', 'כתובת', 'ארונית/קלוז׳ר', 'מספר נכס/תא', 'הערות'],
     items: [['פתיחה סגירה', 'open'], ['קלוז׳ר קטן (עד 6 דרופים)', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ...BCAB3, ['שחרור ארונית', 'rel'], ...PNL7.map(n => ['פאנל ' + n, 'p' + n]), ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים', 'fusion']], extra: 'תיקונים/תוספות' },
   UNIGAEA: { det: ['קבלן', 'תאריך', 'פרויקט', 'עיר', 'כתובת', 'ארונית/קלוז׳ר', 'מספר גוב/מספר סקיצה', 'הערות'],
-    items: [['פתיחה סגירה, לא כולל היתוכים', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ['קלוז׳ר בציר הזנה', 'feedCl'], ['פתיחה סגירה בציר הזנה', 'openFeed'], ['היתוך סיבים', 'fusion'], ...['144', '72', '48', '24', '12'].map(n => ['פאנל ' + n, 'p' + n]), ['ארונית עד 4 סיבים', 'c4'], ['ארונית עד 8 סיבים', 'c8']], extra: 'תוספות' }
+    items: [['פתיחה סגירה, כולל עד 24 היתוכים', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ['קלוז׳ר בציר הזנה', 'feedCl'], ['פתיחה סגירה בציר הזנה', 'openFeed'], ['היתוך סיבים', 'fusion'], ...['144', '72', '48', '24', '12'].map(n => ['פאנל ' + n, 'p' + n]), ['ארונית עד 4 סיבים', 'c4'], ['ארונית עד 8 סיבים', 'c8'], ['תיקון ארונית', 'cabRep']], extra: 'תוספות' }
 };
 /* 14.12 התחשבנות מחלקת תחזוקת HOT – אותו מבנה כמו בחברות: שורה לכל דיווח, עמודה לכל סעיף מהמחירון של HOT,
    שורת מחיר צהובה באקסל (ממלאים פעם אחת) והסה״כ מחושב. HP-30..33 הוסרו. "איתור תקלה" נספר 1 לכל דיווח שבו נבחר. */
@@ -4146,7 +4146,17 @@ const feedFus = (r, o, wk, isOpen, fus) => {
     o.fusion = Math.max(0, fus - FEED_INC);
   } else if (co === 'HOT' && wk === 'הקמות' && o.big) o.fusion = Math.max(0, fus - HOT_BIG_INC);
 };
+// 29.12 UNIGAEA: "תיקון בארונית" בתחזוקה – מחיר אחיד בעמודה משלו (1 לדיווח), בלי קשר למיקום, ולא נספר כארונית שהותקנה
+const REP_CO = ['UNIGAEA'];
+const cabRepair = (r, o, wk, acts) => { if (wk === 'תחזוקה' && REP_CO.includes(coKeyOf(r)) && /תיקון בארונית/.test(String(acts || ''))) { o.cabRep = 1; o.cabIn = o.cabBld = o.cabVilla = o.cabOut = 0; } };
+// 29.12 IBC: הקפצה לתקלה היא מחיר אחד לדיווח, לא משנה מה בוצע בו. שום סעיף אחר לא נספר באותו דיווח
+const FAULT_ONLY = ['IBC'];
 function billCoQ(r) {
+  const o = billCoQ0(r);
+  if (o.fault && FAULT_ONLY.includes(coKeyOf(r))) { BILL_CO[coKeyOf(r)].items.forEach(([, k]) => { if (k !== 'fault') o[k] = 0; }); o.ppcCab = 0; }
+  return o;
+}
+function billCoQ0(r) {
   if (coKeyOf(r) === MT_CO) return mtQ(r);
   const d = rawOf(r);
   if (d && typeof billQty === 'function') {
@@ -4157,6 +4167,7 @@ function billCoQ(r) {
       // ארון PPC נספר כ"הום פס בניין PPC", לא שוב כארונית פנימית
       if (q.ppc) o.cabIn = 0;
       actNoCab(r, q.wk, o);
+      cabRepair(r, o, q.wk, Array.isArray(d.acts) ? d.acts.join(' · ') : d.acts);
       const fN = v => +(/\d+/.exec(String(v == null ? '' : v)) || [0])[0];
       openFus(r, o, [...(String(d.ct || '') === 'פתיחה סגירה' ? [fN(d.fus)] : []), ...[...(Array.isArray(d.cls) ? d.cls : []), ...(Array.isArray(d.cls2) ? d.cls2 : [])].map(c => fN((c || {}).fus))]);
       feedFus(r, o, q.wk, String(d.ct || '') === 'פתיחה סגירה', fN(d.fus));
@@ -4176,6 +4187,7 @@ function billCoQ(r) {
   }
   const w = wtRowText(r), n = i => +w[i] || 0, o = { old: true, small: n(8), med: n(9), big: n(10), open: n(11), fusion: n(12), cabIn: n(13), cabBld: n(14), cabVilla: 0, rel: n(15) ? 1 : 0, ppc: 0, feedCl: 0, fault: /תקלות/.test(w[3]) ? 1 : 0, cabOpen: /פתיחת ארונית/.test(w[3]) ? 1 : 0, c4: 0, c8: 0, tk: '', gov: '' };
   actNoCab(r, w[3], o);
+  cabRepair(r, o, String(w[3] || '').split(' – ')[0], linesOf(r).filter(l => /^בחירת פעולות/.test(String(l[0] || '').trim())).map(l => joinV(l[1])).join(' · '));
   { const T = re => linesOf(r).filter(l => re.test(String(l[0] || '').trim())).map(l => String(joinV(l[1]))), fN = (t, re) => +(re.exec(t || '') || [0, 0])[1];
     openFus(r, o, [...(T(/^סוג קלוז׳ר$/)[0] === 'פתיחה סגירה' ? [fN(T(/^כמות היתוכים בקלוז׳ר$/)[0], /(\d+)/)] : []), ...T(/^קלוז׳ר \d+$/).map(t => fN(t, /כמות היתוכים:\s*(\d+)/))]);
     feedFus(r, o, String(w[3] || '').split(' – ')[0], T(/^סוג קלוז׳ר$/)[0] === 'פתיחה סגירה', fN(T(/^כמות היתוכים בקלוז׳ר$/)[0], /(\d+)/)); }
