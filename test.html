@@ -4091,7 +4091,7 @@ const BCAB3 = [['ארונית חיצונית בבניין', 'cabBld'], ['ארו�
 const BILL_CO = {
   // HOT (9.12): סוג עבודה (בלי מספר) · מיקום (גוב/עמוד/פילר/פעמון/אחר...) · מספר (ארונית/קלוז׳ר + פילר/עמוד) · הערות = רק "פתיחה סגירה עבור"
   HOT: { det: ['קבלן', 'תאריך', 'פרויקט', 'עיר', 'כתובת', 'סוג עבודה', 'מיקום', 'מספר', 'הערות'], edit: ['פרויקט', 'עיר', 'כתובת', 'סוג עבודה', 'מיקום', 'מספר', 'הערות'],
-    items: [['פתיחה סגירה', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ...BCAB3, ['פתיחת ארונית', 'cabOpen'], ['שחרור ארונית', 'rel'], ['הום פס בניין PPC', 'ppc'], ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים בציר הזנה', 'fusion']], extra: 'תיקונים/תוספות' },
+    items: [['פתיחה סגירה', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ...BCAB3, ['פתיחת ארונית', 'cabOpen'], ['שחרור ארונית', 'rel'], ['הום פס בניין PPC', 'ppc'], ['קלוז׳ר בציר הזנה', 'feedCl'], ['פתיחה סגירה בציר הזנה', 'openFeed'], ['היתוך סיבים', 'fusion']], extra: 'תיקונים/תוספות' },
   IBC: { det: ['קבלן', 'תאריך', 'מתחם', 'טיקט', 'עיר', 'כתובת', 'ארונית/קלוז׳ר', 'מספר נכס/תא'],
     items: [['פתיחה סגירה', 'open'], ['קלוז׳ר קטן', 'small'], ['קלוז׳ר בינוני', 'med'], ['קלוז׳ר גדול', 'big'], ...BCAB3, ['שחרורים', 'rel'], ['הום פס בניין PPC', 'ppc'], ['קלוז׳ר בציר הזנה', 'feedCl'], ['היתוך סיבים בציר הזנה', 'fusion'], ...PNL7.map(n => ['פאנל ' + n, 'p' + n]), ['הקפצה לתקלה', 'fault']], extra: 'תיקונים' },
   RIMON: { det: ['קבלן', 'תאריך', 'מתחם', 'כתובת', 'ארונית/קלוז׳ר', 'מספר נכס/תא', 'הערות'],
@@ -4137,6 +4137,16 @@ const actNoCab = (r, wk, o) => { if (wk === 'הפעלה בלבד' && ACT_NO_CAB.
 const OPEN_INC = { HOT: 24, IBC: 24, RIMON: 24, UNIGAEA: 24 };
 // opens = כמות ההיתוכים בכל פתיחה סגירה בדיווח
 const openFus = (r, o, opens) => { const inc = OPEN_INC[coKeyOf(r)]; if (inc && opens.length) o.fusion = opens.reduce((a, n) => a + Math.max(0, n - inc), 0); };
+// 29.12 HOT בלבד: ציר הזנה – קלוז׳ר במחיר אחיד בלי קשר לגודל, ופתיחה סגירה בעמודה משלה. שניהם כוללים 24 היתוכים.
+// הקמות – קלוז׳ר גדול כולל 72 (קטן ובינוני: בלי ספירת היתוכים). כל מה שמעל נכנס ל"היתוך סיבים".
+const HOT_FEED_INC = 24, HOT_BIG_INC = 72;
+const hotFus = (r, o, wk, isOpen, fus) => {
+  if (coKeyOf(r) !== 'HOT') return;
+  if (wk === 'ציר הזנה') {
+    o.small = o.med = o.big = o.open = 0; o.openFeed = isOpen ? 1 : 0; o.feedCl = isOpen ? 0 : 1;
+    o.fusion = Math.max(0, fus - HOT_FEED_INC);
+  } else if (wk === 'הקמות' && o.big) o.fusion = Math.max(0, fus - HOT_BIG_INC);
+};
 function billCoQ(r) {
   if (coKeyOf(r) === MT_CO) return mtQ(r);
   const d = rawOf(r);
@@ -4150,6 +4160,7 @@ function billCoQ(r) {
       actNoCab(r, q.wk, o);
       const fN = v => +(/\d+/.exec(String(v == null ? '' : v)) || [0])[0];
       openFus(r, o, [...(String(d.ct || '') === 'פתיחה סגירה' ? [fN(d.fus)] : []), ...[...(Array.isArray(d.cls) ? d.cls : []), ...(Array.isArray(d.cls2) ? d.cls2 : [])].map(c => fN((c || {}).fus))]);
+      hotFus(r, o, q.wk, String(d.ct || '') === 'פתיחה סגירה', fN(d.fus));
       // 24.12: PPC משולם לפי יחידת דיור – בסעיף נכנסת כמות היח״ד מהדיווח (לא 1). ppcCab = הארון עצמו, לסיכום כמות הארוניות
       o.ppcCab = q.ppc; const ppcNoU = q.ppc && !(parseInt(d.units, 10) > 0) ? 'PPC – חסרה כמות יח״ד' : '';
       if (q.ppc) o.ppc = parseInt(d.units, 10) || 0;
@@ -4167,7 +4178,8 @@ function billCoQ(r) {
   const w = wtRowText(r), n = i => +w[i] || 0, o = { old: true, small: n(8), med: n(9), big: n(10), open: n(11), fusion: n(12), cabIn: n(13), cabBld: n(14), cabVilla: 0, rel: n(15) ? 1 : 0, ppc: 0, feedCl: 0, fault: /תקלות/.test(w[3]) ? 1 : 0, cabOpen: /פתיחת ארונית/.test(w[3]) ? 1 : 0, c4: 0, c8: 0, tk: '', gov: '' };
   actNoCab(r, w[3], o);
   { const T = re => linesOf(r).filter(l => re.test(String(l[0] || '').trim())).map(l => String(joinV(l[1]))), fN = (t, re) => +(re.exec(t || '') || [0, 0])[1];
-    openFus(r, o, [...(T(/^סוג קלוז׳ר$/)[0] === 'פתיחה סגירה' ? [fN(T(/^כמות היתוכים בקלוז׳ר$/)[0], /(\d+)/)] : []), ...T(/^קלוז׳ר \d+$/).map(t => fN(t, /כמות היתוכים:\s*(\d+)/))]); }
+    openFus(r, o, [...(T(/^סוג קלוז׳ר$/)[0] === 'פתיחה סגירה' ? [fN(T(/^כמות היתוכים בקלוז׳ר$/)[0], /(\d+)/)] : []), ...T(/^קלוז׳ר \d+$/).map(t => fN(t, /כמות היתוכים:\s*(\d+)/))]);
+    hotFus(r, o, String(w[3] || '').split(' – ')[0], T(/^סוג קלוז׳ר$/)[0] === 'פתיחה סגירה', fN(T(/^כמות היתוכים בקלוז׳ר$/)[0], /(\d+)/)); }
   // 24.12: גם בדיווח ישן – ארון PPC בהקמה נספר לפי יח״ד מתוך טקסט הדיווח (רק בחברות שיש להן סעיף PPC)
   const lv = re => { const l = linesOf(r).find(l => re.test(String(l[0] || '').trim())); return l ? String(joinV(l[1])).trim() : ''; };
   let ppcNoU = '';
@@ -4229,7 +4241,7 @@ const BSUM_H = ['קלוז׳ר', 'ארונית', 'הפעלה', 'פתיחה סגי
 function billSumVec(r) {
   const q = billCoQ(r), n = k => +q[k] || 0;
   if (coKeyOf(r) === MT_CO) return [n('FOC-1') + n('FOC-2') + n('FOC-3'), n('FOC-11'), 0, n('FOC-13'), n('FOC-15') + n('FOC-16'), 1];   // תחזוקה: קלוז׳ר/ארונית/פתיחה סגירה/פאנל לפי הסעיפים
-  return [n('small') + n('med') + n('big') + n('feedCl'), n('cabIn') + n('cabBld') + n('cabVilla') + n('ppcCab') + n('c4') + n('c8'), n('rel'), n('open'), PNL7.reduce((a, p) => a + n('p' + p), 0), 1];
+  return [n('small') + n('med') + n('big') + n('feedCl'), n('cabIn') + n('cabBld') + n('cabVilla') + n('ppcCab') + n('c4') + n('c8'), n('rel'), n('open') + n('openFeed'), PNL7.reduce((a, p) => a + n('p' + p), 0), 1];
 }
 // all = כולל דיווחים שלא אושרו (בכמויות לפי קבלן)
 function billCoSummary(co, rows, all) {
