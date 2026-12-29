@@ -4131,7 +4131,7 @@ const billList = () => (typeof deptOf === 'function' && deptOf() === 'hotmt') ? 
 const coKeyOf = r => { if (isMtRep(r)) return MT_CO; const c = String(r.company || '').trim(), u = c.toUpperCase(); return BILL_CO[u] ? u : ({ 'הוט': 'HOT', 'רימון': 'RIMON', 'יוניגאה': 'UNIGAEA', 'יוניגיאה': 'UNIGAEA' })[c] || ''; };
 // הכמויות של דיווח אחד (מנתוני הדיווח; בדיווח ישן בלי נתונים – מטבלת העבודות, עם הערה)
 // 29.12: הפעלה בלבד – נספר רק שחרור ארונית, בלי הארונית עצמה (היא לא הותקנה בדיווח הזה)
-const ACT_NO_CAB = ['HOT'];
+const ACT_NO_CAB = ['HOT', 'IBC', 'RIMON'];
 const actNoCab = (r, wk, o) => { if (wk === 'הפעלה בלבד' && ACT_NO_CAB.includes(coKeyOf(r))) o.cabIn = o.cabBld = o.cabVilla = o.cabOut = 0; };
 function billCoQ(r) {
   if (coKeyOf(r) === MT_CO) return mtQ(r);

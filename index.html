@@ -4129,6 +4129,9 @@ const OPT_LIST = Object.keys(BILL_CO).filter(c => c !== MT_CO);
 const billList = () => (typeof deptOf === 'function' && deptOf() === 'hotmt') ? [MT_CO] : OPT_LIST;
 const coKeyOf = r => { if (isMtRep(r)) return MT_CO; const c = String(r.company || '').trim(), u = c.toUpperCase(); return BILL_CO[u] ? u : ({ 'הוט': 'HOT', 'רימון': 'RIMON', 'יוניגאה': 'UNIGAEA', 'יוניגיאה': 'UNIGAEA' })[c] || ''; };
 // הכמויות של דיווח אחד (מנתוני הדיווח; בדיווח ישן בלי נתונים – מטבלת העבודות, עם הערה)
+// 29.12: הפעלה בלבד – נספר רק שחרור ארונית, בלי הארונית עצמה (היא לא הותקנה בדיווח הזה)
+const ACT_NO_CAB = ['HOT', 'IBC', 'RIMON'];
+const actNoCab = (r, wk, o) => { if (wk === 'הפעלה בלבד' && ACT_NO_CAB.includes(coKeyOf(r))) o.cabIn = o.cabBld = o.cabVilla = o.cabOut = 0; };
 function billCoQ(r) {
   if (coKeyOf(r) === MT_CO) return mtQ(r);
   const d = rawOf(r);
@@ -4139,6 +4142,7 @@ function billCoQ(r) {
       if (q.feedCl) { o.small = 0; o.med = 0; o.big = 0; }
       // ארון PPC נספר כ"הום פס בניין PPC", לא שוב כארונית פנימית
       if (q.ppc) o.cabIn = 0;
+      actNoCab(r, q.wk, o);
       // 24.12: PPC משולם לפי יחידת דיור – בסעיף נכנסת כמות היח״ד מהדיווח (לא 1). ppcCab = הארון עצמו, לסיכום כמות הארוניות
       o.ppcCab = q.ppc; const ppcNoU = q.ppc && !(parseInt(d.units, 10) > 0) ? 'PPC – חסרה כמות יח״ד' : '';
       if (q.ppc) o.ppc = parseInt(d.units, 10) || 0;
@@ -4154,6 +4158,7 @@ function billCoQ(r) {
     } catch (e) { console.warn('billCoQ', e); }
   }
   const w = wtRowText(r), n = i => +w[i] || 0, o = { old: true, small: n(8), med: n(9), big: n(10), open: n(11), fusion: n(12), cabIn: n(13), cabBld: n(14), cabVilla: 0, rel: n(15) ? 1 : 0, ppc: 0, feedCl: 0, fault: /תקלות/.test(w[3]) ? 1 : 0, cabOpen: /פתיחת ארונית/.test(w[3]) ? 1 : 0, c4: 0, c8: 0, tk: '', gov: '' };
+  actNoCab(r, w[3], o);
   // 24.12: גם בדיווח ישן – ארון PPC בהקמה נספר לפי יח״ד מתוך טקסט הדיווח (רק בחברות שיש להן סעיף PPC)
   const lv = re => { const l = linesOf(r).find(l => re.test(String(l[0] || '').trim())); return l ? String(joinV(l[1])).trim() : ''; };
   let ppcNoU = '';
