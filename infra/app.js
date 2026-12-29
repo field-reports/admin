@@ -322,22 +322,25 @@ function faultOpen(){go2('flt');const G=[...new Set(P.cables.flatMap(c=>c.g))];$
 function faultFrom(g){faultOpen();Site.off();$('fg').value=g;fault();$('fd').focus({preventScroll:innerWidth>=900})}
 // כבלים במסלול שעוד לא סומנו כהושחלו: כיוון כזה כנראה לא רלוונטי, ולכן מופיע אחרון
 const fnot=r=>r.legs.map(l=>l.c).filter(c=>!did(c)).map(c=>c.n);
-const fdir=r=>{const a=r.legs[0],n=a.c.g.length-1;return`מגוב ${a.c.g[a.from]} לכיוון גוב ${a.c.g[a.dir>0?n:0]}`};
+const fdir=r=>{const a=r.legs[0],n=a.c.g.length-1;return`${r.st?`מ${Site.name()}, דרך `:'מ'}גוב ${a.c.g[a.from]} לכיוון גוב ${a.c.g[a.dir>0?n:0]}`};
+const fdirH=r=>esc(fdir(r))+(r.st&&Site.sel()?.off?`. ${fm(Site.sel().off)} מהפאנל עד הגוב כבר בחישוב`:'');
 function fcard(r,i){const c=r.c,on=i===fsel,via=r.legs.length>1?`<p class="n">דרך הכבלים ${r.legs.map(l=>l.c.n).join(' ← ')}</p>`:'';
-  if(r.end)return`<div class="fc"><p class="n">${esc(fdir(r))}</p><h3>המרחק ארוך מהמפה</h3><p>המסלול נגמר בגוב ${esc(c.g[r.k])}, ונשארו עוד ${fm(r.over)}.</p>${via}</div>`;
+  if(r.end)return`<div class="fc"><p class="n">${fdirH(r)}</p><h3>המרחק ארוך מהמפה</h3><p>המסלול נגמר בגוב ${esc(c.g[r.k])}, ונשארו עוד ${fm(r.over)}.</p>${via}</div>`;
   const g=r.inside?c.g[r.k]:c.g[r.a<=r.b?r.k:r.k+1],at=Fault.point(c,Fault.posOf(c,rep(c.n).m),r.x).p,n1=esc(c.g[r.k]),n2=esc(c.g[r.k+1]);
-  return`<div class="fc ${on?'on':''}"><p class="n">${esc(fdir(r))}</p><h3>${r.inside?`בגוב ${n1}, על הרזרבה`:`בין גוב ${n1} לגוב ${n2}`}</h3>${r.inside?'':`<p>${fm(r.a)} מגוב ${n1}, ${fm(r.b)} מגוב ${n2}</p>`}
+  return`<div class="fc ${on?'on':''}"><p class="n">${fdirH(r)}</p><h3>${r.inside?`בגוב ${n1}, על הרזרבה`:`בין גוב ${n1} לגוב ${n2}`}</h3>${r.inside?'':`<p>${fm(r.a)} מגוב ${n1}, ${fm(r.b)} מגוב ${n2}</p>`}
   <p class="mk">${r.inside?'':`הגוב הקרוב: <b>${esc(g)}</b><br>`}${r.mark!=null?`סימון המטר על הכבל: <b>${num(r.mark)}</b>`:''}</p><p class="n">כבל ${c.n}. לחפש גם כ-${r.tol} מ׳ לכל צד (הערכה)</p>${via}
   ${fnot(r).length?`<p class="q">במפה עוד לא סומן שהושחל: כבל ${fnot(r).join(', ')}</p>`:''}${r.plan.filter(n=>did(cab(n))).length?`<p class="q">בלי מידות בפועל, לפי תכנון: כבל ${r.plan.filter(n=>did(cab(n))).join(', ')}</p>`:''}${r.bad.length?`<p class="q">מידה שלא מסתדרת ולא נכנסה לחישוב: ${r.bad.map(([n,g])=>`גוב ${esc(g)} בכבל ${n}`).join(', ')}</p>`:''}
   <div class="row"><button class="b ${on?'':'p'}" data-f="map" data-i="${i}">${on?'הצג שוב במפה':'הצג במפה'}</button><button class="b" data-f="cab" data-i="${i}">פתח כבל</button>${at?waze(at):''}</div></div>`}
-function drawF(fly){FL.clearLayers();const r=FR[fsel];if(!r||r.end)return;const all=[];r.legs.forEach(l=>{const Q=Fault.route(l.c,Fault.posOf(l.c,rep(l.c.n).m),l.x0,l.to).filter(Boolean).map(ll);if(Q.length>1){all.push(...Q);L.polyline(Q,{pane:'flt',renderer:fren,color:'#ffc400',weight:22,opacity:.85,lineCap:'round',interactive:false}).addTo(FL)}});
-  const p=Fault.point(r.c,Fault.posOf(r.c,rep(r.c.n).m),r.x).p;if(!p)return say('לנקודה הזאת אין מיקום על המפה, אבל החישוב תקף.');L.marker(ll(p),{pane:'fltm',interactive:false,icon:L.divIcon({className:'',html:'<svg class="fm" viewBox="0 0 44 58"><path d="M22 56C17 44 3 36 3 21a19 19 0 0 1 38 0c0 15-14 23-19 35Z" fill="#0c2129" stroke="#fff" stroke-width="3"/><path d="M25 7 13 24h8l-3 13 13-18h-8Z" fill="#ffd23f"/></svg>',iconSize:[0,0]})}).addTo(FL);
+const fmark=p=>{L.marker(ll(p),{pane:'fltm',interactive:false,icon:L.divIcon({className:'',html:'<svg class="fm" viewBox="0 0 44 58"><path d="M22 56C17 44 3 36 3 21a19 19 0 0 1 38 0c0 15-14 23-19 35Z" fill="#0c2129" stroke="#fff" stroke-width="3"/><path d="M25 7 13 24h8l-3 13 13-18h-8Z" fill="#ffd23f"/></svg>',iconSize:[0,0]})}).addTo(FL);};
+const fline=Q=>L.polyline(Q.map(ll),{pane:'flt',renderer:fren,color:'#ffc400',weight:22,opacity:.85,lineCap:'round',interactive:false}).addTo(FL);
+function drawF(fly){FL.clearLayers();const r=FR[fsel];if(!r||r.end)return;const all=[];if(r.st){const Q=Site.lead();if(Q)fline(Q)}r.legs.forEach(l=>{const Q=Fault.route(l.c,Fault.posOf(l.c,rep(l.c.n).m),l.x0,l.to).filter(Boolean).map(ll);if(Q.length>1){all.push(...Q);L.polyline(Q,{pane:'flt',renderer:fren,color:'#ffc400',weight:22,opacity:.85,lineCap:'round',interactive:false}).addTo(FL)}});
+  const p=Fault.point(r.c,Fault.posOf(r.c,rep(r.c.n).m),r.x).p;if(!p)return say('לנקודה הזאת אין מיקום על המפה, אבל החישוב תקף.');fmark(p);
   if(fly){map.flyTo(ll(p),Math.max(map.getZoom(),-1),{duration:.6});if(innerWidth<900)scrollTo({top:$('mw').offsetTop,behavior:'smooth'})}}
 function fpaint(){$('fr1').innerHTML=Site.note()+(FR.filter(r=>!r.end).length>1?'<p class="n" style="margin-top:14px">יש כמה כיוונים אפשריים מהגוב הזה. בחר את הכיוון שאליו מדדת.</p>':'')+FR.map(fcard).join('')}
 function fault(){const g=$('fg').value.trim(),d=fnum('fd');FR=[];fsel=0;FL.clearLayers();const h=t=>$('fr1').innerHTML=`<p class="n" style="margin-top:14px">${t}</p>`;
   if(!g||!$('fd').value.trim())return h('כתוב מאיזה גוב מודדים ואת המרחק שה-OTDR מראה.');if(!P.cables.some(c=>c.g.includes(g)))return g.length<5?h(''):h(`גוב ${esc(g)} לא נמצא בכבלים של הציר הזה.`);
-  const x=d-fnum('fo');if(!(d>0))return h('המרחק צריך להיות מספר גדול מאפס.');if(x<0)return h(Site.short(d)||'התקלה לפני הגוב: המרחק קצר מהכבל שבין המכשיר לגוב.');
-  FR=Fault.trace(P.cables,c=>rep(c.n).m,g,x,fnum('fe')).filter(Site.keep).sort((a,b)=>!!a.end-!!b.end||fnot(a).length-fnot(b).length);fpaint();drawF(false)}
+  const x=d-fnum('fo');if(!(d>0))return h('המרחק צריך להיות מספר גדול מאפס.');if(x<0){const q=Site.lead(d);if(q){fline(q);fmark(q[1])}}if(x<0)return h(Site.short(d)||'התקלה לפני הגוב: המרחק קצר מהכבל שבין המכשיר לגוב.');
+  FR=Fault.trace(P.cables,c=>rep(c.n).m,g,x,fnum('fe')).filter(Site.keep).sort((a,b)=>!!a.end-!!b.end||fnot(a).length-fnot(b).length);if(Infra.TEST&&Site.sel())FR.forEach(r=>r.st=1);fpaint();drawF(false)}
 /* ---------- מדידות OTDR שמורות לציר (otdr.js) ---------- */
 const oList=()=>Object.entries(reps).filter(([k,v])=>k.startsWith(cur+'_o')&&v.F?.length).map(([k,v])=>Site.live({...v,k:k.slice(cur.length+1)})).sort((a,b)=>(b.at||0)-(a.at||0));
 const sig=L=>L.map(l=>l.c.n+(l.dir>0?'>':'<')).join(' ');
@@ -885,11 +888,28 @@ const Site = (() => {
     h.L.forEach(l => l.x.sp && put(l.r.k, { sp: null })); reDet(); say('האתר חזר לקצה הכבל.'); if (tab !== 'det') pop(k);
   }
   /* ---------- איתור תקלה ומדידות מהאתר ---------- */
-  function chips() { const e = el('fsl'); if (!e || tab !== 'flt') return; const R = recs().map(r => ({ r, x: res(r) })).filter(l => l.x.g), h = R.length ? `<p class="n">מודדים מאתר? בחר אותו, והגוב והמרחק יתמלאו לבד.</p><div class="row">${R.map(({ r }) => `<button class="ch" data-st="flt" data-k="${r.k}" aria-pressed="${FS?.k === r.k}">${esc(nm(r))}${r.cn ? ' · כבל ' + esc(r.cn) : ''}</button>`).join('')}</div>` : ''; if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }
+  function chips() { const e = el('fsl'); if (!e || tab !== 'flt') return; const R = recs().map(r => ({ r, x: res(r) })).filter(l => l.x.g), h = R.length ? `<p class="n">מודדים מאתר? בחר אותו, והגוב והמרחק יתמלאו לבד.</p><div class="row">${R.map(({ r }) => `<button class="ch" data-st="flt" data-k="${r.k}" aria-pressed="${FS?.k === r.k}">${esc(nm(r))}${r.cn ? ' · כבל ' + esc(r.cn) : ''}</button>`).join('')}</div>` : ''; const w = h + (MV ? box() : ''); if (e.dataset.h !== w) { e.dataset.h = w; e.innerHTML = w; } }
+  // 29.12 (ניסיון): כשמודדים מאתר כתוב במפורש מאיפה נספר המרחק, ואורך חסר עד הפאנל ממלאים כאן
+  function box() {
+    if (!FS) return ''; const r = get(FS.k), x = r && res(r); if (!x) return '';
+    const t = `<h3>מודדים מ${esc(ttl(r))}</h3>`;
+    if (x.off != null) return `<div class="fc">${t}<p class="n">${x.off ? `המרחק נספר מהפאנל שבאתר. מהפאנל עד גוב ${esc(x.g)} יש ${m(x.off)}, והם יורדים לבד.` : `המרחק נספר מהפאנל שבאתר. המידה האחרונה בסקיצה היא כבר בפאנל.`}</p></div>`;
+    if (x.came) return `<div class="fc">${t}<p class="fw">חסר האורך מגוב ${esc(x.g)} עד הפאנל, לכן המרחק נספר בינתיים מהגוב.</p><button class="b p" data-st="edit" data-k="${r.k}">השלם את האורך</button></div>`;
+    return `<div class="fc">${t}<p class="fw">חסר האורך מהפאנל עד גוב ${esc(x.g)}, לכן המרחק נספר בינתיים מהגוב ולא מהאתר.</p><div class="row" style="flex-wrap:nowrap;align-items:flex-end"><label class="f" style="flex:1">כמה מטרים כבל מהפאנל עד הגוב<input id="fsx" inputmode="numeric" autocomplete="off"></label><button class="b p" style="flex:none" data-st="len" data-k="${r.k}">שמור</button></div></div>`;
+  }
+  function setLen(k) {
+    const v = el('fsx').value.replace(/\D/g, ''), r = get(k); if (!r) return; if (!v) { el('fsx').focus(); return; }
+    put(k, res(r).c ? { ex: +v, mode: 'm' } : { len: +v }); pick(k); say('האורך נשמר.');
+  }
+  // הקו מהאתר עד הגוב. עם מרחק: רק עד התקלה, כשהיא לפני הגוב
+  function lead(d) {
+    if (!MV || !FS) return null; const r = get(FS.k), x = r && res(r), b = x?.from; if (!x?.p || !b) return null;
+    if (d == null) return [x.p, b]; const f = FS.off ? Math.min(1, d / FS.off) : 0; return [x.p, [x.p[0] + (b[0] - x.p[0]) * f, x.p[1] + (b[1] - x.p[1]) * f]];
+  }
   function pick(k) { const r = get(k); if (!r) return; const x = res(r); el('fg').value = x.g; el('fo').value = x.off || ''; FS = { k, r, off: x.off, g: x.g, n: x.c?.n ?? null, dir: x.c ? (x.e ? -1 : 1) : 0 }; chips(); fault(); }
   function off() { if (!FS) return; FS = null; el('fo').value = ''; chips(); }
   const keep = a => !FS || FS.n == null || a.legs[0]?.c.n === FS.n && a.legs[0].dir === FS.dir;
-  const note = () => FS && FS.off == null ? `<p class="fw">לא רשום כמה כבל יש מ${esc(ttl(FS.r))} עד גוב ${esc(FS.g)}, לכן המקום לא מדויק. התקלה קרובה לאתר יותר ממה שמוצג כאן.</p>` : '';
+  const note = () => !MV && FS && FS.off == null ? `<p class="fw">לא רשום כמה כבל יש מ${esc(ttl(FS.r))} עד גוב ${esc(FS.g)}, לכן המקום לא מדויק. התקלה קרובה לאתר יותר ממה שמוצג כאן.</p>` : '';
   const short = d => FS ? `התקלה לפני גוב ${esc(FS.g)}, בכבל שנכנס ל${esc(ttl(FS.r))}. היא במרחק ${m(d)} מהפאנל, ו-${m(FS.off - d)} מהגוב.` : '';
   const tagO = () => FS ? { st: FS.k, sn: FS.n, sd: FS.dir } : {};
   // האורך עד הפאנל נלקח מהאתר כפי שהוא רשום עכשיו, גם למדידות שכבר הועלו
@@ -907,11 +927,12 @@ const Site = (() => {
   const natH = o => `<div class="pj" style="width:230px"><h3>${esc(ttl(o.r))}</h3>${o.L.map(l => `<p class="n">${esc(l.p.name)}${l.n.length ? ' · כבל ' + esc(l.n.join(', ')) : ''}</p><div class="row"><button class="b p" data-go="${esc(l.p.id)}" data-gs="${l.k}">פתח בפרויקט</button></div>`).join('')}</div>`;
   document.addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (!b) return; const k = b.dataset.k;
     if (b.dataset.st === 'new') open({ g: b.dataset.g, n: b.dataset.n }); else if (b.dataset.st === 'edit') open({ k }); else if (b.dataset.st === 'go') go(k);
+    else if (b.dataset.st === 'len') setLen(k);
     else if (b.dataset.st === 'mv0') unmove(k);
     else if (b.dataset.st === 'mv' && MV) move(k);
     else if (b.dataset.st === 'mv') { const r = get(k); if (r) askPt(`לחץ על המקום הנכון של ${ttl(r)}`, r.xp, xp => { recs().filter(q => q.free && same(q, r)).forEach(q => put(q.k, { xp })); say('האתר הוזז.'); }); }
     else if (b.dataset.st === 'flt') { map.closePopup(); unP(); const d = el('fd').value; if (tab !== 'flt') faultOpen(); el('fd').value = d; pick(k); el('fd').focus({ preventScroll: innerWidth >= 900 }); } });
-  return { draw, det, off, keep, note, short, tagO, live, way, rows, cards, nat, go, pick, sel: () => FS };
+  return { draw, det, off, keep, note, short, tagO, live, way, rows, cards, nat, go, pick, lead, name: () => FS ? ttl(FS.r) : '', sel: () => FS };
 })();
 /* ---------- settings, import ---------- */
 const setP=async ch=>{if(!cur)return;projs[cur]={...projs[cur],...ch};try{await db.doc('projects/'+cur).set(projs[cur])}catch{say('השמירה נכשלה.')}keep();paint()};
