@@ -760,6 +760,8 @@ $('ims').addEventListener('click',e=>{const al=e.target.closest('[data-ia]'),ud=
 const Site = (() => {
   const PNL = [12, 24, 48, 72, 96, 144, 288], el = i => document.getElementById(i);
   let SL = null, sg = '', FS = null, dlg = null, ctx = null;
+  // 29.12 (ניסיון): אתר שבקצה כבל אפשר להזיז ביד. sp = המקום שנבחר. האורכים ואיתור התקלות ממשיכים לפי הגוב
+  const MV = Infra.TEST;
   const nm = r => r.nm && r.no ? `${r.nm} (${r.no})` : r.nm || 'אתר ' + r.no, ttl = r => r.nm && !/^אתר\s/.test(r.nm) ? 'אתר ' + nm(r) : nm(r);
   const recs = (id = cur) => Object.entries(reps).filter(([k, v]) => v.site && k.startsWith(id + '_s')).map(([k, v]) => ({ ...v, k: k.slice(id.length + 1) }));
   const get = k => recs().find(r => r.k === k);
@@ -772,7 +774,8 @@ const Site = (() => {
     if (!c) return { g: r.g, p: null, off: null };
     // כבל שנרשם בלי סקיצה והסקיצה שלו הגיעה: האתר עובר לקצה השני שלו
     const e = r.free ? (c.g[0] === bg(r.g) ? z : c.g[z] === bg(r.g) ? 0 : z) : c.g[r.e ? z : 0] === r.g ? (r.e ? z : 0) : c.g[r.e ? 0 : z] === r.g ? (r.e ? 0 : z) : r.e ? z : 0;
-    return { c, e, g: c.g[e], p: c.p[e] || r.xp || null, off: r.free ? null : r.mode === 'p' ? 0 : r.ex ?? null, came: !!r.free };
+    const sp = MV && r.sp || null;
+    return { c, e, g: c.g[e], sp, from: sp && c.p[e], p: sp || c.p[e] || r.xp || null, off: r.free ? null : r.mode === 'p' ? 0 : r.ex ?? null, came: !!r.free };
   }
   function groups(D = P, id = cur) {
     const G = []; recs(id).forEach(r => { const x = res(r, D, id); if (!x.p) return; const h = G.find(h => same(h.r, r) && Math.hypot(h.p[0] - x.p[0], h.p[1] - x.p[1]) < 60); h ? h.L.push({ r, x }) : G.push({ r, p: x.p, L: [{ r, x }] }); }); return G;
@@ -784,22 +787,23 @@ const Site = (() => {
     if (!P) return; if (!SL) { map.createPane('site').style.zIndex = 656; SL = L.layerGroup().addTo(map); map.on('zoomend', zc); } zc();
     const s = JSON.stringify([cur, projs[cur]?.asset, recs()]); if (s !== sg) { sg = s; SL.clearLayers();
       groups().forEach(h => {
-        h.L.forEach(({ x }) => { if (x.c || !x.from) return; [['#fff', 9, null], ['#8a1c7c', 4, '3 9']].forEach(([color, weight, dashArray]) => L.polyline([ll(x.from), ll(h.p)], { color, weight, dashArray, interactive: false }).addTo(SL)); });
+        h.L.forEach(({ x }) => { if (x.c && !x.sp || !x.from) return; [['#fff', 9, null], ['#8a1c7c', 4, '3 9']].forEach(([color, weight, dashArray]) => L.polyline([ll(x.from), ll(h.p)], { color, weight, dashArray, interactive: false }).addTo(SL)); });
         L.marker(ll(h.p), { icon: icon(nm(h.r)), pane: 'site', keyboard: false, zIndexOffset: 900 }).on('click', e => { L.DomEvent.stop(e); pop(h.L[0].r.k); }).addTo(SL);
       }); }
     chips();
   }
   const m = n => num(n) + ' מ׳';
-  function line({ r, x }) {
+  const mvB = (k, L) => `<button class="b" data-st="mv" data-k="${k}">הזז אתר</button>${L.some(l => l.x.sp) ? `<button class="b" data-st="mv0" data-k="${k}">החזר לקצה הכבל</button>` : ''}`;
+  function line({ r, x }, inPop) {
     const o = [], L0 = x.c ? actual(x.c) || x.c.total : 0;
     if (x.c) o.push(`אורך הכבל ${m(L0 + (x.off || 0))}${actual(x.c) ? '' : ' בתכנון'}${x.off ? `, מהם ${m(x.off)} מגוב ${esc(x.g)} עד הפאנל` : ''}`);
     else o.push(`בלי סקיצה, מגוב ${esc(x.g)}${x.off != null ? ', ' + m(x.off) + ' עד הפאנל' : ''}`);
     const pn = [r.pnl ? 'פאנל ' + r.pnl : '', r.pos ? esc(r.pos) : ''].filter(Boolean).join(' · ');
-    return `<div class="sc"><b>${r.cn ? 'כבל ' + esc(r.cn) : 'כבל בלי מספר'}${r.size ? `<small> · ${esc(r.size)} סיבים</small>` : ''}</b><p class="n">${o.join('')}</p>${pn ? `<p class="n">${pn}</p>` : ''}${x.came ? '<p class="er">הגיעה סקיצה לכבל הזה. לחץ "ערוך" ואשר את האורך עד הפאנל.</p>' : x.off == null ? `<p class="er">לא רשום האורך ${x.c ? `מגוב ${esc(x.g)} ` : ''}עד הפאנל.</p>` : ''}<div class="row"><button class="b p" data-st="flt" data-k="${r.k}">מדידה מהאתר</button><button class="b" data-st="edit" data-k="${r.k}">ערוך</button>${!x.c ? `<button class="b" data-st="mv" data-k="${r.k}">הזז אתר</button>` : ''}</div></div>`;
+    return `<div class="sc"><b>${r.cn ? 'כבל ' + esc(r.cn) : 'כבל בלי מספר'}${r.size ? `<small> · ${esc(r.size)} סיבים</small>` : ''}</b><p class="n">${o.join('')}</p>${pn ? `<p class="n">${pn}</p>` : ''}${x.came ? '<p class="er">הגיעה סקיצה לכבל הזה. לחץ "ערוך" ואשר את האורך עד הפאנל.</p>' : x.off == null ? `<p class="er">לא רשום האורך ${x.c ? `מגוב ${esc(x.g)} ` : ''}עד הפאנל.</p>` : ''}<div class="row"><button class="b p" data-st="flt" data-k="${r.k}">מדידה מהאתר</button><button class="b" data-st="edit" data-k="${r.k}">ערוך</button>${MV ? (inPop === true ? '' : mvB(r.k, [{ r, x }])) : !x.c ? `<button class="b" data-st="mv" data-k="${r.k}">הזז אתר</button>` : ''}</div></div>`;
   }
   function pop(k) {
     const h = groups().find(h => h.L.some(l => l.r.k === k)); if (!h) return;
-    const H = `<div class="pj"><h3>${esc(ttl(h.r))}</h3>${h.L.map(line).join('')}<div class="row" style="margin-top:8px">${waze(h.p)}</div></div>`; map.closePopup(); unP();
+    const H = `<div class="pj"><h3>${esc(ttl(h.r))}</h3>${h.L.map(l => line(l, true)).join('')}<div class="row" style="margin-top:8px">${MV ? mvB(k, h.L) : ''}${waze(h.p)}</div></div>`; map.closePopup(); unP();
     if (innerWidth < 900) { el('pjb').innerHTML = '<button class="b x" data-x>סגור</button>' + H; el('pjb').hidden = false; map.panTo(ll(h.p)); scrollTo({ top: el('mw').offsetTop, behavior: 'smooth' }); }
     else L.popup({ maxWidth: 330, minWidth: 240, offset: [0, -56], autoPanPaddingTopLeft: [12, 62] }).setLatLng(ll(h.p)).setContent(H).openOn(map);
   }
@@ -856,6 +860,10 @@ const Site = (() => {
     if (s) { const mode = dlg.querySelector('[name=sdm]:checked').value; Object.assign(d, { free: false, cn: s.c.n, e: s.e, g: s.g, mode, ex: mode === 'm' ? N('sd-ex') : null, len: null }); }
     else { const n = V('sd-n'), c = n && cab(n); if (c && !(c.g[0] === bg(ctx.g) || c.g[c.g.length - 1] === bg(ctx.g))) return er(`כבל ${n} כבר נמצא במפה, אבל הוא לא מגיע לגוב ${bg(ctx.g)}. בדוק את המספר.`); if (c) return er(`לכבל ${n} כבר יש סקיצה במפה. פתח את הכבל ולחץ שם "חבר לאתר".`); Object.assign(d, { free: true, cn: n, g: bg(ctx.g), len: N('sd-len'), mode: '', ex: null }); }
     const k = ctx.k || 's' + Date.now().toString(36), fin = xp => { put(k, { ...d, ...(xp ? { xp } : {}) }); after(); say(`${ttl(d)} נשמר במפה.`); if (tab !== 'det' && tab !== 'flt') pop(k); }; dlg.close();
+    if (s && MV) {   // כבל שהוחלף מאבד את המקום הידני; כבל נוסף לאתר שהוזז ביד מצטרף אליו
+      const o = old && res(old), g = !old && groups().find(h => same(h.r, d) && h.L.some(l => l.x.sp) && s.c.p[s.z] && D2(h.p, s.c.p[s.z]) < 1500);
+      if (o?.sp && !(o.c === s.c && o.e === s.z)) d.sp = null; else if (g) d.sp = g.p;
+    }
     if (s || old?.xp) return fin(); const h = groups().find(h => same(h.r, d)); if (h) return fin(h.p);   // האתר כבר במפה: הכבל מתחבר אליו
     askPt(`לחץ על המקום של ${ttl(d)} במפה`, at(ctx.g, P, cur), fin);
   }
@@ -864,6 +872,17 @@ const Site = (() => {
     const b = el('sd-d'); if (b.textContent !== 'לחץ שוב למחיקה') { b.textContent = 'לחץ שוב למחיקה'; return; }
     const k = ctx.k, id = cur + '_' + k, old = reps[id]; clearTimeout(timers[id]); delete timers[id]; delete reps[id]; OC = {}; dlg.close(); if (FS?.k === k) clearF(); paint();
     try { await db.doc('reports/' + id).delete(); say('החיבור לאתר נמחק.'); } catch { reps[id] = old; paint(); say('המחיקה נכשלה. נסה שוב.'); } reDet();
+  }
+  // הזזה: כל הכבלים שנכנסים לאתר הזה זזים יחד
+  function move(k) {
+    const r = get(k); if (!r) return; const x = res(r), h = groups().find(h => h.L.some(l => l.r.k === k)), id = cur;
+    askPt(`לחץ על המקום הנכון של ${ttl(r)}`, x.p, q => { if (cur !== id) return;
+      const L = new Map((h ? h.L : [{ r, x }]).map(l => [l.r.k, l])); recs().forEach(o => { const y = res(o); if (!y.c && same(o, r)) L.set(o.k, { r: o, x: y }); });
+      L.forEach(({ r: o, x: y }) => get(o.k) && put(o.k, y.c ? { sp: q } : { xp: q })); reDet(); say('האתר הוזז.'); if (tab !== 'det') pop(k); });
+  }
+  function unmove(k) {
+    const h = groups().find(h => h.L.some(l => l.r.k === k)); if (!h) return;
+    h.L.forEach(l => l.x.sp && put(l.r.k, { sp: null })); reDet(); say('האתר חזר לקצה הכבל.'); if (tab !== 'det') pop(k);
   }
   /* ---------- איתור תקלה ומדידות מהאתר ---------- */
   function chips() { const e = el('fsl'); if (!e || tab !== 'flt') return; const R = recs().map(r => ({ r, x: res(r) })).filter(l => l.x.g), h = R.length ? `<p class="n">מודדים מאתר? בחר אותו, והגוב והמרחק יתמלאו לבד.</p><div class="row">${R.map(({ r }) => `<button class="ch" data-st="flt" data-k="${r.k}" aria-pressed="${FS?.k === r.k}">${esc(nm(r))}${r.cn ? ' · כבל ' + esc(r.cn) : ''}</button>`).join('')}</div>` : ''; if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }
@@ -888,6 +907,8 @@ const Site = (() => {
   const natH = o => `<div class="pj" style="width:230px"><h3>${esc(ttl(o.r))}</h3>${o.L.map(l => `<p class="n">${esc(l.p.name)}${l.n.length ? ' · כבל ' + esc(l.n.join(', ')) : ''}</p><div class="row"><button class="b p" data-go="${esc(l.p.id)}" data-gs="${l.k}">פתח בפרויקט</button></div>`).join('')}</div>`;
   document.addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (!b) return; const k = b.dataset.k;
     if (b.dataset.st === 'new') open({ g: b.dataset.g, n: b.dataset.n }); else if (b.dataset.st === 'edit') open({ k }); else if (b.dataset.st === 'go') go(k);
+    else if (b.dataset.st === 'mv0') unmove(k);
+    else if (b.dataset.st === 'mv' && MV) move(k);
     else if (b.dataset.st === 'mv') { const r = get(k); if (r) askPt(`לחץ על המקום הנכון של ${ttl(r)}`, r.xp, xp => { recs().filter(q => q.free && same(q, r)).forEach(q => put(q.k, { xp })); say('האתר הוזז.'); }); }
     else if (b.dataset.st === 'flt') { map.closePopup(); unP(); const d = el('fd').value; if (tab !== 'flt') faultOpen(); el('fd').value = d; pick(k); el('fd').focus({ preventScroll: innerWidth >= 900 }); } });
   return { draw, det, off, keep, note, short, tagO, live, way, rows, cards, nat, go, pick, sel: () => FS };
