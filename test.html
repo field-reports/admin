@@ -4133,8 +4133,8 @@ const coKeyOf = r => { if (isMtRep(r)) return MT_CO; const c = String(r.company 
 // 29.12: הפעלה בלבד – נספר רק שחרור ארונית, בלי הארונית עצמה (היא לא הותקנה בדיווח הזה)
 const ACT_NO_CAB = ['HOT', 'IBC', 'RIMON'];
 const actNoCab = (r, wk, o) => { if (wk === 'הפעלה בלבד' && ACT_NO_CAB.includes(coKeyOf(r))) o.cabIn = o.cabBld = o.cabVilla = o.cabOut = 0; };
-// 29.12: כמה היתוכים כלולים בכל פתיחה סגירה, גם בציר הזנה. מה שמעל נכנס ל"היתוך סיבים". חברה שלא כאן – הכלל המשותף (12, ובציר הזנה הכול)
-const OPEN_INC = { HOT: 24 };
+// 29.12: כמה היתוכים כלולים בכל פתיחה סגירה, גם בציר הזנה. מה שמעל נכנס ל"היתוך סיבים". כל החברות: 24 (קודם 12, ובציר הזנה הכול)
+const OPEN_INC = { HOT: 24, IBC: 24, RIMON: 24, UNIGAEA: 24 };
 // opens = כמות ההיתוכים בכל פתיחה סגירה בדיווח
 const openFus = (r, o, opens) => { const inc = OPEN_INC[coKeyOf(r)]; if (inc && opens.length) o.fusion = opens.reduce((a, n) => a + Math.max(0, n - inc), 0); };
 function billCoQ(r) {
