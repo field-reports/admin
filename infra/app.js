@@ -317,13 +317,15 @@ async function goAll(e){const b=e.target.closest('[data-go]');if(!b)return;const
 /* ---------- איתור תקלה לפי מרחק OTDR (fault.js) ---------- */
 map.createPane('flt').style.zIndex=440;map.createPane('fltm').style.zIndex=660;map.getPane('fltm').style.pointerEvents='none';
 let FL=L.layerGroup().addTo(map),FR=[],fsel=0;const fren=L.svg({pane:'flt',padding:.3}),fnum=i=>parseFloat($(i).value.replace(',','.'))||0,fm=n=>num(n)+' מ׳';
-function clearF(){Site.off();FL.clearLayers();FR=[];fsel=0;for(const i of['fg','fd'])$(i).value='';$('fr1').innerHTML=''}
+// 29.12 (ניסיון): רפרנס – סליל הסיב שבין ה-OTDR לקו. יורד לבד מכל מרחק, מגוב ומאתר, וגם מקובצי SOR
+const fref=()=>Infra.TEST?Math.max(0,fnum('frf')):0;$('frw').hidden=!Infra.TEST;
+function clearF(){Site.off();FL.clearLayers();FR=[];fsel=0;for(const i of['fg','fd','frf'])$(i).value='';$('fr1').innerHTML=''}
 function faultOpen(){go2('flt');const G=[...new Set(P.cables.flatMap(c=>c.g))];$('fgl').replaceChildren(...G.map(g=>new Option(g,g)));if(innerWidth>=900)$('side').scrollTop=0;opaint()}
 function faultFrom(g){faultOpen();Site.off();$('fg').value=g;fault();$('fd').focus({preventScroll:innerWidth>=900})}
 // כבלים במסלול שעוד לא סומנו כהושחלו: כיוון כזה כנראה לא רלוונטי, ולכן מופיע אחרון
 const fnot=r=>r.legs.map(l=>l.c).filter(c=>!did(c)).map(c=>c.n);
 const fdir=r=>{const a=r.legs[0],n=a.c.g.length-1;return`${r.st?`מ${Site.name()}, דרך `:'מ'}גוב ${a.c.g[a.from]} לכיוון גוב ${a.c.g[a.dir>0?n:0]}`};
-const fdirH=r=>esc(fdir(r))+(r.st&&Site.sel()?.off?`. ${fm(Site.sel().off)} מהפאנל עד הגוב כבר בחישוב`:'');
+const fdirH=r=>esc(fdir(r))+(r.st&&Site.sel()?.off?`. ${fm(Site.sel().off)} מהפאנל עד הגוב כבר בחישוב`:'')+(!r.end&&fref()?`. ${fm(fref())} של הרפרנס ירדו מהמרחק`:'');
 function fcard(r,i){const c=r.c,on=i===fsel,via=r.legs.length>1?`<p class="n">דרך הכבלים ${r.legs.map(l=>l.c.n).join(' ← ')}</p>`:'';
   if(r.end)return`<div class="fc"><p class="n">${fdirH(r)}</p><h3>המרחק ארוך מהמפה</h3><p>המסלול נגמר בגוב ${esc(c.g[r.k])}, ונשארו עוד ${fm(r.over)}.</p>${via}</div>`;
   const g=r.inside?c.g[r.k]:c.g[r.a<=r.b?r.k:r.k+1],at=Fault.point(c,Fault.posOf(c,rep(c.n).m),r.x).p,n1=esc(c.g[r.k]),n2=esc(c.g[r.k+1]);
@@ -339,10 +341,10 @@ function drawF(fly){FL.clearLayers();const r=FR[fsel];if(!r||r.end)return;const 
 function fpaint(){$('fr1').innerHTML=Site.note()+(FR.filter(r=>!r.end).length>1?'<p class="n" style="margin-top:14px">יש כמה כיוונים אפשריים מהגוב הזה. בחר את הכיוון שאליו מדדת.</p>':'')+FR.map(fcard).join('')}
 function fault(){const g=$('fg').value.trim(),d=fnum('fd');FR=[];fsel=0;FL.clearLayers();const h=t=>$('fr1').innerHTML=`<p class="n" style="margin-top:14px">${t}</p>`;
   if(!g||!$('fd').value.trim())return h('כתוב מאיזה גוב מודדים ואת המרחק שה-OTDR מראה.');if(!P.cables.some(c=>c.g.includes(g)))return g.length<5?h(''):h(`גוב ${esc(g)} לא נמצא בכבלים של הציר הזה.`);
-  const x=d-fnum('fo');if(!(d>0))return h('המרחק צריך להיות מספר גדול מאפס.');if(x<0){const q=Site.lead(d);if(q){fline(q);fmark(q[1])}}if(x<0)return h(Site.short(d)||'התקלה לפני הגוב: המרחק קצר מהכבל שבין המכשיר לגוב.');
+  const rf=fref(),d1=d-rf,x=d1-fnum('fo');if(!(d>0))return h('המרחק צריך להיות מספר גדול מאפס.');if(d1<0)return h(`המרחק קצר מהרפרנס (${fm(rf)}), כלומר הנקודה היא בתוך הרפרנס עצמו ולא בקו.`);if(x<0){const q=Site.lead(d1);if(q){fline(q);fmark(q[1])}}if(x<0)return h(Site.short(d1)||'התקלה לפני הגוב: המרחק קצר מהכבל שבין המכשיר לגוב.');
   FR=Fault.trace(P.cables,c=>rep(c.n).m,g,x,fnum('fe')).filter(Site.keep).sort((a,b)=>!!a.end-!!b.end||fnot(a).length-fnot(b).length);if(Infra.TEST&&Site.sel())FR.forEach(r=>r.st=1);fpaint();drawF(false)}
 /* ---------- מדידות OTDR שמורות לציר (otdr.js) ---------- */
-const oList=()=>Object.entries(reps).filter(([k,v])=>k.startsWith(cur+'_o')&&v.F?.length).map(([k,v])=>Site.live({...v,k:k.slice(cur.length+1)})).sort((a,b)=>(b.at||0)-(a.at||0));
+const oList=()=>Object.entries(reps).filter(([k,v])=>k.startsWith(cur+'_o')&&v.F?.length).map(([k,v])=>{const m=Site.live({...v,k:k.slice(cur.length+1)}),rf=+m.ref||0;return{...m,ref:rf,off0:m.off||0,off:(m.off||0)+rf}}).sort((a,b)=>(b.at||0)-(a.at||0));
 const sig=L=>L.map(l=>l.c.n+(l.dir>0?'>':'<')).join(' ');
 // המסלולים האפשריים מהגוב שמודדים ממנו, עד סוף המדידה
 function oWays(m){const far=Math.max(...m.F.map(f=>Otdr.endOf(f)))-(m.off||0),W=new Map;if(!(far>0))return[];Fault.trace(P.cables,c=>rep(c.n).m,m.g,far).filter(a=>Site.way(m,a)).forEach(r=>{const s=sig(r.legs);W.has(s)||W.set(s,r)});return[...W].map(([s,r])=>({s,r})).sort((a,b)=>(!!a.r.end&&a.r.over>far*.08)-(!!b.r.end&&b.r.over>far*.08)||fnot(a.r).length-fnot(b.r).length)}
@@ -353,7 +355,7 @@ function oRun(m){if(OC[m.k])return OC[m.k];const W=oWays(m);let best=null;const 
 const oAt=(R,x)=>{const S=R.w.r.legs,L=Fault.trace(P.cables,c=>rep(c.n).m,S[0].c.g[S[0].from],Math.max(1,x)).filter(q=>!q.end&&q.legs.every((l,i)=>S[i]?.c===l.c&&S[i].dir===l.dir));return L[0]||null};
 const oFor=g=>{for(const m of oList()){const R=oRun(m),j=R.a?.J[g];if(j?.v.length)return{m,j}}return null},db2=x=>(+x).toFixed(2),nl=(a,k=14)=>a.slice(0,k).join(', ')+(a.length>k?` ועוד ${a.length-k}`:'');
 const oLine=g=>{const o=oFor(g);if(!o)return'';const b=o.j.bad;return`<p class="n" style="margin:4px 0">OTDR ${il(o.m.date)}: ניחות אמצעי ${db2(o.j.med)} dB ב-${o.j.c} סיבים. ${b.length?`<span style="color:#a33c00">מעל 0.20: ${nl([...new Set(b.map(x=>`סיב ${x.n} (${db2(x.l)})`))],6)}</span>`:'הכול בתוך המותר.'}</p>`};
-function oCard(m){const R=oRun(m),del=canDel?`<button class="b" data-o="del">מחק מדידה</button>`:'',hd=`<p class="n">${il(m.date)} · ${m.F.length} קבצים · נמדד ${m.sm?`מ${esc(m.sm)}`:`מגוב ${esc(m.g)}`}${m.off?` · ${num(m.off)} מ׳ ${m.sm?`עד גוב ${esc(m.g)}`:'לפני הגוב'}`:''}</p>${m.sx?'<p class="fw">לא רשום האורך מהאתר עד הגוב, לכן המקומות לא מדויקים.</p>':''}`;
+function oCard(m){const R=oRun(m),del=canDel?`<button class="b" data-o="del">מחק מדידה</button>`:'',hd=`<p class="n">${il(m.date)} · ${m.F.length} קבצים · נמדד ${m.sm?`מ${esc(m.sm)}`:`מגוב ${esc(m.g)}`}${m.off0?` · ${num(m.off0)} מ׳ ${m.sm?`עד גוב ${esc(m.g)}`:'לפני הגוב'}`:''}${m.ref?` · רפרנס ${num(m.ref)} מ׳`:''}</p>${m.sx?'<p class="fw">לא רשום האורך מהאתר עד הגוב, לכן המקומות לא מדויקים.</p>':''}`;
   if(!R.a)return hd+`<p class="q">גוב ${esc(m.g)} לא נמצא על כבל בציר, או שהמרחק שלפניו ארוך מהמדידה.</p><div class="row">${del}</div>`;
   const a=R.a,c=a.cal,pc=(c.s-1)*100,btn=(x,t='הצג במפה')=>`<div class="row"><button class="b" data-o="map" data-x="${x}">${t}</button></div>`,where=(x,g)=>{if(g)return`בקלוז'ר בגוב ${esc(g)}`;const p=oAt(R,x);return!p?'אחרי סוף המסלול במפה':p.inside?`בגוב ${esc(p.c.g[p.k])}, על הרזרבה`:`בין גוב ${esc(p.c.g[p.k])} לגוב ${esc(p.c.g[p.k+1])}`};
   const way=R.W.length>1?`<label class="f">לאיזה כיוון מדדו<select data-o="way">${R.W.map(w=>{const L=w.r.legs;return`<option value="${esc(w.s)}" ${w===R.w?'selected':''}>${esc(fdir(w.r))} · כבלים ${L.length>4?L[0].c.n+' עד '+L[L.length-1].c.n:L.map(l=>l.c.n).join(', ')}</option>`}).join('')}</select></label>`:'';
@@ -367,17 +369,17 @@ function oCard(m){const R=oRun(m),del=canDel?`<button class="b" data-o="del">מ�
 let oS='';
 function opaint(){if(!P||tab!=='flt')return;const L=oList();if(!L.some(m=>m.k===oid))oid=L[0]?.k||'';const m=L.find(m=>m.k===oid),h=(L.length>1?`<label class="f">מדידה<select data-o="pick">${L.map(x=>`<option value="${x.k}" ${x.k===oid?'selected':''}>${il(x.date)} · מגוב ${esc(x.g)} · ${esc(x.name||'')}</option>`).join('')}</select></label>`:'')+(m?oCard(m):'<p class="n">עוד לא הועלו מדידות לציר הזה.</p>');if(h!==oS||!$('or').innerHTML){oS=h;$('or').innerHTML=h}}
 let zipL=null;const jszip=()=>zipL??=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';s.onload=()=>ok(window.JSZip);s.onerror=()=>{zipL=null;no(Error('רכיב ה-ZIP לא נטען. בדוק חיבור ונסה שוב.'))};document.head.append(s)});
-$('ou').onchange=async e=>{const I=e.target,fs=[...I.files],s=x=>$('om').textContent=x;if(!fs.length)return;const g=$('fg').value.trim(),off=fnum('fo');
+$('ou').onchange=async e=>{const I=e.target,fs=[...I.files],s=x=>$('om').textContent=x;if(!fs.length)return;const g=$('fg').value.trim(),off=fnum('fo'),rf=fref();
   try{if(!ready||!P)throw Error('עוד רגע, הנתונים נטענים.');if(!P.cables.some(c=>c.g.includes(g)))throw Error('כתוב למעלה מאיזה גוב מודדים, ואז העלה שוב.');s('קורא את הקבצים');
     const F=[],bad=[],one=(b,n)=>{try{F.push(Otdr.parse(b,n))}catch{bad.push(n.replace(/^.*[\\/]/,''))}};
     for(const f of fs){if(/\.zip$/i.test(f.name)){const Z=await(await jszip()).loadAsync(await f.arrayBuffer());for(const z of Object.values(Z.files))if(!z.dir&&/\.sor$/i.test(z.name)&&!/__MACOSX/.test(z.name))one(await z.async('arraybuffer'),z.name)}else if(/\.sor$/i.test(f.name))one(await f.arrayBuffer(),f.name);else bad.push(f.name)}
     if(!F.length)throw Error('לא נמצאו קובצי SOR שאפשר לקרוא. צריך את הקבצים המקוריים מהמכשיר, לא PDF או תמונה.');
-    F.sort((a,b)=>a.n-b.n||a.wl-b.wl);const k='o'+Date.now().toString(36);put(k,{F,g,off,...Site.tagO(),date:today(),at:Date.now(),name:fs[0].name.replace(/\.(zip|sor)$/i,'')});oid=k;paint();opaint();s(`${F.length} קבצים נקראו ונשמרו.${bad.length?` ${bad.length} לא נקראו: ${nl(bad,4)}.`:''}`)}catch(x){s(x.message||'הקריאה נכשלה.')}I.value=''};
+    F.sort((a,b)=>a.n-b.n||a.wl-b.wl);const k='o'+Date.now().toString(36);put(k,{F,g,off,...(rf?{ref:rf}:{}),...Site.tagO(),date:today(),at:Date.now(),name:fs[0].name.replace(/\.(zip|sor)$/i,'')});oid=k;paint();opaint();s(`${F.length} קבצים נקראו ונשמרו.${bad.length?` ${bad.length} לא נקראו: ${nl(bad,4)}.`:''}`)}catch(x){s(x.message||'הקריאה נכשלה.')}I.value=''};
 $('or').onchange=e=>{const k=e.target.dataset.o;if(k==='pick'){oid=e.target.value;opaint()}else if(k==='way'){put(oid,{way:e.target.value});opaint()}};
 $('or').onclick=async e=>{const b=e.target.closest('button[data-o]');if(!b)return;if(b.dataset.o==='map'){const m=oList().find(m=>m.k===oid),p=m&&oAt(oRun(m),+b.dataset.x);if(!p)return say('הנקודה אחרי סוף המסלול שבמפה.');FR=[p];fsel=0;$('fr1').innerHTML='';drawF(true);return}
   if(b.dataset.o==='del'){if(b.textContent!=='לחץ שוב למחיקה'){b.textContent='לחץ שוב למחיקה';return}const id=cur+'_'+oid;clearTimeout(timers[id]);delete timers[id];const old=reps[id];delete reps[id];OC={};try{if(db)await db.doc('reports/'+id).delete();$('om').textContent='המדידה נמחקה.'}catch{reps[id]=old;$('om').textContent='המחיקה נכשלה. נסה שוב.'}paint();opaint()}};
 $('fb').onclick=()=>P&&(tab==='flt'?(clearF(),go2('cab')):faultOpen(),fault());$('fx').onclick=()=>{clearF();go2('cab')};
-for(const i of['fg','fd','fo','fe'])$(i).oninput=()=>{if(i==='fg'&&Site.sel()){Site.off()}else if(i==='fo'&&Site.sel()){const v=$('fo').value;Site.off();$('fo').value=v}fault()};
+for(const i of['fg','fd','fo','fe','frf'])$(i).oninput=()=>{if(i==='fg'&&Site.sel()){Site.off()}else if(i==='fo'&&Site.sel()){const v=$('fo').value;Site.off();$('fo').value=v}fault()};
 $('fr1').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;const i=+b.dataset.i;if(b.dataset.f==='cab')return show(FR[i].c.n);fsel=i;fpaint();drawF(true)};
 /* ---------- שינויים בגובים ---------- */
 const pin=async()=>{for(const c of P.cables){const x=reps[rid(c.n)];if(x?.m&&Object.keys(x.m).length&&x.gs!==c.g.join('|'))put(c.n,{m:rep(c.n).m})}};

@@ -87,7 +87,7 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <section id="v-cab"><div class="fl" id="fc"></div><input id="q" type="search" placeholder="חיפוש כבל או מספר גוב" aria-label="חיפוש כבל או מספר גוב"><div id="ls"></div><div id="la"></div></section>
 <section id="v-det" hidden></section>
 <section id="v-flt" hidden><div class="hd"><h2>איתור תקלה</h2><button class="b" id="fx">סגור</button></div><div id="fsl" style="margin:10px 0"></div>
-<div class="two"><label class="f">מודדים מגוב<input id="fg" list="fgl" inputmode="numeric" autocomplete="off" placeholder="מספר הגוב"></label><label class="f">מרחק ב-OTDR, במטרים<input id="fd" inputmode="decimal" autocomplete="off" placeholder="למשל 870"></label></div><datalist id="fgl"></datalist>
+<div class="two"><label class="f">מודדים מגוב<input id="fg" list="fgl" inputmode="numeric" autocomplete="off" placeholder="מספר הגוב"></label><label class="f">מרחק ב-OTDR, במטרים<input id="fd" inputmode="decimal" autocomplete="off" placeholder="למשל 870"></label></div><label class="f" id="frw" style="margin-top:10px" hidden>רפרנס, במטרים (לא חובה)<input id="frf" inputmode="decimal" autocomplete="off" placeholder="המכשיר מאפס בסוף הרפרנס? השאר ריק"></label><datalist id="fgl"></datalist>
 <details class="gd"><summary>כיול המדידה, לא חובה</summary><div class="two"><label class="f">מטרים מהמכשיר עד הגוב<input id="fo" inputmode="decimal" placeholder="0"></label><label class="f">תוספת סיב, באחוזים<input id="fe" inputmode="decimal" placeholder="0"></label></div><p class="n" style="margin-top:8px">מודדים מאתר? אם הוא מסומן במפה, בחר אותו למעלה. אם לא, כתוב כמה כבל יש מהאתר עד הגוב. אם ה-OTDR מראה כבל שלם ארוך יותר מהסקיצה, כתוב בכמה אחוזים.</p></details>
 <div id="fr1" aria-live="polite"></div>
 <h2 style="margin-top:28px">מדידות OTDR</h2><p class="n" style="margin:4px 0 10px">כתוב למעלה מאיזה גוב מדדו, והעלה את הקבצים מהמכשיר. התקלות והניחותים יופיעו על המפה.</p>
@@ -129,5 +129,5 @@ td .act{font-weight:600}td small.pl,td .pl{color:var(--mut);font-size:13px}
 <script src="otdr.js?v=2312a"></script>
 <script src="geofit.js?v=2412t"></script>
 <script src="read.js?v=2712a"></script>
-<script src="app.js?v=2912b"></script>
+<script src="app.js?v=2912c"></script>
 </body></html>
