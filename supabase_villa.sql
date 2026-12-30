@@ -73,6 +73,7 @@ create table if not exists public.villa_reports (
   deleted_at   timestamptz,
   deleted_by   text
 );
+alter table public.villa_reports add column if not exists saved_at timestamptz, add column if not exists saved_by text;   -- ה-PDF נשמר בשרת החברה: מתי ומי
 create index if not exists villa_reports_user_idx on public.villa_reports (user_id);
 create index if not exists villa_reports_created_idx on public.villa_reports (created_at desc);
 alter table public.villa_reports enable row level security;
@@ -106,6 +107,7 @@ begin
         status_note = case when ch then null else status_note end,
         status_by = case when ch then null else status_by end, status_at = case when ch then null else status_at end,
         ref_no = case when ref_by is null then coalesce(rf, ref_no) else ref_no end,
+        saved_at = case when ch then null else saved_at end, saved_by = case when ch then null else saved_by end,   -- הדיווח השתנה: צריך לשמור PDF חדש
         edited_at = case when ch then now() else edited_at end, updated_at = now()
      where wid = w;
     return jsonb_build_object('id', o.id, 'status', st);
@@ -139,6 +141,18 @@ begin
    where id = p_id and deleted_at is null;
   return found;
 end $$;
+
+-- סימון "נשמר בשרת החברה" (או ביטול הסימון), עם שם המנהל והשעה
+create or replace function public.villa_saved(p_id text, p_on boolean) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.villa_staff() then raise exception 'אין הרשאה'; end if;
+  update public.villa_reports set saved_at = case when p_on then now() end, saved_by = case when p_on then public.villa_my_name() end, updated_at = now()
+   where id = p_id and deleted_at is null;
+  return found;
+end $$;
+revoke all on function public.villa_saved(text, boolean) from public, anon;
+grant execute on function public.villa_saved(text, boolean) to authenticated;
 
 -- מחיקה: מנהל וילות ראשי או מנהל מערכת. הדיווח מוסתר ולא נמחק פיזית, כך שאפשר לשחזר מתוך Supabase
 create or replace function public.villa_delete(p_id text) returns boolean
