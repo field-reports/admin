@@ -2,6 +2,7 @@
 const Villa=(()=>{
 const lrm=t=>'\u2066'+t+'\u2069';
 const dd=s=>s?s.split('-').reverse().join('/'):'';
+const rtm=w=>{const f=fdt(w.closed);return f.startsWith(dd(w.date)+' ')?f.slice(-5):f};
 const fdt=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())};
 const PH=[['entry','סיב חדירה',1],['cab','סיב בארון',1],['pits','תמונת בורות',0],['free','תמונה חופשית',0]];
 const PH_SRK=[['s1','תמונה 1',0],['s2','תמונה 2',0]],isSrk=w=>w.kind==='סרק',phOf=w=>isSrk(w)?PH_SRK:PH;   // סרק: שתי תמונות, לא חובה
@@ -37,4 +38,4 @@ async function mkPDF(w){
   pages.forEach((j,k)=>{const cs='q 595 0 0 842 0 0 cm /I Do Q';obj(3+3*k,'<</Type/XObject/Subtype/Image/Width '+PW+'/Height '+H+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+j.length+'>>\nstream\n',j,'\nendstream');obj(4+3*k,'<</Length '+cs.length+'>>\nstream\n'+cs+'\nendstream');obj(5+3*k,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I '+(3+3*k)+' 0 R>>>>/Contents '+(4+3*k)+' 0 R>>')});
   const xr=len,T=3+3*N;add('xref\n0 '+T+'\n0000000000 65535 f \n');for(let n=1;n<T;n++)add(String(offs[n]).padStart(10,'0')+' 00000 n \n');add('trailer\n<</Size '+T+'/Root 1 0 R>>\nstartxref\n'+xr+'\n%%EOF');
   return new Blob(parts,{type:'application/pdf'})}
-return{lrm,dd,fdt,PH,phOf,isSrk,full,locTxt,locBad,rows,mkPDF}})();
+return{lrm,dd,fdt,rtm,PH,phOf,isSrk,full,locTxt,locBad,rows,mkPDF}})();
