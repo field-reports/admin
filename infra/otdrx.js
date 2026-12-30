@@ -26,7 +26,7 @@ function table(X,lf,at){const wl=X[0].wl;
 function book(X,F,o={}){const wb=X.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
   const lf=o.lf||launch(F),B={style:'thin',color:{rgb:'C4D2D6'}},bd={top:B,bottom:B,left:B,right:B},FL={ok:'DFF5E6',hi:'FFC27A',ng:'DBE8FB',x:'F7B9BD',n:'EEF5F6'};
   [...new Set(F.map(f=>f.wl))].sort().forEach(wl=>{const S=F.filter(f=>f.wl===wl).sort((a,b)=>a.n-b.n),T=table(S,lf,o.at||(()=>'')),N=T.head.length,
-    sub=`${wl} nm · ${S.length} סיבים · ${T.n('ok')} תקינים · ${T.n('hi')} לבדיקה · ${T.n('x')} לא מגיעים לקצה · ${o.info?o.info+' · ':''}${lf?`המרחקים אחרי סיב שיגור של ${Math.round(lf)} מ׳`:'המרחקים מהמכשיר'}`,
+    sub=`אורך גל ${wl} ננומטר · ${S.length} סיבים · ${T.n('ok')} תקינים · ${T.n('hi')} לבדיקה · ${T.n('x')} לא מגיעים לקצה · ${o.info?o.info+' · ':''}${lf?`המרחקים אחרי סיב שיגור של ${Math.round(lf)} מ׳`:'המרחקים מהמכשיר'}`,
     key=`✓ אין ניחות בנקודה · ירוק: תקין · כתום: מעל המותר (היתוך ${MX.toFixed(2)}, מחבר ${CN.toFixed(2)}) · כחול: ניחות שלילי, מדידה מצד אחד מטעה שם · אדום: הסיב נעצר`;
     const ws=X.utils.aoa_to_sheet([[o.title||'מדידות OTDR'],[sub],[key],T.head,...T.rows.map(r=>r.map(c=>c[0]))]),al=(h,w)=>({horizontal:h,vertical:'center',wrapText:!!w,readingOrder:2});
     ws['!merges']=[0,1,2].map(r=>({s:{r,c:0},e:{r,c:Math.max(N-1,7)}}));
