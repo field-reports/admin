@@ -4,7 +4,7 @@ const lrm=t=>'\u2066'+t+'\u2069';
 const dd=s=>s?s.split('-').reverse().join('/'):'';
 const rtm=w=>{const f=fdt(w.closed);return f.startsWith(dd(w.date)+' ')?f.slice(-5):f};
 const fdt=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())};
-const PH=[['entry','סיב חדירה',1],['cab','סיב בארון',1],['pits','תמונת בורות',0],['free','תמונה חופשית',0]];
+const PH=[['entry','סיב בדירה',1],['cab','סיב בארון',1],['pits','תמונת בורות',0],['free','תמונה חופשית',0]];
 const PH_SRK=[['s1','תמונה 1',0],['s2','תמונה 2',0]],isSrk=w=>w.kind==='סרק',phOf=w=>isSrk(w)?PH_SRK:PH;   // סרק: שתי תמונות, לא חובה
 const hasNo=w=>/\d/.test(w.hn||'');
 const full=w=>[w.addr,w.hn,w.en?'כניסה '+w.en:''].map(v=>String(v||'').trim()).filter(Boolean).join(' ');
