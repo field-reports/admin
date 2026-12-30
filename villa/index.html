@@ -130,7 +130,7 @@ async function show(id){
   o.querySelector('#pdf').onclick=async e=>{const b=e.target,t=b.textContent;b.disabled=true;b.textContent='שומר…';const y=await savePdf(r);if(y)return upd();b.disabled=false;b.textContent=t}}
 
 /* ===== שמירת PDF לשרת החברה, כמו באופטיקה: בוחרים תיקייה, הקובץ נכתב, ורק אז הדיווח מסומן כנשמר ===== */
-const pdfName=w=>['וילה',w.city,Villa.full(w),w.cust&&'לקוח '+w.cust,w.journal&&'פנייה '+w.journal,w.kind,w.date].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|׳״]/g,'').slice(0,150)+'.pdf';
+const pdfName=w=>['וילה',w.city,Villa.full(w),w.cust&&'לקוח '+w.cust,w.journal&&'פנייה '+w.journal,w.kind,w.date].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|׳״]/g,'').slice(0,140)+' - '+w.id+'.pdf';
 async function makePdf(w){const all=Object.values(w.ph).flat().map(p=>p.p),u=all.length?await sign(all):()=>'',ph={};
   for(const k in w.ph){ph[k]=[];for(const p of w.ph[k]){const q=await fetch(u(p.p));if(!q.ok)throw 0;const bl=await q.blob();ph[k].push({at:p.at,d:await new Promise((y,n)=>{const f=new FileReader();f.onload=()=>y(f.result);f.onerror=n;f.readAsDataURL(bl)})})}}return Villa.mkPDF({...w,ph})}
 async function savePdf(r){   // מחזיר true רק אם הדיווח סומן כנשמר
