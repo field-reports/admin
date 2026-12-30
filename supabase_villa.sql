@@ -9,40 +9,44 @@
 -- (1) משתמשים
 alter table public.profiles add column if not exists villa_off boolean not null default false;   -- משתמש וילות חסום
 
-do $do$   -- אם יש בטבלת המשתמשים הגבלה על שמות התפקידים – מוסיפים לה את תפקידי הווילות, בלי להסיר את הקיימים
-declare c record;
+do $do$   -- מוסיפים את תפקידי הווילות לרשימת התפקידים, בלי להסיר או לשנות את הקיימים
+declare c record; ty regtype; k text; v text;
 begin
-  if (select t.typtype from pg_attribute a join pg_type t on t.oid = a.atttypid where a.attrelid = 'public.profiles'::regclass and a.attname = 'role') = 'e' then
-    raise exception 'עמודת התפקיד היא רשימה סגורה (enum). שום דבר לא שונה – שלח ל-Claude את ההודעה הזו';
+  select t.oid::regtype, t.typtype into ty, k from pg_attribute a join pg_type t on t.oid = a.atttypid where a.attrelid = 'public.profiles'::regclass and a.attname = 'role';
+  if k = 'e' then                                              -- רשימה סגורה (enum)
+    foreach v in array array['villa', 'villa_mgr', 'villa_admin'] loop
+      execute format('alter type %s add value if not exists %L', ty, v);
+    end loop;
+  else                                                         -- עמודת טקסט, אולי עם הגבלה
+    for c in select x.conname, pg_get_expr(x.conbin, x.conrelid) ex from pg_constraint x
+              where x.conrelid = 'public.profiles'::regclass and x.contype = 'c'
+                and (select a.attnum from pg_attribute a where a.attrelid = x.conrelid and a.attname = 'role') = any (x.conkey)
+                and pg_get_expr(x.conbin, x.conrelid) not like '%villa_admin%' loop
+      execute format('alter table public.profiles drop constraint %I', c.conname);
+      execute format('alter table public.profiles add constraint %I check ((%s) or role in (''villa'', ''villa_mgr'', ''villa_admin''))', c.conname, c.ex);
+    end loop;
   end if;
-  for c in select k.conname, pg_get_expr(k.conbin, k.conrelid) ex from pg_constraint k
-            where k.conrelid = 'public.profiles'::regclass and k.contype = 'c'
-              and (select a.attnum from pg_attribute a where a.attrelid = k.conrelid and a.attname = 'role') = any (k.conkey)
-              and pg_get_expr(k.conbin, k.conrelid) not like '%villa_admin%' loop
-    execute format('alter table public.profiles drop constraint %I', c.conname);
-    execute format('alter table public.profiles add constraint %I check ((%s) or role in (''villa'', ''villa_mgr'', ''villa_admin''))', c.conname, c.ex);
-  end loop;
 end $do$;
 
 create or replace function public.is_villa_user() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.profiles p where p.id = auth.uid() and p.role in ('villa', 'villa_mgr', 'villa_admin'));
+  select exists (select 1 from public.profiles p where p.id = auth.uid() and p.role::text in ('villa', 'villa_mgr', 'villa_admin'));
 $$;
 -- מי שולח דיווח מהאפליקציה
 create or replace function public.villa_reporter() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.profiles p where p.id = auth.uid() and (p.role = 'admin' or (p.role in ('villa', 'villa_mgr', 'villa_admin') and not p.villa_off)));
+  select exists (select 1 from public.profiles p where p.id = auth.uid() and (p.role::text = 'admin' or (p.role::text in ('villa', 'villa_mgr', 'villa_admin') and not p.villa_off)));
 $$;
 -- מי נכנס לאתר: רק אחרי אימות דו-שלבי
 create or replace function public.villa_staff() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
-     and exists (select 1 from public.profiles p where p.id = auth.uid() and (p.role = 'admin' or (p.role in ('villa_mgr', 'villa_admin') and not p.villa_off)));
+     and exists (select 1 from public.profiles p where p.id = auth.uid() and (p.role::text = 'admin' or (p.role::text in ('villa_mgr', 'villa_admin') and not p.villa_off)));
 $$;
 create or replace function public.villa_lead() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
-     and exists (select 1 from public.profiles p where p.id = auth.uid() and (p.role = 'admin' or (p.role = 'villa_admin' and not p.villa_off)));
+     and exists (select 1 from public.profiles p where p.id = auth.uid() and (p.role::text = 'admin' or (p.role::text = 'villa_admin' and not p.villa_off)));
 $$;
 create or replace function public.villa_my_name() returns text
 language sql stable security definer set search_path = public as $$
@@ -153,13 +157,13 @@ begin
   if not public.villa_lead() then raise exception 'אין הרשאה'; end if;
   return query select p.id, p.email::text, coalesce(nullif(trim(p.full_name), ''), p.contractor_name)::text, p.role::text, p.villa_off,
       (select count(*) from public.villa_reports r where r.user_id = p.id and r.deleted_at is null)
-    from public.profiles p where p.role in ('villa', 'villa_mgr', 'villa_admin') order by p.role desc, 3;
+    from public.profiles p where p.role::text in ('villa', 'villa_mgr', 'villa_admin') order by p.role::text desc, 3;
 end $$;
 
 create or replace function public.villa_can_touch(target uuid) returns boolean     -- על מי מותר לפעול
 language sql stable security definer set search_path = public as $$
   select public.villa_lead() and exists (select 1 from public.profiles t where t.id = target
-     and (t.role in ('villa', 'villa_mgr') or (t.role = 'villa_admin' and (t.id = auth.uid() or exists (select 1 from public.profiles me where me.id = auth.uid() and me.role = 'admin')))));
+     and (t.role::text in ('villa', 'villa_mgr') or (t.role::text = 'villa_admin' and (t.id = auth.uid() or exists (select 1 from public.profiles me where me.id = auth.uid() and me.role::text = 'admin')))));
 $$;
 
 create or replace function public.villa_user_name(target uuid, p_name text) returns boolean
