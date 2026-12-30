@@ -1,4 +1,4 @@
-// Supabase Edge Function: create-villa-user  (30.12)
+// Supabase Edge Function: create-villa-user  (30.12, גרסה 2)
 // פתיחת משתמש למחלקת וילות – ע״י מנהל מערכת או מנהל וילות ראשי, אחרי אימות דו-שלבי.
 // המשתמש נוצר מאומת (בלי מייל), ורק בתפקיד וילות: צוות (אפליקציה) או מנהל (אתר). אי אפשר ליצור מכאן שום תפקיד אחר.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -18,9 +18,6 @@ function serverKey(): string {
     return sk.default || (Object.values(sk)[0] as string) || "";
   } catch (_) { return ""; }
 }
-const claims = (t: string) => {
-  try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (_) { return {}; }
-};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -31,11 +28,18 @@ Deno.serve(async (req) => {
     const admin = createClient(url, key, { auth: { persistSession: false } });
 
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-    const { data: who, error: werr } = await admin.auth.getUser(token);   // הטוקן נבדק מול השרת, ורק אז קוראים ממנו את רמת האימות
+    const { data: who, error: werr } = await admin.auth.getUser(token);
     if (werr || !who?.user) return json({ error: "יש להתחבר מחדש" }, 401);
-    if (claims(token).aal !== "aal2") return json({ error: "נדרש אימות דו-שלבי" }, 403);
-    const { data: me } = await admin.from("profiles").select("role, villa_off").eq("id", who.user.id).maybeSingle();
-    if (!me || !(me.role === "admin" || (me.role === "villa_admin" && !me.villa_off))) return json({ error: "אין הרשאה לפתוח משתמשים" }, 403);
+    // ההרשאה נבדקת בשם המשתמש עצמו, באותה פונקציה שהאתר משתמש בה (מנהל ראשי / מנהל מערכת, אחרי אימות דו-שלבי)
+    const pub = req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || key;
+    const asUser = async (fn: string, args: unknown) => {
+      const r = await fetch(url + "/rest/v1/rpc/" + fn, { method: "POST", headers: { apikey: pub, Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(args) });
+      const j = await r.json().catch(() => null);
+      return { ok: r.ok, data: j, msg: (j && j.message) || ("שגיאה " + r.status) };
+    };
+    const can = await asUser("villa_lead", {});
+    if (!can.ok) return json({ error: "בדיקת ההרשאה נכשלה: " + can.msg }, 500);
+    if (can.data !== true) return json({ error: "רק מנהל וילות ראשי או מנהל מערכת יכולים לפתוח משתמשים" }, 403);
 
     const b = await req.json().catch(() => ({}));
     const email = String(b.email || "").trim().toLowerCase();
@@ -46,21 +50,16 @@ Deno.serve(async (req) => {
     if (password.length < 8) return json({ error: "הסיסמה צריכה להיות לפחות 8 תווים" }, 400);
     if (!name) return json({ error: "חובה למלא שם" }, 400);
 
-    const { data: cu, error: cerr } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    const { data: cu, error: cerr } = await admin.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { villa_by: who.user.id } });
     if (cerr || !cu?.user) {
       const m = cerr?.message || "";
       return json({ error: /already|exists|registered/i.test(m) ? "האימייל הזה כבר רשום במערכת. צריך אימייל אחר, או לפנות למנהל המערכת." : "היצירה נכשלה: " + m }, 400);
     }
-    const id = cu.user.id, prof = { role, full_name: name, contractor_name: null, villa_off: false };
-    let done = false, last = "";
-    for (let k = 0; k < 5 && !done; k++) {   // שורת הפרופיל נוצרת בדרך כלל לבד – מחכים לה רגע
-      const { data: up, error: ue } = await admin.from("profiles").update(prof).eq("id", id).select("id, role");
-      if (up && up.length && up[0].role === role) done = true;
-      else { last = ue?.message || last; await new Promise((r) => setTimeout(r, 400)); }
-    }
-    if (!done) {
-      const { error: ie } = await admin.from("profiles").insert({ id, email, ...prof });
-      if (ie) { await admin.auth.admin.deleteUser(id); return json({ error: "המשתמש לא נפתח: " + (last || ie.message) }, 500); }
+    const id = cu.user.id;
+    const set = await asUser("villa_user_adopt", { target: id, p_role: role, p_name: name });
+    if (!set.ok || set.data !== true) {   // בלי תפקיד אין משתמש: מוחקים את החשבון כדי שאפשר יהיה לנסות שוב עם אותו אימייל
+      await admin.auth.admin.deleteUser(id);
+      return json({ error: "המשתמש לא נפתח: " + set.msg }, 500);
     }
     return json({ ok: true, id });
   } catch (e) {
