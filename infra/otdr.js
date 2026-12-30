@@ -10,10 +10,12 @@ function parse(buf,name){
  const at=k=>{if(B[k]==null)throw Error('missing '+k);p=B[k];if(v2)g.s()};
  at('GenParams');p+=2;g.s();const fid=g.s();if(v2)g.H();const wl=g.H();
  at('FxdParams');g.I();p+=2;g.H();g.i();if(v2)g.i();const k=g.H();p+=2*k+4*k+4*k;const ior=g.i()/1e5;if(!(ior>1.3&&ior<1.7))throw Error('ior');const q=t=>t*1e-4*.299792458/ior*1000;
- at('KeyEvents');const m=g.H(),e=[];for(let j=0;j<m;j++){g.H();const t=g.i();g.h();const l=g.h();g.i();const c=String.fromCharCode(...u.slice(p,p+6));p+=8+(v2?20:0);g.s();e.push([+q(t).toFixed(1),l/1000,c[0]!='0'?1:0,c[1]=='E'?1:0])}
- if(e.length<2)throw Error('no events');const tot=g.i()/1000;
+ at('KeyEvents');const m=g.H(),e=[],sl=[];for(let j=0;j<m;j++){g.H();const t=g.i();sl.push(g.h()/1000);const l=g.h();g.i();const c=String.fromCharCode(...u.slice(p,p+6));p+=8+(v2?20:0);g.s();e.push([+q(t).toFixed(1),l/1000,c[0]!='0'?1:0,c[1]=='E'?1:0])}
+ if(e.length<2)throw Error('no events');let tot=g.i()/1000,est=0;const bf=sl[sl.length-1]!==0?1:0;
+ // יש מכשירים שלא רושמים סה"כ: מחשבים אותו מהניחות לק"מ ומהאירועים
+ if(!tot){est=1;for(let j=0;j<e.length-1;j++)tot+=(e[j+1][0]-e[j][0])/1000*sl[j+bf]+(j?e[j][1]:0)}
  const nm=name.replace(/^.*[\\/]/,''),ns=nm.replace(/\.sor$/i,'').replace(/(1310|1490|1550|1625|1650) *(nm)?/i,' ').replace(/\d+ *ns/i,' ').match(/\d+/g)||[],nn=ns.map(Number).filter(x=>x!=wl);
- return{n:nn.length?nn[nn.length-1]:parseInt(fid)||0,wl,tot:+tot.toFixed(3),e}}
+ return{n:nn.length?nn[nn.length-1]:parseInt(fid)||0,wl,tot:+tot.toFixed(3),s0:sl[bf],...(est?{est}:{}),e}}
 const endOf=f=>(f.e.find(e=>e[3])||f.e[f.e.length-1])[0];
 // קבוצות של ערכים קרובים: [{d:אמצע, i:[אינדקסים]}]
 function groups(V,gap){const S=V.map((d,i)=>({d,i})).sort((a,b)=>a.d-b.d),o=[];S.forEach(x=>{const l=o[o.length-1];if(l&&x.d-l.z<=gap){l.z=x.d;l.m.push(x)}else o.push({z:x.d,m:[x]})});return o.map(g=>({d:med(g.m.map(x=>x.d)),m:g.m.map(x=>x.i)}))}
