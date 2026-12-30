@@ -1298,7 +1298,7 @@ const deptOf = () => userDept === 'hotmt' ? 'hotmt' : dept;
 const isMtMgr = () => userRole === 'manager' && userDept === 'hotmt';   // מנהל מחלקת תחזוקה – מנהל רק את הטכנאים שלו
 function setReps(arr) { allReports = arr; reports = arr.filter(r => isMtRep(r) === (deptOf() === 'hotmt')); }
 function switchDept(d) { uSel = ''; logSel = ''; dept = d; try { localStorage.setItem('dash_dept', d); } catch (e) {} setReps(allReports); view = 'list'; renderShell(); }
-const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', contractor: 'קבלן' };
+const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', contractor: 'קבלן', villa_admin: 'וילות – מנהל ראשי', villa_mgr: 'וילות – מנהל', villa: 'וילות – צוות' };   // 30.12 וילות: supabase_villa.sql
 
 function showToast(msg) {
   const t = $('#toast');
@@ -1571,6 +1571,7 @@ async function load() {
   let shDone = false; const shP = loadShares().then(() => { shDone = true; });
   await roleP;
   if (seq !== _loadSeq || !session) return;
+  if (userRole === 'villa_admin' || userRole === 'villa_mgr') { location.replace('villa/?test'); return; }   // 30.12 מנהלי וילות נכנסים ישר למחלקה שלהם
   if (userRole !== 'admin' && userRole !== 'manager') {   // רק מנהלים נכנסים לפורטל; קבלן – אפליקציית שטח בלבד
     saveSession(null);
     renderLogin('אין לך הרשאת כניסה לפורטל הניהול. הכניסה מיועדת למנהלים בלבד.');
@@ -2094,6 +2095,7 @@ function renderShell(extra = '') {
           ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">📥 תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
           ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">📍 שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
+          ${userRole === 'admin' && deptOf() !== 'hotmt' ? `<a class="btn" id="tvil" href="villa/?test" style="text-decoration:none">🏡 וילות</a>` : ''}
           ${INFRA_ON && deptOf() !== 'hotmt' && userDept !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<a class="btn" id="tinf" href="infra/?test" style="text-decoration:none">🏗️ תשתיות – מפת השחלות</a>` : ''}
           <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
