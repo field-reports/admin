@@ -622,6 +622,9 @@ header { -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: sat
 .wt td.dt { direction: ltr; text-align: center; font-variant-numeric: tabular-nums; }
 .wt tbody tr:nth-child(even) td { background: var(--card-alt); }
 .wt tbody tr:hover td { background: var(--pri-light); }
+.wt tbody tr.dup td:not(.ap) { background: #fecaca !important; color: #7f1d1d; }
+.hdup { display: block; margin-top: 4px; border: 0; border-radius: 6px; padding: 4px 8px; background: #b91c1c; color: #fff; font: 700 12px inherit; font-family: inherit; cursor: pointer; }
+.hdup-n { background: #fee2e2; color: #7f1d1d; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-weight: 700; }
 .wt tfoot td { position: sticky; bottom: 0; background: var(--pri-light); color: var(--pri); font-weight: 800; border-top: 2px solid var(--pri); }
 
 /* Photo Gallery & Lightbox */
@@ -4235,9 +4238,28 @@ function hotCols(d, q) {
 // עריכה ידנית בטקסט חופשי (רק מנהל, עמודה bill_edit): { "כותרת עמודה": "טקסט" }
 const billEdits = r => { const e = r.bill_edit; return e && typeof e === 'object' && !Array.isArray(e) ? e : {}; };
 const billExtra = r => { const v = r.bill_extra; return v == null || v === '' || isNaN(+v) ? '' : +v; };
+/* 30.12 כפילות בהתחשבנות HOT: אותו פרויקט + עיר + סוג עבודה + מספר בשני דיווחים (לפי מה שמוצג בטבלה, כולל עריכה ידנית).
+   חסר אחד מהארבעה – לא נבדק. חזית מול עורף – לא כפול (11.12). ההשוואה מול כל הדיווחים, גם מחודשים אחרים. סימון בלבד: הכמויות לא משתנות. */
+const _hdBase = new WeakMap();
+const hdNorm = v => String(v == null ? '' : v).replace(/["'׳״`]/g, '').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase();
+function hotDups() {
+  const by = new Map(), out = new Map();
+  reports.forEach(r => {
+    if (coKeyOf(r) !== 'HOT' || isTestRep(r)) return;
+    let b = _hdBase.get(r);
+    if (!b || b.d !== r.details) { const q = billCoQ(r); b = { d: r.details, t: q.hType || '', l: q.hLoc || '', n: q.hNum || '' }; _hdBase.set(r, b); }
+    const ed = billEdits(r), v = (h, x) => typeof ed[h] === 'string' ? ed[h] : x;
+    const k = [hdNorm(v('פרויקט', r.project)), hdNorm(normCityD(v('עיר', r.city))), hdNorm(v('סוג עבודה', b.t)), hdNorm(v('מספר', b.n)).replace(/ /g, '')];
+    if (k.some(x => !x)) return;
+    const side = (/חזית|עורף/.exec(v('מיקום', b.l)) || [''])[0], key = k.join('|');
+    if (!by.has(key)) by.set(key, []); by.get(key).push({ r, side });
+  });
+  by.forEach(a => { if (a.length > 1) a.forEach(x => { const o = a.filter(y => y.r.report_id !== x.r.report_id && !(x.side && y.side && x.side !== y.side)).map(y => y.r); if (o.length) out.set(x.r.report_id, o); }); });
+  return out;
+}
 // שורה לכל דיווח: [פרטים..., סעיפים..., תיקונים/תוספות?, סה״כ (ריק)]
 function billCoRows(co, rows, con, all) {
-  const C = BILL_CO[co];
+  const C = BILL_CO[co], dups = co === 'HOT' ? hotDups() : null;
   return (all ? rows : wtApproved(rows)).filter(r => coKeyOf(r) === co && (!con || (r.contractor_name || 'ללא קבלן') === con))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.contractor_name || '').localeCompare(String(b.contractor_name || ''), 'he'))
     .map(r => {
@@ -4247,7 +4269,7 @@ function billCoRows(co, rows, con, all) {
       if (co === 'HOT') Object.assign(det, { 'סוג עבודה': q.hType || '', 'מיקום': q.hLoc || '', 'מספר': q.hNum || '', 'הערות': q.hNote || '' });
       const ed = C.edit ? billEdits(r) : {}, edited = {};
       (C.edit || []).forEach(h => { if (typeof ed[h] === 'string') { det[h] = ed[h]; edited[h] = 1; } });
-      return { r, edited, cells: [...C.det.map(h => det[h]), ...C.items.map(([, k]) => (k && +q[k]) || ''), ...(C.extra ? [billExtra(r)] : []), '', apprTxt(r)] };
+      return { r, edited, dup: (dups && dups.get(r.report_id)) || null, cells: [...C.det.map(h => det[h]), ...C.items.map(([, k]) => (k && +q[k]) || ''), ...(C.extra ? [billExtra(r)] : []), '', apprTxt(r)] };
     });
 }
 const billHead = co => { const C = BILL_CO[co]; return [...C.det, ...C.items.map(([h]) => h), ...(C.extra ? [C.extra + ' (₪)'] : []), 'סה״כ', APPR_H]; };
@@ -4324,13 +4346,16 @@ function billCoHtml(rows) {
   const sums = head.map((h, c) => qc.includes(c) ? list.reduce((a, x) => a + (+x.cells[c] || 0), 0) : null);
   const edC = Object.fromEntries((edit && C.edit ? C.edit : []).map(h => [C.det.indexOf(h), h]));
   const td = (x, v, c) => c === scI ? apprTd(v) : edC[c] != null ? `<td class="${h2c(head[c])} be${x.edited[edC[c]] ? ' be-on' : ''}" contenteditable="true" spellcheck="false" data-be="${esc(x.r.report_id)}" data-bh="${esc(edC[c])}" title="${x.edited[edC[c]] ? 'נערך ידנית · מחיקת כל הטקסט מחזירה את הערך מהדיווח' : 'לחיצה לעריכה חופשית (רק מנהל)'}">${esc(v)}</td>` : c === exI ? `<td class="q">${edit ? `<input type="number" inputmode="decimal" step="any" data-bx="${esc(x.r.report_id)}" value="${esc(v)}" placeholder="₪" style="width:80px;text-align:center" title="סכום תיקונים/תוספות ב-₪ (רק מנהל)">` : esc(v)}</td>` : `<td class="${qc.includes(c) ? 'q' : h2c(head[c])}">${esc(v)}</td>`;
+  const dupN = list.filter(x => x.dup).length;
+  const td0 = (x, v) => `<td class="${h2c(head[0])}">${esc(v)}${x.dup.map(o => `<button type="button" class="hdup" onclick="openDetail('${esc(o.report_id)}')">כפול עם #${esc(o.report_id)} · ${esc(dmy(o.date))}</button>`).join('')}</td>`;
   const tabs = billList().map(c => `<button type="button" class="btn sm${c === co ? ' pri' : ''}" data-bco="${c}">${c} (${counts[c]})</button>`).join('');
   return `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><b>💰 טבלאות חיוב לפי חברה – ${esc(monthLabelOf(mSel.month))}</b>
       <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${tabs}<select id="b-con"><option value="">כל הקבלנים</option>${cons.map(n => `<option value="${esc(n)}"${n === bSel.con ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></span></div>
     <small style="color:var(--mut);display:block;margin-bottom:8px">${mSel.scope === 'approved' ? 'רק דיווחים שאושרו' : 'כל הדיווחים'} · סטטוס אישור בעמודה האחרונה · שורה לכל דיווח · תא ריק = 0 · עמודת סה״כ ריקה – ממלאים מחירים באקסל${C.extra && edit ? ' · את ' + esc(C.extra) + ' ממלא רק מנהל, כאן' : ''}${C.edit && edit ? ' · ✏️ אפשר ללחוץ על תא טקסט ולערוך חופשי (נשמר גם לאקסל; תא צהוב = נערך ידנית, מחיקת הטקסט מחזירה את המקור)' : ''}</small>
+    ${dupN ? `<div class="hdup-n">🔴 ${dupN} דיווחים מסומנים ככפולים: אותו פרויקט, עיר, סוג עבודה ומספר. הם עדיין נספרים בסיכום.</div>` : ''}
     ${list.length ? `<div class="wt-wrap"><table class="wt"><thead><tr>${head.map((h, c) => `<th class="${qc.includes(c) ? 'q' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
-      <tbody>${list.map(x => `<tr>${x.cells.map((v, c) => td(x, v, c)).join('')}</tr>`).join('')}</tbody>
+      <tbody>${list.map(x => `<tr${x.dup ? ' class="dup"' : ''}>${x.cells.map((v, c) => x.dup && !c ? td0(x, v) : td(x, v, c)).join('')}</tr>`).join('')}</tbody>
       <tfoot><tr>${head.map((h, c) => c === 0 ? '<td>סה״כ</td>' : c === 1 ? `<td>${list.length} דיווחים</td>` : sums[c] != null ? `<td class="q">${sums[c] || ''}</td>` : '<td></td>').join('')}</tr></tfoot></table></div>` : `<div class="msg">אין דיווחים של ${esc(co)} בחודש הזה${bSel.con ? ' לקבלן הזה' : ''}.</div>`}
     ${billSumHtml(co, mAgg(mSel.month, 'all').rows)}
   </div>`;
@@ -5627,13 +5652,13 @@ start();
 
   billCoSheet = function (co, rows, ML, stamp) {
     const Lo = lay(co), { a, t, i0, i1, ex, sc, head, qc } = Lo, col = XLSX.utils.encode_col;
-    const data = billCoRows(co, rows).map(x => reorder(co, x.cells)), L = 4 + data.length;
+    const src = billCoRows(co, rows), dupN = src.filter(x => x.dup).length, data = src.map(x => reorder(co, x.cells)), L = 4 + data.length;
     // סה״כ לכל דיווח = כמות × מחיר ליחידה (שורה 3) לכל סעיף + תיקונים/תוספות
     data.forEach((row, k) => { const R = 5 + k; row[t] = { v: 0, f: `SUMPRODUCT(${col(i0)}${R}:${col(i1)}${R},${col(i0)}$3:${col(i1)}$3)` + (ex >= 0 ? `+N(${col(ex)}${R})` : '') }; });
     const tot = head.map((h, c) => c === 0 ? 'סה״כ' : c === 1 ? data.length + ' דיווחים' : c === sc ? '' : qc.includes(c) || c === t ? { v: c === t ? 0 : data.reduce((s, r) => s + (+r[c] || 0), 0), f: data.length ? `SUM(${col(c)}5:${col(c)}${L})` : undefined } : '');
-    const ws = mSheet(`טבלת חיוב ${co} – ${ML}`, `${data.length} דיווחים (${data.filter(r => r[sc] === 'אושר').length} אושרו) · סטטוס אישור בעמודה האחרונה · ממלאים מחיר ליחידה פעם אחת בשורה הצהובה – הסה״כ מחושב לבד · ${stamp}`, head, data,
+    const ws = mSheet(`טבלת חיוב ${co} – ${ML}`, `${data.length} דיווחים (${data.filter(r => r[sc] === 'אושר').length} אושרו) · סטטוס אישור בעמודה האחרונה · ממלאים מחיר ליחידה פעם אחת בשורה הצהובה – הסה״כ מחושב לבד${dupN ? ` · ${dupN} שורות אדומות = כפולים (אותו פרויקט, עיר, סוג עבודה ומספר)` : ''} · ${stamp}`, head, data,
       head.map((h, c) => c === t ? 13 : qc.includes(c) ? 11 : h === 'הערות' || h === 'ארונית/קלוז׳ר' ? 30 : h === 'כתובת' ? 22 : h === 'סוג עבודה' ? 20 : h === 'מספר' ? 18 : c === sc ? 13 : 14),
-      { numCols: [...qc, t], total: tot, cellFill: (i, c, v) => c === sc ? apprFill(v) : c === t ? ['E0F2FE', '0A365C'] : null });
+      { numCols: [...qc, t], total: tot, cellFill: (i, c, v) => c === sc ? apprFill(v) : src[i] && src[i].dup ? ['FECACA', '7F1D1D'] : c === t ? ['E0F2FE', '0A365C'] : null });
     // שורת "מחיר ליחידה" (שורה 3) – תאים צהובים מעל כל סעיף; הכיתוב מעל עמודת הסה״כ
     ws['!rows'][2] = { hpt: 26 };
     ws[XLSX.utils.encode_cell({ r: 2, c: t })] = { t: 's', v: 'מחיר ליחידה (₪) ←', s: { font: { name: 'Arial', sz: 11, bold: true, color: { rgb: '92400E' } }, alignment: { horizontal: 'left', vertical: 'center' } } };
