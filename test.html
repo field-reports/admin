@@ -4985,13 +4985,15 @@ async function checkMsgs() {
   if (_msgBusy || !session || !userId || document.getElementById('msg-pop')) return;
   _msgBusy = true;
   try {
-    const ra = await api(`${SB}/rest/v1/announcements?select=*&order=created_at.asc&limit=30`);
+    const ra = await api(`${SB}/rest/v1/announcements?select=*&or=(audience.neq.user,target_user.eq.${userId})&created_at=gte.${new Date(Date.now() - 14 * 864e5).toISOString()}&order=created_at.desc&limit=30`);   // 1.1.27 רק שלי, והחדשות ביותר
     if (!ra.ok) return;
-    const anns = (await ra.json()).filter(a => a.created_by !== userId && (a.audience !== 'user' || a.target_user === userId));
-    if (!anns.length) return;
+    const mineA = (await ra.json()).reverse(), anns = mineA.filter(a => a.created_by !== userId && (a.audience !== 'user' || a.target_user === userId));
+    if (!mineA.length) return;
     const rr = await api(`${SB}/rest/v1/announcement_reads?select=announcement_id&user_id=eq.${encodeURIComponent(userId)}`);
     const done = new Set(rr.ok ? (await rr.json()).map(x => x.announcement_id) : []);
     let loc = []; try { loc = JSON.parse(localStorage.getItem('msg_read') || '[]'); } catch (e) {}
+    const lost = rr.ok ? mineA.filter(x => !done.has(x.id) && loc.includes(x.id)) : [];   // נלחץ "קראתי" אבל הרישום לא הגיע לשרת
+    if (lost.length) await api(`${SB}/rest/v1/announcement_reads`, { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(lost.map(x => ({ announcement_id: x.id }))) }).catch(() => {});
     const a = anns.find(x => !done.has(x.id) && !loc.includes(x.id));
     if (!a) return;
     const ov = document.createElement('div');
@@ -6557,7 +6559,7 @@ async function renderJobs() {
   if (view !== 'jobs') return;
   jbsBadgeSet();
   if (jbTimer) clearInterval(jbTimer);
-  jbTimer = setInterval(async () => { if (view !== 'jobs') { clearInterval(jbTimer); jbTimer = null; return; } if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; await jbFetch(); await plSeenLoad(); if (view !== 'jobs') return; jbsBadgeSet(); jbPaintList(); if (typeof plPaintList === 'function') { plPaintList(); plPull(); } }, 30000);
+  jbTimer = setInterval(async () => { if (view !== 'jobs') { clearInterval(jbTimer); jbTimer = null; return; } const typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox'; await jbFetch(); await plSeenLoad(); if (view !== 'jobs') return; if (typing) { if (typeof plPaintList === 'function') plPaintList(); return; } jbsBadgeSet(); jbPaintList(); if (typeof plPaintList === 'function') { plPaintList(); plPull(); } }, 30000);
   if (!jbCo) jbCo = jbCos()[0];
   const { projects, cities } = coOpts();
   const late = jbJobs.filter(jbLate).length, nSent = jbJobs.filter(j => j.status === 'sent').length, nAcc = jbJobs.filter(j => j.status === 'accepted').length;
