@@ -1808,6 +1808,29 @@ const closeTxt = c => c.lat == null ? (c.err === 'denied' ? 'לא התקבל. ה
 const gpsUnver = r => { const g = gpsOf(r), c = closeOf(r); return !!(g && g.source === 'save') && !(c && c.lat != null); };   // מיקום לא מאומת – רק בדיווחים שאין להם מיקום בסיום
 const closeNoCmp = r => { const c = closeOf(r); return !!(c && c.lat != null && c.m == null); };   // יש מיקום בסיום, אבל אין רחוב להשוות אליו
 const oldPhotosOf = r => { const c = detOf(r).pchk; return c && Array.isArray(c.old) ? c.old : []; };
+/* 31.12 כפול אפשרי – לטובת מי נפתחה הנקודה ("פתיחה סגירה עבור" / "סיבה לפתיחת ארונית"):
+   אותו יום – תמיד כפול. ימים שונים – לא כפול רק כשבשני הדיווחים רשומה ארונית, ואלה ארוניות שונות. לא ברור מהטקסט – נשאר מסומן. */
+const dupForTxt = r => { const L = detOf(r).lines; return Array.isArray(L) ? L.filter(l => Array.isArray(l) && /פתיחה סגירה עבור|סיבה לפתיחת ארונית/.test(String(l[0] || ''))).map(l => String(l[1] || '')).join(' , ') : ''; };
+function dupTargets(t) {
+  t = String(t || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').toUpperCase().replace(/[–—־_/\\]/g, '-').replace(/\s*מקף\s*/g, '-').replace(/(\d)\s*-\s*(?=P?\d)/g, '$1-')
+    .replace(/(סיבים|סיב)\s*(מספר|מס|:)?\s*\d+(\s*(-|עד)\s*\d+)?/g, ' ').replace(/\d+\s*(סיבים|סיב|ארוניות|ארונות|יחידות|דירות|קומות|היתוכים|יח)/g, ' ').replace(/קומה\s*-?\d+/g, ' ');
+  const cab = new Set(), oth = new Set(), nz = x => x.split('-').map(y => y.replace(/^0+(?=\d)/, '')).join('-');
+  // "101-1,2" / "101-1 ו-2" / "101-1 עד 4" – גם 101-2 (ו-101-3, 101-4)
+  t = t.replace(/(P?\d+)-(\d{1,2})((?:\s*(?:,|\+|ו-?|עד)\s*\d{1,2}(?![\d-]))+)/g, (m, a, b, rest) => {
+    let last = +b; const out = [a + '-' + b];
+    rest.replace(/(,|\+|ו-?|עד)\s*(\d{1,2})/g, (q, sep, n) => { if (sep === 'עד') for (let i = last + 1; i < +n; i++) out.push(a + '-' + i); out.push(a + '-' + (+n)); last = +n; });
+    return out.join(' ; ');
+  });
+  t.replace(/(ארונית|ארון|נכס)?[^\dA-Zא-ת]*(P?\d+(?:-P?\d+)*P?)/g, (m, w, n) => { (w || /-|P/.test(n) || n.length >= 3 ? cab : oth).add(nz(n)); return m; });
+  return { cab: [...cab], oth: [...oth] };
+}
+function dupOtherCab(a, b) {   // true = בוודאות לטובת ארוניות שונות
+  const x = dupTargets(a), y = dupTargets(b), k = x.cab.length && y.cab.length ? 'cab' : !x.cab.length && !y.cab.length ? 'oth' : '';
+  if (!k || !x[k].length || !y[k].length) return false;
+  return !x[k].some(p => y[k].some(q => p === q || p.startsWith(q + '-') || q.startsWith(p + '-')));
+}
+const dupDay = r => String(r.date || '').slice(0, 10);
+const dupDiff = (p, q, tp, tq) => { const a = dupDay(p), b = dupDay(q); return !!a && !!b && a !== b && dupOtherCab(tp == null ? dupForTxt(p) : tp, tq == null ? dupForTxt(q) : tq); };
 let _dupC = { src: null, len: -1, map: null };
 function dupMap() {
   if (_dupC.src === reports && _dupC.len === reports.length) return _dupC.map;
@@ -4076,9 +4099,9 @@ function hotDups() {
     const k = [hdNorm(v('פרויקט', r.project)), hdNorm(normCityD(v('עיר', r.city))), hdNorm(v('סוג עבודה', b.t)), hdNorm(v('מספר', b.n)).replace(/ /g, '')];
     if (k.some(x => !x)) return;
     const side = (/חזית|עורף/.exec(v('מיקום', b.l)) || [''])[0], key = k.join('|');
-    if (!by.has(key)) by.set(key, []); by.get(key).push({ r, side });
+    if (!by.has(key)) by.set(key, []); by.get(key).push({ r, side, why: typeof ed['הערות'] === 'string' ? ed['הערות'] : null });
   });
-  by.forEach(a => { if (a.length > 1) a.forEach(x => { const o = a.filter(y => y.r.report_id !== x.r.report_id && !(x.side && y.side && x.side !== y.side)).map(y => y.r); if (o.length) out.set(x.r.report_id, o); }); });
+  by.forEach(a => { if (a.length > 1) a.forEach(x => { const o = a.filter(y => y.r.report_id !== x.r.report_id && !(x.side && y.side && x.side !== y.side) && !dupDiff(x.r, y.r, x.why, y.why)).map(y => y.r); if (o.length) out.set(x.r.report_id, o); }); });
   return out;
 }
 // שורה לכל דיווח: [פרטים..., סעיפים..., תיקונים/תוספות?, סה״כ (ריק)]
@@ -5566,15 +5589,16 @@ start();
   let C = { src: null, len: -1, map: null };
   dupMap = function () {
     if (C.src === reports && C.len === reports.length) return C.map;
-    const byKey = new Map(), map = new Map(), city = new Map(), side = new Map();
+    const byKey = new Map(), map = new Map(), city = new Map(), side = new Map(), rep = new Map();
     reports.forEach(r => {
       const k = detOf(r).dupk; if (Array.isArray(k)) k.forEach(x => { if (!byKey.has(x)) byKey.set(x, []); byKey.get(x).push(r.report_id); });
-      city.set(r.report_id, normCityD(r.city));
+      city.set(r.report_id, normCityD(r.city)); rep.set(r.report_id, r);
       const L = detOf(r).lines; if (Array.isArray(L)) { const x = L.find(l => Array.isArray(l) && String(l[0] || '').includes('מיקום חיצוני') && /^(חזית|עורף)$/.test(String(l[1] || '').trim())); if (x) side.set(r.report_id, String(x[1]).trim()); }
     });
     const same = (p, q) => {
       const a = side.get(p), b = side.get(q); if (a && b && a !== b) return false;      // חזית / עורף – לא כפול
       const c1 = city.get(p), c2 = city.get(q); if (c1 && c2 && c1 !== c2) return false; // ערים שונות – לא כפול
+      if (dupDiff(rep.get(p), rep.get(q))) return false;                                // ימים שונים, לטובת ארוניות שונות – לא כפול
       return true;
     };
     byKey.forEach(ids => { const u = [...new Set(ids)]; if (u.length > 1) u.forEach(id => u.forEach(o => { if (o !== id && same(id, o)) { if (!map.has(id)) map.set(id, new Set()); map.get(id).add(o); } })); });
