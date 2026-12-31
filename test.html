@@ -1768,7 +1768,15 @@ function photosOf(r) { const p = parseJ(r.photos); return Array.isArray(p) ? p.f
 /* ===== בקרת איכות דיווח: כפול אפשרי, מיקום לא מאומת, תמונות שלא צולמו בתאריך הביצוע ===== */
 function detOf(r) { const dt = parseJ(r.details); return dt && typeof dt === 'object' ? dt : {}; }
 const isTestRep = r => !!detOf(r).test;   // דיווח מגרסת הניסיון (test.html) – לא נכנס לחיובים, לסיכומים ולאקסל החודשי
-const gpsUnver = r => { const g = gpsOf(r); return !!(g && g.source === 'save'); };
+/* 31.12 מיקום בסיום עבודה (details.closeLoc, מהאפליקציה). רק מסמן, לא חוסם */
+const closeOf = r => { const c = detOf(r).closeLoc; return c && typeof c === 'object' ? c : null; };
+const closeFar = r => { const c = closeOf(r); return !!(c && c.lat != null && c.far); };
+const closeNone = r => { const c = closeOf(r); return !!(c && c.lat == null); };
+const closeKm = m => m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' מטר' : (m / 1000).toFixed(1) + ' ק״מ';
+const closeTxt = c => c.lat == null ? (c.err === 'denied' ? 'לא התקבל. הטכנאי לא אישר מיקום בטלפון.' : 'לא התקבל. הטלפון לא קלט מיקום.')
+  : c.far ? 'הדיווח נשלח במרחק של כ-' + closeKm(c.m) + ' מהכתובת.' : c.m == null ? (c.key ? 'נשמר, אבל אין השוואה: הכתובת לא נמצאה במפה.' : 'נשמר, אבל ההשוואה לכתובת לא הושלמה.')
+  : c.acc > 300 && c.m > 300 ? 'קליטת המיקום לא הייתה מדויקת, אי אפשר לקבוע.' : c.exact ? 'ליד כתובת העבודה.' : 'באזור הרחוב של העבודה.';
+const gpsUnver = r => { const g = gpsOf(r), c = closeOf(r); return !!(g && g.source === 'save') && !(c && c.lat != null && (c.far || c.m != null)); };   // כשיש השוואה לכתובת היא מחליפה את האזהרה הכללית
 const oldPhotosOf = r => { const c = detOf(r).pchk; return c && Array.isArray(c.old) ? c.old : []; };
 let _dupC = { src: null, len: -1, map: null };
 function dupMap() {
@@ -1806,6 +1814,8 @@ const gpsSrcLbl = g => !g ? '' : g.source === 'camera' ? 'מיקום מהציל�
 function qaBadges(r) {
   const d = dupsOf(r).length, o = oldPhotosOf(r).length;
   return (d ? `<span class="badge" style="background:rgba(220,38,38,.12);color:var(--bad,#dc2626)" title="ייתכן שהעבודה דווחה פעמיים">⚠️ כפול אפשרי</span>` : '')
+    + (closeFar(r) ? `<span class="badge" style="background:rgba(220,38,38,.12);color:var(--bad,#dc2626)" title="${esc(closeTxt(closeOf(r)))}">📍 נשלח רחוק: ${esc(closeKm(closeOf(r).m))}</span>` : '')
+    + (closeNone(r) ? `<span class="badge" style="background:rgba(217,119,6,.14);color:#b45309" title="${esc(closeTxt(closeOf(r)))}">📍 בלי מיקום בסיום</span>` : '')
     + (gpsUnver(r) ? `<span class="badge" style="background:rgba(217,119,6,.14);color:#b45309" title="המיקום נלקח ברגע השמירה ולא בצילום בשטח">📍 מיקום לא מאומת</span>` : '')
     + (o ? `<span class="badge" style="background:rgba(217,119,6,.14);color:#b45309" title="תמונות שלא צולמו בתאריך הביצוע">📷 ${o} תמונות ישנות</span>` : '')
     + (cityOff(r) ? `<span class="badge" style="background:rgba(217,119,6,.14);color:#b45309" title="העיר לא נמצאת ברשימת הערים">🏙️ עיר לא מהרשימה</span>` : '')
@@ -4444,8 +4454,8 @@ async function openDetail(id, part) {
       ${canApprove() && shareMissing(r) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="markShared('${esc(r.report_id)}','')">✓ סמן כשותף</button>` : ''}
       ${canApprove() && SHARES && [...((SHARES.get(String(r.report_id)) || new Map()).values())].some(x => /^manual/.test(x.via || '')) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="unmarkShared('${esc(r.report_id)}')">↩️ בטל סימון ידני</button>` : ''}
     </div>` : '') + (gps ? `
-    <div class="meta-box" style="border-color:${gpsUnver(r) ? 'var(--warn,#d97706)' : 'var(--ok)'};grid-column:1/-1">
-      <div class="lbl">🧭 נ.צ – נקודת ציון (${esc(gpsSrcLbl(gps))})</div>
+    <div class="meta-box" style="border-color:${gpsUnver(r) || (gps.source === 'save' && closeFar(r)) ? 'var(--warn,#d97706)' : 'var(--ok)'};grid-column:1/-1">
+      <div class="lbl">🧭 נ.צ – נקודת ציון (${esc(gps.source === 'save' && !gpsUnver(r) ? 'מיקום בסיום העבודה' : gpsSrcLbl(gps))})</div>
       <div class="val"><span class="nc-chip" style="font-size:15px">${esc(ncText(gps))}</span></div>
       <div class="nc-actions">
         <button type="button" onclick="copyNC('${esc(ncText(gps))}')">📋 העתק נ.צ</button>
@@ -4453,7 +4463,13 @@ async function openDetail(id, part) {
         <a href="https://waze.com/ul?ll=${gps.latitude},${gps.longitude}&navigate=yes" target="_blank" rel="noopener">🚗 Waze ↗</a>
       </div>
     </div>
-  ` : '') + qaBox + apprBox;
+  ` : '') + (closeOf(r) ? (c => `
+    <div class="meta-box" style="border-color:${c.far ? 'var(--bad,#dc2626)' : c.lat == null ? 'var(--warn,#d97706)' : 'var(--line)'};grid-column:1/-1">
+      <div class="lbl">📍 מיקום בסיום העבודה</div>
+      <div class="val"${c.far ? ' style="color:var(--bad,#dc2626)"' : ''}>${esc(closeTxt(c))}</div>
+      ${c.near ? `<div class="muted" style="margin-top:4px">הטלפון היה ליד: ${esc(c.near)}</div>` : ''}
+      ${c.lat != null ? `<div class="nc-actions"><a href="https://www.google.com/maps?q=${+c.lat},${+c.lon}" target="_blank" rel="noopener">🗺️ הצג במפה ↗</a></div>` : ''}
+    </div>`)(closeOf(r)) : '') + qaBox + apprBox;
 
   const workTableHtml = lines.length ? `
     <div class="detail-section">
@@ -4936,6 +4952,8 @@ start();
     const flags = [];
     if (isTestRep(r)) flags.push('<span class="qa-pill test">🧪 בדיקה</span>');
     if (dupsOf(r).length) flags.push('<span class="qa-pill warn">⚠️ כפול אפשרי</span>');
+    if (closeFar(r)) flags.push(`<span class="qa-pill bad">📍 נשלח רחוק: ${esc(closeKm(closeOf(r).m))}</span>`);
+    else if (closeNone(r)) flags.push('<span class="qa-pill warn">📍 בלי מיקום בסיום</span>');
     if (!gpsOf(r)) flags.push('<span class="qa-pill bad">📍 בלי GPS</span>');
     else if (gpsUnver(r)) flags.push('<span class="qa-pill warn">📍 מיקום לא מאומת</span>');
     if (oldPhotosOf(r).length) flags.push('<span class="qa-pill warn">🕓 תמונות ישנות</span>');
@@ -6859,6 +6877,7 @@ details#qc-card .qc-tag{font-size:12px;font-weight:700;padding:1px 8px;border-ra
     qcCache = [
       ['⚠️ כפולים אפשריים שממתינים לאישור', recent.filter(r => dupsOf(r).length && !r.approval_status)],
       ['📷 ללא תמונות', recent.filter(r => !photosOf(r).length)],
+      ['📍 נשלחו רחוק מהכתובת', recent.filter(closeFar)],
       ['📍 ללא GPS', recent.filter(r => !gpsOf(r))],
       ['📍 מיקום לא מאומת', recent.filter(gpsUnver)],
       ['🕓 תמונות שלא צולמו בתאריך הביצוע', recent.filter(r => oldPhotosOf(r).length)],
