@@ -3800,7 +3800,7 @@ var mSel = { month: '', scope: 'all' };
 var M_ID_RE = /מספר|מס['׳]|#|טלפון|קוד|מזהה|צב[״"]?ד/;
 var M_NOTE_RE = /טקסט|הערות|הערה|תיאור|פירוט|נ\.?צ|קואורד|gps/i;
 var M_PHOTO_RE = /תמונ|צילום|photo|image|img|pic/i;
-var M_BASE_RE = /^(תאריך|תאריך ביצוע|שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר|מתחם|עיר|ישוב|יישוב|שם עיר|כתובת|כתובת מדויקת|שותף)$/;
+var M_BASE_RE = /^(תאריך|תאריך ביצוע|שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר|מתחם|עיר|ישוב|יישוב|שם עיר|כתובת|כתובת מדויקת|שותף|עבודה עם טכנאי נוסף)$/;
 function mLines(r) {
   const out = [];
   linesOf(r).forEach(l => {
@@ -4536,8 +4536,8 @@ async function editPartner(id) {
   const names = [...new Set(list.map(u => u.n))].sort((a, b) => a.localeCompare(b, 'he')), cur = partnerOf(r);
   if (!names.length) { showToast('רשימת הטכנאים לא נטענה. נסה שוב'); return; }
   const ov = document.createElement('div'); ov.className = 'dlg-ov'; ov.setAttribute('dir', 'rtl');
-  ov.innerHTML = `<div class="dlg" role="dialog" aria-modal="true"><h3>שותף לעבודה</h3><p>הפק״ע תתחלק חצי-חצי בין ${esc(r.contractor_name || '')} לבין מי שתבחר.</p>
-    <select class="dlg-in" id="pt-s" aria-label="שותף"><option value="">בלי שותף</option>${names.map(n => `<option${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+  ov.innerHTML = `<div class="dlg" role="dialog" aria-modal="true"><h3>עבודה עם טכנאי נוסף</h3><p>הפק״ע תתחלק חצי-חצי בין ${esc(r.contractor_name || '')} לבין מי שתבחר.</p>
+    <select class="dlg-in" id="pt-s" aria-label="טכנאי נוסף"><option value="">בלי טכנאי נוסף</option>${names.map(n => `<option${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
     <div class="dlg-act"><button type="button" class="btn pri" data-ok>שמירה</button><button type="button" class="btn" data-no>ביטול</button></div></div>`;
   document.body.appendChild(ov);
   const v = await new Promise(res => { const end = x => { document.removeEventListener('keydown', key, true); ov.remove(); res(x); }, key = e => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } };
@@ -4545,14 +4545,14 @@ async function editPartner(id) {
   if (v === null || v === cur) return;
   const dt = parseJ(r.details), nd = dt && typeof dt === 'object' ? JSON.parse(JSON.stringify(dt)) : {};
   if (!Array.isArray(nd.lines)) nd.lines = [];
-  nd.lines = nd.lines.filter(l => !(Array.isArray(l) && String(l[0] || '').trim() === 'שותף'));
-  if (v) { nd.partner = { n: v, id: (list.find(u => u.n === v) || {}).id || null }; const at = nd.lines.findIndex(l => Array.isArray(l) && /^קבלן/.test(String(l[0] || '').trim())); nd.lines.splice(at + 1, 0, ['שותף', v]); } else delete nd.partner;
+  nd.lines = nd.lines.filter(l => !(Array.isArray(l) && /^(שותף|עבודה עם טכנאי נוסף)$/.test(String(l[0] || '').trim())));
+  if (v) { nd.partner = { n: v, id: (list.find(u => u.n === v) || {}).id || null }; const at = nd.lines.findIndex(l => Array.isArray(l) && /^קבלן/.test(String(l[0] || '').trim())); nd.lines.splice(at + 1, 0, ['עבודה עם טכנאי נוסף', v]); } else delete nd.partner;
   if (nd.raw && typeof nd.raw === 'object') { if (v) nd.raw.partner = v; else delete nd.raw.partner; }
   const body = { details: typeof r.details === 'string' ? JSON.stringify(nd) : nd };
   let ok = false;
   try { const d = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); ok = d.ok && (await d.json()).length > 0; } catch (e) {}
   if (!ok) { showToast('השמירה נכשלה. נסה שוב'); return; }
-  Object.assign(r, body); showToast(v ? `השותף נשמר. הפק״ע מתחלקת עם ${v}` : 'השותף הוסר');
+  Object.assign(r, body); showToast(v ? `נשמר. הפק״ע מתחלקת עם ${v}` : 'הטכנאי הנוסף הוסר');
   refresh(); if ($('#modal') && $('#modal').classList.contains('open')) openDetail(id);
 }
 /* 20.12 מנהל מערכת (אבי): העברת דיווח שדווח באופטיקה לתחזוקת HOT, עם בחירת סוג עבודה.
@@ -4624,7 +4624,7 @@ async function openDetail(id, part) {
     </div>`;
   const metaCardsHtml = allMetaKeys.map(k => `
     <div class="meta-box">
-      <div class="lbl">${esc(lblOf(k, r))}${k === 'contractor_name' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editPartner('${esc(r.report_id)}')" title="הפק״ע מתחלקת חצי-חצי עם השותף">${partnerOf(r) ? '✏️ שותף' : '+ שותף'}</button>` : ''}${k === 'project' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editProject('${esc(r.report_id)}')" title="תיקון שם הפרויקט בלבד">✏️ ערוך</button>` : ''}${k === 'company' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editCompany('${esc(r.report_id)}')" title="תיקון שם החברה / הלקוח בלבד">✏️ ערוך</button>` : ''}</div>
+      <div class="lbl">${esc(lblOf(k, r))}${k === 'contractor_name' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editPartner('${esc(r.report_id)}')" title="הפק״ע מתחלקת חצי-חצי עם הטכנאי הנוסף">${partnerOf(r) ? '✏️ טכנאי נוסף' : '+ טכנאי נוסף'}</button>` : ''}${k === 'project' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editProject('${esc(r.report_id)}')" title="תיקון שם הפרויקט בלבד">✏️ ערוך</button>` : ''}${k === 'company' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editCompany('${esc(r.report_id)}')" title="תיקון שם החברה / הלקוח בלבד">✏️ ערוך</button>` : ''}</div>
       <div class="val">${k === 'contractor_name' && partnerOf(r) ? esc(conTxt(r)) + '<div class="muted" style="font-weight:500">הפק״ע מתחלקת חצי-חצי</div>' : fmt(k, r[k])}</div>
     </div>
   `).join('') + ((rawOf(r) || {}).appv ? `
@@ -7542,8 +7542,70 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 #stats .stat .k-ico { color: #64748b; }
 #stats .stat .k-body b { color: var(--pri); }
 #stats .stat .k-body .trend { color: var(--tx-sec); }
-:root[data-theme=dark] #stats .stat .k-ico { color: #a3adbb; }
-:root[data-theme=dark] .side-ico button, :root[data-theme=dark] .side-ico a, :root[data-theme=dark] .side-appr .appr-btn:last-child, :root[data-theme=dark] .side .tabs .btn:not(.pri) .ic { color: #a3adbb; }
+/* ===== 1.1.27 מצב כהה מותאם לעיצוב השקט (ניסיון): אפור פחם חמים במקום כחול, ורוד רך רק למה שפעיל, כפתורים בסגול של תייקום. לא נוגע במצב הבהיר ===== */
+:root[data-theme=dark] {
+  color-scheme: dark; --hdr: #3a0c22;
+  --bg: #171518; --bg-subtle: #1e1b1f; --card: #221f24; --card-alt: #2b272d; --line: #3b363e;
+  --tx: #f1edf0; --tx-sec: #d0c9cf; --mut: #a79fa7;
+  --pri: #eba3c0; --pri-hover: #f3bfd3; --pri-light: rgba(235,163,192,.13); --pri-tx: #2a0b19; --acc: #eba3c0;
+  --bad: #f58a94; --bad-bg: rgba(245,138,148,.14); --ok: #6fcf9f; --ok-bg: rgba(111,207,159,.14); --warn: #ecc06a; --warn-bg: rgba(236,192,106,.14);
+}
+:root[data-theme=dark] header { background: linear-gradient(115deg, #3a0c22 0%, #611338 60%, #741a45 100%) !important; }
+/* כפתור ראשי: סגול מלא עם כתב לבן, כמו בבהיר */
+:root[data-theme=dark] .btn.pri, :root[data-theme=dark] .seg button.on { background: #a5265f !important; color: #fff !important; border-color: transparent; }
+:root[data-theme=dark] .btn.pri:hover:not(:disabled) { background: #bb3270 !important; color: #fff !important; }
+:root[data-theme=dark] .side .tabs .btn.pri, :root[data-theme=dark] .side .tabs .btn.pri:hover:not(:disabled) { background: var(--pri-light) !important; color: var(--pri) !important; }
+:root[data-theme=dark] .side .tabs .btn.pri .nbadge { background: rgba(255,255,255,.12); color: var(--pri); }
+:root[data-theme=dark] .view-chips .btn.pri .nbadge { background: rgba(255,255,255,.9); color: #8d1249; }
+:root[data-theme=dark] .themeseg .btn.on { background: #f1edf0 !important; color: #8d1249 !important; }
+:root[data-theme=dark] .btn.ok, :root[data-theme=dark] .btn.ok:hover:not(:disabled) { background: #23794f !important; color: #fff !important; }
+:root[data-theme=dark] .btn.bad:not(header .btn):not(.quick-dates .btn), :root[data-theme=dark] .dlg-act .btn.bad { background: #a83245 !important; color: #fff !important; border-color: transparent !important; }
+:root[data-theme=dark] .fchip button { background: rgba(255,255,255,.12); }
+:root[data-theme=dark] .row, :root[data-theme=dark] .stat { box-shadow: none !important; }
+:root[data-theme=dark] .row:hover { box-shadow: 0 4px 16px -6px rgba(0,0,0,.6) !important; }
+:root[data-theme=dark] .row { border-inline-start-width: 4px; }
+/* סטטוסים ותגיות: רקע עדין וכתב בהיר */
+:root[data-theme=dark] .appr-b.bad, :root[data-theme=dark] .sh-pill, :root[data-theme=dark] .wt tbody tr td.ap-no, :root[data-theme=dark] #qa-ov .qa-pill.bad { background: rgba(245,138,148,.16); color: #f8a5ad; border-color: transparent; }
+:root[data-theme=dark] .sv-pill.on, :root[data-theme=dark] .wt tbody tr td.ap-ok { background: rgba(111,207,159,.15); color: #86dbb0; border-color: transparent; }
+:root[data-theme=dark] .wt tbody tr td.ap-wait, :root[data-theme=dark] #qa-ov .qa-pill.warn { background: rgba(236,192,106,.15); color: #f0cc82; }
+:root[data-theme=dark] .sv-pill.off { color: var(--mut); border-color: var(--line); }
+:root[data-theme=dark] .sh-man { background: transparent; color: #86dbb0; border-color: rgba(111,207,159,.4); } :root[data-theme=dark] .sh-man:hover { background: var(--ok-bg); }
+:root[data-theme=dark] .appr-btn.bad { color: var(--bad); border-color: rgba(245,138,148,.55); }
+:root[data-theme=dark] .appr-btn.ok { border-color: rgba(111,207,159,.55); }
+:root[data-theme=dark] .badge[style*="#0e9f6e"] { background: #1c6b4a !important; } :root[data-theme=dark] .badge[style*="#2563eb"] { background: #34549a !important; } :root[data-theme=dark] .badge[style*="#7c3aed"] { background: #6541a8 !important; }
+:root[data-theme=dark] .unit-chip.act { color: #86dbb0; }
+:root[data-theme=dark] .tm-kpi .dn { color: var(--bad); } :root[data-theme=dark] .tm-kpi .up { color: var(--ok); }
+:root[data-theme=dark] main a:not(.btn):not([class]) { color: var(--pri); }
+/* צבעי כתב כהים שנכתבו ישירות בשורה (לא נוגעים בקובצי ה-PDF, שנשארים לבנים) */
+:root[data-theme=dark] :is([style*="color:#b45309"],[style*="color:#92400e"],[style*="color:#c2410c"],[style*="color:#9a3412"],[style*="color:#78350f"]):not([style*="background:#"]):not(#pdfhost *) { color: #ecc06a !important; }
+:root[data-theme=dark] :is([style*="color:#166534"],[style*="color:#15803d"],[style*="color:#16a34a"]):not([style*="background:#"]):not(#pdfhost *) { color: #6fcf9f !important; }
+:root[data-theme=dark] :is([style*="color:#b91c1c"],[style*="color:#dc2626"],[style*="color:#991b1b"],[style*="color:#ef4444"]):not([style*="background:#"]):not(#pdfhost *) { color: #f58a94 !important; }
+/* שיבוצים: אותו אדום של "דחוף", מעומעם */
+:root[data-theme=dark] .jb-hero { background: linear-gradient(115deg, #4a1420, #74202f) !important; box-shadow: none !important; }
+:root[data-theme=dark] .jb-hero::after { background: rgba(255,255,255,.05); }
+:root[data-theme=dark] .jb-send { background: #b3322f !important; box-shadow: none !important; }
+:root[data-theme=dark] .htk-doc, :root[data-theme=dark] .mt-banner { background: rgba(236,150,80,.12); border-color: rgba(236,150,80,.4); color: #f0b98a; }
+:root[data-theme=dark] .pl-selbar { background: rgba(245,138,148,.12); border-color: rgba(245,138,148,.4); color: #f8a5ad; }
+/* אישור מהיר */
+:root[data-theme=dark] #qa-ov .qa-top { background: linear-gradient(135deg, #611338, #221f24); }
+:root[data-theme=dark] #qa-ov .qa-card { background: var(--card); color: var(--tx); }
+:root[data-theme=dark] #qa-ov .qa-pill:not(.warn):not(.bad):not(.test) { background: rgba(255,255,255,.09); color: var(--tx-sec); }
+:root[data-theme=dark] #qa-ov .qa-meta, :root[data-theme=dark] #qa-ov .qa-ln span:first-child { color: var(--mut); }
+:root[data-theme=dark] #qa-ov .qa-lines, :root[data-theme=dark] #qa-ov .qa-ln { border-color: var(--line); }
+:root[data-theme=dark] #qa-ov .qa-ph img { background: var(--card-alt); } :root[data-theme=dark] #qa-ov .qa-more { color: var(--pri); }
+:root[data-theme=dark] #qa-ov .qa-bar { background: #171518; }
+:root[data-theme=dark] #qa-ov { background: #171518; } :root[data-theme=dark] #qa-ov .qa-no { background: #a83245; } :root[data-theme=dark] #qa-ov .qa-ok { background: #23794f; box-shadow: none; }
+:root[data-theme=dark] .sheet-header { background: linear-gradient(115deg, #4a0f2b, #741a45) !important; color: #fff !important; } :root[data-theme=dark] .sheet-header :is(h3, .sub-id, .btn, button) { color: #fff !important; }
+:root[data-theme=dark] .modal, :root[data-theme=dark] .dlg-ov { background: rgba(10,8,10,.68) !important; }
+/* סידור עבודה */
+:root[data-theme=dark] .pl-st { background: rgba(255,255,255,.09); color: var(--tx-sec); } :root[data-theme=dark] .pl-st.accepted { background: rgba(130,180,235,.16); color: #a5cbf0; } :root[data-theme=dark] .pl-st.cancelled { background: var(--bad-bg); color: #f8a5ad; }
+:root[data-theme=dark] .pl-st.done, :root[data-theme=dark] .pl-it.done .n { background: rgba(111,207,159,.15); color: #86dbb0; } :root[data-theme=dark] .pl-it:not(.done) .n { background: rgba(255,255,255,.09); color: var(--tx); }
+:root[data-theme=dark] .pl-th { background: rgba(255,255,255,.04); } :root[data-theme=dark] .pl-bar i { background: #3d9c6c; } :root[data-theme=dark] .pl-send { background: #6541a8 !important; }
+:root[data-theme=dark] .pl-drop { background: rgba(255,255,255,.03) !important; border-color: #7a6d80 !important; } :root[data-theme=dark] .pl-drop b { color: var(--tx) !important; }
+:root[data-theme=dark] .jb-cos button.on { background: #b3322f; border-color: #b3322f; box-shadow: none; }
+:root[data-theme=dark] .jb-it.sent>i { background: #c4504f; } :root[data-theme=dark] .jb-st.sent, :root[data-theme=dark] .jb-thumbs span { background: var(--bad-bg); color: #f8a5ad; } :root[data-theme=dark] .jb-st.accepted { background: var(--warn-bg); color: #f0cc82; }
+:root[data-theme=dark] #stats .stat .k-ico { color: #a79fa7; }
+:root[data-theme=dark] .side-ico button, :root[data-theme=dark] .side-ico a, :root[data-theme=dark] .side-appr .appr-btn:last-child, :root[data-theme=dark] .side .tabs .btn:not(.pri) .ic { color: #a79fa7; }
 </style>
 <script>
 /* 31.12 שותף: בטבלת העבודות – שורה אחת עם שני השמות והכמות המלאה. בסיכום לפי טכנאי – חצי מכל כמות לכל אחד */
