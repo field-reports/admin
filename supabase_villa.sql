@@ -299,7 +299,7 @@ language plpgsql security definer set search_path = public as $$
 declare u uuid := nullif(p ->> 'user_id', '')::uuid;
 begin
   if not public.villa_staff() then raise exception 'אין הרשאה'; end if;
-  if u is not null and not exists (select 1 from public.profiles t where t.id = u and t.role::text in ('villa', 'villa_mgr', 'villa_admin') and not t.villa_off) then raise exception 'הצוות לא פעיל'; end if;
+  if u is not null and not exists (select 1 from public.profiles t where t.id = u and (t.role::text in ('villa', 'villa_mgr', 'villa_admin') and not t.villa_off or t.id = auth.uid())) then raise exception 'הצוות לא פעיל'; end if;
   if exists (select 1 from unnest(array[p ->> 'from', p ->> 'to']) v where v <> '' and v !~ '^\d\d:\d\d$') then raise exception 'שעה לא תקינה'; end if;
   update public.villa_jobs set
     user_id = case when p ? 'user_id' then u else user_id end, note = case when p ? 'note' then left(trim(coalesce(p ->> 'note', '')), 300) else note end,
