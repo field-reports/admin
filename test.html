@@ -1776,7 +1776,8 @@ const closeKm = m => m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' מטר
 const closeTxt = c => c.lat == null ? (c.err === 'denied' ? 'לא התקבל. הטכנאי לא אישר מיקום בטלפון.' : 'לא התקבל. הטלפון לא קלט מיקום.')
   : c.far ? 'הדיווח נשלח במרחק של כ-' + closeKm(c.m) + ' מהכתובת.' : c.m == null ? (c.key ? 'נשמר, אבל אין השוואה: הכתובת לא נמצאה במפה.' : 'נשמר, אבל ההשוואה לכתובת לא הושלמה.')
   : c.acc > 300 && c.m > 300 ? 'קליטת המיקום לא הייתה מדויקת, אי אפשר לקבוע.' : c.exact ? 'ליד כתובת העבודה.' : 'באזור הרחוב של העבודה.';
-const gpsUnver = r => { const g = gpsOf(r), c = closeOf(r); return !!(g && g.source === 'save') && !(c && c.lat != null && (c.far || c.m != null)); };   // כשיש השוואה לכתובת היא מחליפה את האזהרה הכללית
+const gpsUnver = r => { const g = gpsOf(r), c = closeOf(r); return !!(g && g.source === 'save') && !(c && c.lat != null); };   // מיקום לא מאומת – רק בדיווחים שאין להם מיקום בסיום
+const closeNoCmp = r => { const g = gpsOf(r), c = closeOf(r); return !!(c && c.lat != null && c.m == null && (!g || g.source === 'save')); };   // יש מיקום בסיום, אבל אין כתובת להשוות אליה
 const oldPhotosOf = r => { const c = detOf(r).pchk; return c && Array.isArray(c.old) ? c.old : []; };
 let _dupC = { src: null, len: -1, map: null };
 function dupMap() {
@@ -1811,15 +1812,34 @@ async function addCity(name) {
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-addcity]'); if (b && !b.disabled) { e.stopPropagation(); addCity(b.dataset.addcity); } }, true);
 const addCityBtn = c => canApprove() ? `<button type="button" class="btn sm" data-addcity="${esc(c)}">➕ הוסף את ${esc(c)} לרשימה</button>` : '';
 const gpsSrcLbl = g => !g ? '' : g.source === 'camera' ? 'מיקום מהצילום בשטח' : g.source === 'exif' ? 'מיקום מתוך התמונה' : g.source === 'save' ? 'מיקום ברגע השמירה – לא מאומת' : 'GPS מאומת';
-function qaBadges(r) {
-  const d = dupsOf(r).length, o = oldPhotosOf(r).length;
-  return (d ? `<span class="badge" style="background:rgba(220,38,38,.12);color:var(--bad,#dc2626)" title="ייתכן שהעבודה דווחה פעמיים">⚠️ כפול אפשרי</span>` : '')
-    + (closeFar(r) ? `<span class="badge" style="background:rgba(220,38,38,.12);color:var(--bad,#dc2626)" title="${esc(closeTxt(closeOf(r)))}">📍 נשלח רחוק: ${esc(closeKm(closeOf(r).m))}</span>` : '')
-    + (closeNone(r) ? `<span class="badge" style="background:rgba(217,119,6,.14);color:#b45309" title="${esc(closeTxt(closeOf(r)))}">📍 בלי מיקום בסיום</span>` : '')
-    + (gpsUnver(r) ? `<span class="badge" style="background:rgba(217,119,6,.14);color:#b45309" title="המיקום נלקח ברגע השמירה ולא בצילום בשטח">📍 מיקום לא מאומת</span>` : '')
-    + (o ? `<span class="badge" style="background:rgba(217,119,6,.14);color:#b45309" title="תמונות שלא צולמו בתאריך הביצוע">📷 ${o} תמונות ישנות</span>` : '')
-    + (cityOff(r) ? `<span class="badge" style="background:rgba(217,119,6,.14);color:#b45309" title="העיר לא נמצאת ברשימת הערים">🏙️ עיר לא מהרשימה</span>` : '')
-    + (addrOff(r) ? `<span class="badge" style="background:rgba(100,116,139,.14);color:var(--mut)" title="הכתובת הוקלדה ידנית ולא נבחרה מההצעות">🏠 כתובת לא מאומתת</span>` : '');
+/* 31.12 תגיות בשורת דיווח: שתי עמודות, עד 3 בכל אחת. ימין (tg-chk) – מה לבדוק: תמונות, מיקום, אזהרות. שמאל (tg-job) – מה העבודה: נערכה, ארונית / הפעלה, חברה.
+   data-p = סדר החשיבות. מה שלא נכנס נספר ב-"+N" והפירוט בתוך הדיווח. "כתובת לא מאומתת" מופיעה רק בתוך הדיווח ובבקרת האיכות */
+const TG_C = { bad: 'background:rgba(220,38,38,.12);color:var(--bad,#dc2626)', warn: 'background:rgba(217,119,6,.14);color:#b45309', mut: 'background:rgba(100,116,139,.12);color:var(--tx-sec)' };
+const tgHtml = (p, c, t, tip) => `<span class="badge" data-p="${p}" style="${TG_C[c]}" title="${esc(tip)}">${t}</span>`;
+function locTag(r) {
+  const c = closeOf(r);
+  if (closeFar(r)) return tgHtml(2, 'bad', 'נשלח רחוק: ' + esc(closeKm(c.m)), closeTxt(c));
+  if (closeNone(r)) return tgHtml(2, 'warn', 'בלי מיקום בסיום', closeTxt(c));
+  if (closeNoCmp(r)) return tgHtml(2, 'mut', 'אין השוואת מיקום', closeTxt(c));
+  if (gpsUnver(r)) return tgHtml(2, 'warn', 'מיקום לא מאומת', 'המיקום נלקח ברגע השמירה ולא בצילום בשטח');
+  return gpsOf(r) ? '' : tgHtml(2, 'warn', 'אין מיקום', 'לדיווח אין נקודת ציון');
+}
+function checkTags(r) {
+  const n = photosOf(r).length, d = dupsOf(r).length, o = oldPhotosOf(r).length;
+  return (n ? `<span class="badge ph-cnt" data-p="1" title="${n} תמונות">${ic('camera')} ${n}</span>` : '') + locTag(r)
+    + (d ? tgHtml(3, 'bad', '⚠️ כפול אפשרי', 'ייתכן שהעבודה דווחה פעמיים') : '')
+    + (o ? tgHtml(5, 'warn', `📷 ${o} תמונות ישנות`, 'תמונות שלא צולמו בתאריך הביצוע') : '')
+    + (cityOff(r) ? tgHtml(6, 'warn', '🏙️ עיר לא מהרשימה', 'העיר לא נמצאת ברשימת הערים') : '');
+}
+function capTags(row) {
+  row.querySelectorAll('.tg').forEach(col => {
+    col.querySelectorAll('.tg-more').forEach(x => x.remove());
+    const L = [...col.children].sort((a, b) => (+a.dataset.p || 9) - (+b.dataset.p || 9));
+    L.forEach((x, i) => { col.appendChild(x); x.hidden = i > 2; });
+    const rest = L.slice(3); if (!rest.length) return;
+    const m = document.createElement('span'); m.className = 'tg-more'; m.textContent = '+' + rest.length; m.title = rest.map(x => x.textContent.trim()).join(' · ');
+    L[2].appendChild(m);
+  });
 }
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -3392,7 +3412,6 @@ function renderList(rows) {
   const lk = JSON.stringify([deptOf(), query, fCompany, fContractor, fProject, fCity, fFrom, fTo, fStatus, fSaved, sortKey, sortDir]);
   if (lk !== _listKey) { _listKey = lk; _listN = LIST_STEP; }
   const rowHtml = ([r, part]) => {
-    const phCount = photosOf(r).length;
     const locStr = [r.city, r.address].filter(Boolean).join(', ');
     const id = esc(r.report_id);
     return `<div class="row${sel.has(r.report_id) ? ' sel-on' : ''}" data-id="${id}" data-part="${part}" data-st="${esc(r.approval_status || 'pending')}">
@@ -3404,12 +3423,8 @@ function renderList(rows) {
           <div><small>${isMtRep(r) ? 'מתחם' : 'פרויקט / אתר'}</small><div class="val">${esc(r.project || '—')}</div></div>
           <div class="unit-cells">${unitCells(r, part)}</div>
           <div class="meta-end">
-            ${isTestRep(r) ? `<span class="badge" style="background:#7c3aed;color:#fff">🧪 בדיקה</span>` : ''}${part ? `<span class="badge" style="background:${part === 'act' ? '#0e9f6e' : '#2563eb'};color:#fff">${part === 'act' ? '⚡ הפעלה' : '🗄️ ארונית'}</span>` : ''}${r.company ? `<span class="badge co">${ic('building')} ${esc(r.company)}</span>` : ''}
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              ${phCount ? `<span class="badge ph-cnt">${ic('camera')} ${phCount}</span>` : ''}
-              ${gpsOf(r) && !gpsUnver(r) ? `<span class="badge gps">${ic('pin')} GPS</span>` : ''}
-              ${qaBadges(r)}
-            </div>
+            <div class="tg tg-chk">${checkTags(r)}</div>
+            <div class="tg tg-job">${isTestRep(r) ? `<span class="badge" data-p="1" style="background:#7c3aed;color:#fff">🧪 בדיקה</span>` : ''}${part ? `<span class="badge" data-p="3" style="background:${part === 'act' ? '#0e9f6e' : '#2563eb'};color:#fff">${part === 'act' ? '⚡ הפעלה' : '🗄️ ארונית'}</span>` : ''}${r.company ? `<span class="badge co" data-p="4">${ic('building')} ${esc(r.company)}</span>` : ''}</div>
           </div>
         </div>
         <div class="id-row">
@@ -3425,7 +3440,7 @@ function renderList(rows) {
   if ($('#emptyClr')) $('#emptyClr').onclick = () => $('#fx').click();
   document.querySelectorAll('[data-sort]').forEach(bt => bt.onclick = () => { const k = bt.dataset.sort; if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'date' ? -1 : 1; } refresh(); });
 
-  const bindRows = els => els.forEach(el => { el.onclick = () => openDetail(el.dataset.id, el.dataset.part || ''); el.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => {
+  const bindRows = els => els.forEach(el => { capTags(el); el.onclick = () => openDetail(el.dataset.id, el.dataset.part || ''); el.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => {
     cb.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel);
     // ארונית + הפעלה: שתי השורות של אותו דיווח נבחרות יחד
     document.querySelectorAll('[data-sel]').forEach(o => { if (o.dataset.sel === cb.dataset.sel) { o.checked = cb.checked; o.closest('.row').classList.toggle('sel-on', cb.checked); } });
@@ -4517,7 +4532,7 @@ async function openDetail(id, part) {
       ${canApprove() && shareMissing(r) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="markShared('${esc(r.report_id)}','')">✓ סמן כשותף</button>` : ''}
       ${canApprove() && SHARES && [...((SHARES.get(String(r.report_id)) || new Map()).values())].some(x => /^manual/.test(x.via || '')) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="unmarkShared('${esc(r.report_id)}')">↩️ בטל סימון ידני</button>` : ''}
     </div>` : '') + (gps ? `
-    <div class="meta-box" style="border-color:${gpsUnver(r) || (gps.source === 'save' && closeFar(r)) ? 'var(--warn,#d97706)' : 'var(--ok)'};grid-column:1/-1">
+    <div class="meta-box" style="border-color:${gpsUnver(r) || (gps.source === 'save' && closeFar(r)) ? 'var(--warn,#d97706)' : closeNoCmp(r) ? 'var(--line)' : 'var(--ok)'};grid-column:1/-1">
       <div class="lbl">🧭 נ.צ – נקודת ציון (${esc(gps.source === 'save' && !gpsUnver(r) ? 'מיקום בסיום העבודה' : gpsSrcLbl(gps))})</div>
       <div class="val"><span class="nc-chip" style="font-size:15px">${esc(ncText(gps))}</span></div>
       <div class="nc-actions">
@@ -5017,6 +5032,7 @@ start();
     if (dupsOf(r).length) flags.push('<span class="qa-pill warn">⚠️ כפול אפשרי</span>');
     if (closeFar(r)) flags.push(`<span class="qa-pill bad">📍 נשלח רחוק: ${esc(closeKm(closeOf(r).m))}</span>`);
     else if (closeNone(r)) flags.push('<span class="qa-pill warn">📍 בלי מיקום בסיום</span>');
+    else if (closeNoCmp(r)) flags.push('<span class="qa-pill">אין השוואת מיקום</span>');
     if (!gpsOf(r)) flags.push('<span class="qa-pill bad">📍 בלי GPS</span>');
     else if (gpsUnver(r)) flags.push('<span class="qa-pill warn">📍 מיקום לא מאומת</span>');
     if (oldPhotosOf(r).length) flags.push('<span class="qa-pill warn">🕓 תמונות ישנות</span>');
@@ -5787,13 +5803,14 @@ html.dark .ed-box,.dark .ed-box{background:#3a2604;border-color:#b45309;color:#f
       if (el.querySelector('.ed-tag')) return;
       const r = reports.find(x => x.report_id === el.dataset.id), le = r && lastEdit(r);
       if (!le) return;
-      const hot = editHot(r), box = el.querySelector('.meta-end') || el.querySelector('.row-main');
+      const hot = editHot(r), box = el.querySelector('.tg-job') || el.querySelector('.row-main');
       if (!box) return;
       const t = document.createElement('span');
       t.className = 'badge ed-tag' + (hot ? '' : ' old');
       t.title = 'נערכה ע"י הקבלן ב-' + fdate(le.at);
       t.textContent = hot ? '✏️ פק״ע שנערכה' : '✏️ נערכה';
-      box.prepend(t);
+      t.dataset.p = hot ? 2 : 5;
+      box.prepend(t); capTags(el);
       if (hot) el.classList.add('ed-on');
     });
   };
@@ -7199,7 +7216,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
       if ((fFrom || fTo) && !inR(cab ? r.date : s.date)) { el.remove(); return; }
       if (cab) return;
       const t = document.createElement('span'); t.className = 'badge hd-tag'; t.textContent = 'נספר ל-' + dm(s.date); t.title = 'ההפעלה נקלטה אחרי סגירת היום. תאריך הביצוע לא השתנה';
-      const box = el.querySelector('.meta-end'); if (box) box.prepend(t);
+      t.dataset.p = 4; const box = el.querySelector('.tg-chk'); if (box) { box.append(t); capTags(el); }
     });
   };
   function paint() {
@@ -7295,7 +7312,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 .side-ico .ic, .side-appr .appr-btn:last-child .ic { width: 17px; height: 17px; }
 .side-ico a.wz { width: auto; padding: 0 9px; gap: 5px; font-size: 12px; font-weight: 700; direction: ltr; }
 /* הצעה נוספת באותו קו: מיקום תקין באפור (אזהרת "מיקום לא מאומת" נשארת כתומה) */
-.row .badge.gps, .row .nc-chip { background: rgba(100,116,139,.12) !important; color: var(--tx-sec) !important; border-color: transparent !important; }
+.row .nc-chip { background: rgba(100,116,139,.12) !important; color: var(--tx-sec) !important; border-color: transparent !important; }
 /* 31.12 שלב 2: ארבעת הריבועים למעלה לבנים, צבע אחד (המספר, בצבע של תייקום) */
 .tc-logo { flex: none; height: 40px; width: auto; display: block; }
 #stats .stat { --k: var(--pri); --kbg: rgba(100,116,139,.12); }
@@ -7306,6 +7323,21 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 #stats .act .k-label { white-space: nowrap; }
 #stats .act .u { font-style: normal; font-size: .5em; font-weight: 700; letter-spacing: 0; }
 @media (min-width: 961px) and (max-width: 1440px) { #stats .act { gap: 8px 6px; align-content: center; } #stats .act .k-label { font-size: 12.5px; } #stats .act .btn { padding: 7px 10px; font-size: 12.5px; flex: 1 1 100%; justify-content: center; } }
+/* תגיות בשתי עמודות */
+.row .meta-end { flex-direction: row !important; flex-wrap: wrap; align-items: flex-start !important; justify-content: flex-start !important; gap: 5px 10px; }
+.tg { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+.tg:empty { display: none; }
+.tg .badge { white-space: nowrap; }
+.tg .badge[hidden] { display: none !important; }
+.tg-more { margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; background: rgba(100,116,139,.25); color: var(--tx); font-weight: 800; }
+@media (min-width: 1151px) { .row-info, .lh-cols { grid-template-columns: minmax(0, .85fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, .65fr) minmax(266px, 1.5fr); } }
+@media (hover: hover) and (pointer: fine) and (min-width: 1151px) and (max-width: 1440px) {
+  .row-info, .lh-cols { grid-template-columns: minmax(84px, .8fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, .65fr) 226px; gap: 8px 10px; }
+  .row-side { width: 292px; } .list-head { grid-template-columns: 22px minmax(0, 1fr) 292px; }
+  .row .meta-end { gap: 5px 6px; } .tg .badge { font-size: 11px; padding-inline: 7px; gap: 3px; } .tg-more { margin-inline-start: 3px; padding: 0 4px; }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 961px) and (max-width: 1150px) { .row .meta-end { grid-column: span 2; } }
+@media (min-width: 1500px) { .tg-chk { min-width: 136px; } }
 /* פס דק בגלילה */
 .strip { position: sticky; top: var(--hh); height: 0; z-index: 21; }
 .strip-in { display: none; }
