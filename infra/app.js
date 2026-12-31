@@ -318,7 +318,7 @@ async function goAll(e){const b=e.target.closest('[data-go]');if(!b)return;const
 map.createPane('flt').style.zIndex=440;map.createPane('fltm').style.zIndex=660;map.getPane('fltm').style.pointerEvents='none';
 let FL=L.layerGroup().addTo(map),FR=[],fsel=0;const fren=L.svg({pane:'flt',padding:.3}),fnum=i=>parseFloat($(i).value.replace(',','.'))||0,fm=n=>num(n)+' מ׳';
 // 29.12 (ניסיון): רפרנס – סליל הסיב שבין ה-OTDR לקו. יורד לבד מכל מרחק, מגוב ומאתר, וגם מקובצי SOR
-const fref=()=>Infra.TEST?Math.max(0,fnum('frf')):0;$('frw').hidden=!Infra.TEST;
+const fref=()=>Math.max(0,fnum('frf'));$('frw').hidden=false;
 function clearF(){Site.off();FL.clearLayers();FR=[];fsel=0;for(const i of['fg','fd','frf'])$(i).value='';$('fr1').innerHTML=''}
 function faultOpen(){go2('flt');const G=[...new Set(P.cables.flatMap(c=>c.g))];$('fgl').replaceChildren(...G.map(g=>new Option(g,g)));if(innerWidth>=900)$('side').scrollTop=0;opaint()}
 function faultFrom(g){faultOpen();Site.off();$('fg').value=g;fault();$('fd').focus({preventScroll:innerWidth>=900})}
