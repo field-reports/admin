@@ -7232,6 +7232,13 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 /* הצעות נוספות באותו קו: מיקום תקין באפור (אזהרת "מיקום לא מאומת" נשארת כתומה), ופס "ממתינים לאישור" לבן עם כפתור אחד בולט */
 .row .badge.gps, .row .nc-chip { background: rgba(100,116,139,.12) !important; color: var(--tx-sec) !important; border-color: transparent !important; }
 #appr-bar { background: var(--card); border-color: var(--line); }
+/* 31.12 שלב 2: ארבעת הריבועים למעלה לבנים, צבע אחד (המספר, בצבע של תייקום) */
+#stats .stat { --k: var(--pri); --kbg: rgba(100,116,139,.12); }
+#stats .stat::before { display: none; }
+#stats .stat .k-ico { color: #64748b; }
+#stats .stat .k-body b { color: var(--pri); }
+#stats .stat .k-body .trend { color: var(--tx-sec); }
+:root[data-theme=dark] #stats .stat .k-ico { color: #a3adbb; }
 :root[data-theme=dark] .side-ico button, :root[data-theme=dark] .side-ico a, :root[data-theme=dark] .side-appr .appr-btn:last-child, :root[data-theme=dark] .side .tabs .btn:not(.pri) .ic { color: #a3adbb; }
 </style>
 </body>
