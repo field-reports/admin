@@ -2219,7 +2219,7 @@ function renderShell(extra = '') {
           ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">${ic("inbox")} תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
           ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">${ic("pin")} שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
-          ${userRole === 'admin' && deptOf() !== 'hotmt' ? `<a class="btn" id="tvil" href="villa/?test" style="text-decoration:none">${ic("home")} וילות</a>` : ''}
+          ${userRole === 'admin' && deptOf() !== 'hotmt' ? `<a class="btn" id="tvil" href="villa/test.html?test" style="text-decoration:none">${ic("home")} וילות</a>` : ''}
           ${userDept !== 'hotmt' && deptOf() !== 'hotmt' ? `<button class="btn" id="tdept">${ic("wrench")} תחזוקת HOT</button>` : ''}
           ${INFRA_ON && deptOf() !== 'hotmt' && userDept !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<a class="btn" id="tinf" href="infra/?test" style="text-decoration:none">${ic("map")} תשתיות – מפת השחלות</a>` : ''}
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
