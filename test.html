@@ -1302,7 +1302,7 @@ function isMtRep(r) {
 const deptOf = () => userDept === 'hotmt' ? 'hotmt' : dept;
 const isMtMgr = () => userRole === 'manager' && userDept === 'hotmt';   // מנהל מחלקת תחזוקה – מנהל רק את הטכנאים שלו
 function setReps(arr) { allReports = arr; reports = arr.filter(r => isMtRep(r) === (deptOf() === 'hotmt')); }
-function switchDept(d) { uSel = ''; logSel = ''; dept = d; try { localStorage.setItem('dash_dept', d); } catch (e) {} setReps(allReports); view = 'list'; renderShell(); }
+function switchDept(d) { uSel = ''; uQ = ''; logSel = ''; dept = d; try { localStorage.setItem('dash_dept', d); } catch (e) {} setReps(allReports); view = 'list'; renderShell(); }
 const ROLE_LABELS = { admin: 'מנהל מערכת', manager: 'מנהל', contractor: 'קבלן', villa_admin: 'וילות – מנהל ראשי', villa_mgr: 'וילות – מנהל', villa: 'וילות – צוות' };   // 30.12 וילות: supabase_villa.sql
 
 function showToast(msg) {
@@ -2435,7 +2435,7 @@ function _refreshInner() {
 
   if (view !== 'list') { const sb = document.getElementById('selbar'); if (sb) sb.remove(); }
 
-  { const hideTop = view === 'jobs' || view === 'analytics' || view === 'todo' || view === 'storage'; const sx = $('#stats'), cc = document.querySelector('.controls-card'); if (sx) sx.style.display = hideTop ? 'none' : ''; if (cc) cc.style.display = hideTop ? 'none' : ''; }   // 19.12 מסך שיבוצים – בלי כרטיסי הסטטיסטיקה והחיפוש
+  { const hideTop = view !== 'list';   /* 1.1 החיפוש, הסינון והריבועים משפיעים רק על רשימת הדיווחים */ const sx = $('#stats'), cc = document.querySelector('.controls-card'); if (sx) sx.style.display = hideTop ? 'none' : ''; if (cc) cc.style.display = hideTop ? 'none' : ''; }   // 19.12 מסך שיבוצים – בלי כרטיסי הסטטיסטיקה והחיפוש
   paintPart();
   if (REPS_STATE !== 'ok' && NEED_ALL.includes(view)) $('#list').innerHTML = REPS_STATE === 'part' ? '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(4) + '</div>' : '';   // מסך מסכם לא מוצג על נתונים חלקיים
   else if (view === 'users' && userRole === 'admin') renderUsers();
@@ -2699,53 +2699,22 @@ function actDetails(a) {
   const d = a.details || {};
   if (a.action === 'role_change') return `${esc(d.email || '')}: ${esc(ROLE_LABELS[d.from] || d.from || '')} ← ${esc(ROLE_LABELS[d.to] || d.to || '')}`;
   if (a.action === 'delete_user') return esc(d.email || '');
-  if (a.action === 'report_status') return `${esc(d.project || a.target_id || '')}: ${esc(d.from || '—')} ← ${esc(d.to || '—')}`;
+  if (a.action === 'report_status') { const st = x => ({ approved: 'אושר', rejected: 'לא אושר' })[x] || 'ממתין'; return `${esc(d.project || a.target_id || '')}: ${st(d.from)} ← ${st(d.to)}`; }
   return esc([d.project, d.contractor].filter(Boolean).join(' · ') || a.target_id || '');
 }
-/* 15.12 יומן פעולות מופרד לפי מחלקה: אופטיקה / תחזוקת HOT / כללי. הסיווג נעשה באתר בלבד (בלי שינוי בטבלה):
-   דיווח – לפי הדיווח עצמו (קיים / בסל המחזור), משתמש – לפי המחלקה של המשתמש, אחרת לפי מי שביצע. מה שאי אפשר לשייך → "כללי". */
-var logSel = '';
+/* 1.1.27 יומן פעולות: כברירת מחדל רק מה שחשוב לבדוק (מחיקות, שחזורים ושינויי תפקיד). אישורי דיווחים נרשמים כרגיל, ומוצגים בלחיצה. */
+var logSel = '', logAll = false;
 async function renderAuditLog() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
-  let rows = null, bin = [], users = [];
-  try { const r = await api(`${SB}/rest/v1/audit_log?select=*&order=id.desc&limit=300`); if (r.ok) rows = await r.json(); } catch (e) {}
+  let rows = null;
+  try { const r = await api(`${SB}/rest/v1/audit_log?select=*${logAll ? '' : '&action=neq.report_status'}&order=id.desc&limit=${logAll ? 300 : 150}`); if (r.ok) rows = await r.json(); } catch (e) {}
+  if (view !== 'log') return;
   if (!rows) { $('#list').innerHTML = AUD_SQL_HINT; return; }
-  try { const b = await api(`${SB}/rest/v1/deleted_reports?select=report_id,report&order=id.desc&limit=500`); if (b.ok) bin = await b.json(); } catch (e) {}
-  try { const u = await api(`${SB}/rest/v1/profiles?select=*`); if (u.ok) users = await u.json(); } catch (e) {}
-  const repById = new Map();
-  bin.forEach(x => { if (x && x.report_id && x.report) repById.set(String(x.report_id), x.report); });
-  (allReports || []).forEach(r => { if (r && r.report_id) repById.set(String(r.report_id), r); });
-  const uByMail = new Map(users.filter(u => u.email).map(u => [String(u.email).toLowerCase(), u]));
-  const uById = new Map(users.filter(u => u.id).map(u => [String(u.id), u]));
-  const isMtU = u => !!u && u.dept === 'hotmt';
-  const deptOfRow = a => {
-    const d = a.details || {};
-    if (d.dept === 'hotmt') return 'mt';
-    const rep = repById.get(String(a.target_id || d.report_id || ''));
-    if (rep) return isMtRep(rep) ? 'mt' : 'opt';
-    if (d.raw && MT_CATS.includes(d.raw.hm1)) return 'mt';
-    if (a.action === 'role_change' || a.action === 'delete_user') {
-      const tu = uByMail.get(String(d.email || '').toLowerCase()) || uById.get(String(a.target_id || ''));
-      if (tu) return isMtU(tu) ? 'mt' : 'opt';
-    }
-    const actor = uByMail.get(String(a.actor_email || '').toLowerCase()) || uById.get(String(a.actor_id || ''));
-    if (isMtU(actor)) return 'mt';
-    return 'gen';
-  };
-  rows.forEach(a => { a._dp = deptOfRow(a); });
-  const cnt = k => k === 'all' ? rows.length : rows.filter(a => a._dp === k).length;
-  if (!logSel) logSel = deptOf() === 'hotmt' ? 'mt' : 'opt';
-  const shown = logSel === 'all' ? rows : rows.filter(a => a._dp === logSel);
-  const DP = { opt: ['אופטיקה', '#2563eb'], mt: ['🛠️ תחזוקת HOT', '#ea580c'], gen: ['כללי', '#64748b'] };
-  const tag = k => `<span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;color:#fff;background:${DP[k][1]};white-space:nowrap">${DP[k][0]}</span>`;
-  const tabs = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><b style="margin-inline-end:6px">מחלקה:</b>` +
-    [['opt', 'אופטיקה'], ['mt', '🛠️ תחזוקת HOT'], ['gen', 'כללי'], ['all', 'הכל']].map(([k, l]) => `<button type="button" class="btn sm${logSel === k ? ' pri' : ''}" data-logsel="${k}">${l} (${cnt(k)})</button>`).join('') +
-    `<small style="color:var(--mut)">"כללי" = פעולות שלא שייכות לדיווח או למשתמש של מחלקה מסוימת</small></div>`;
-  $('#list').innerHTML = `<div class="card" style="padding:16px"><h3 style="margin:0 0 4px">📋 יומן פעולות</h3><div class="msg" style="margin-bottom:10px">300 הפעולות האחרונות. נרשם אוטומטית ע"י המערכת ואי אפשר לערוך או למחוק.</div>` + tabs +
-    (shown.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:right"><th style="padding:6px">מתי</th><th>מי</th><th>פעולה</th><th>פרטים</th>${logSel === 'all' ? '<th>מחלקה</th>' : ''}</tr></thead><tbody>` +
-      shown.map(a => `<tr style="border-top:1px solid var(--line)"><td style="padding:7px 6px;white-space:nowrap">${fdtH(a.at)}</td><td dir="ltr" style="text-align:right">${esc(a.actor_email || '—')}</td><td style="white-space:nowrap">${esc(ACT_LABELS[a.action] || a.action)}</td><td>${actDetails(a)}</td>${logSel === 'all' ? `<td>${tag(a._dp)}</td>` : ''}</tr>`).join('') +
-      `</tbody></table></div>` : '<div class="msg">אין פעולות ביומן במחלקה הזו.</div>') + '</div>';
-  document.querySelectorAll('[data-logsel]').forEach(b => b.onclick = () => { logSel = b.dataset.logsel; renderAuditLog(); });
+  $('#list').innerHTML = `<div class="card" style="padding:16px"><div class="log-h"><div><h3>יומן פעולות</h3><small>${logAll ? 'כל הפעולות, כולל אישורי דיווחים. 300 האחרונות.' : 'מחיקות, שחזורים ושינויי תפקיד. נרשם אוטומטית ואי אפשר לערוך או למחוק.'}</small></div><button type="button" class="btn sm" id="log-all">${logAll ? 'רק הפעולות החשובות' : 'הצג גם אישורים'}</button></div>` +
+    (rows.length ? `<div style="overflow-x:auto"><table class="log-t"><thead><tr><th>מתי</th><th>מי</th><th>פעולה</th><th>פרטים</th></tr></thead><tbody>` +
+      rows.map(a => `<tr><td style="white-space:nowrap">${fdtH(a.at)}</td><td dir="ltr" style="text-align:right">${esc(a.actor_email || '—')}</td><td style="white-space:nowrap">${esc(ACT_LABELS[a.action] || a.action)}</td><td>${actDetails(a)}</td></tr>`).join('') +
+      '</tbody></table></div>' : '<div class="msg">אין פעולות ביומן.</div>') + '</div>';
+  $('#log-all').onclick = () => { logAll = !logAll; renderAuditLog(); };
 }
 /* 15.12: מחיקה סופית מהסל מוחקת את תיקיית התמונות של מספר הפק"ע – רק אם אין דיווח פעיל עם אותו מספר.
    (עותקים ישנים של דיווחים שנערכו נמצאים בסל עם אותו מספר – התמונות שלהם הן גם של הדיווח הפעיל) */
@@ -2895,6 +2864,7 @@ async function renderMtUsers() {
   };
 }
 var uSel = '';   // 14.12 סינון משתמשים לפי מחלקה: '' = הכל, 'mt' = תחזוקת HOT, 'opt' = אופטיקה
+var uQ = '';
 async function renderUsers() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(4) + '</div>';
   const r = await api(`${SB}/rest/v1/profiles?select=*&order=created_at.asc`);
@@ -2909,10 +2879,15 @@ async function renderUsers() {
   const hasTm = users.some(u => 'team_manager' in u);   // 21.12 מנהל צוות (supabase_team_manager.sql)
   const mgrs = users.filter(u => u.role === 'admin' || u.role === 'manager');
   const tmSel = u => u.role !== 'contractor' ? '<span style="color:var(--mut)">—</span>' : `<select data-tm="${esc(u.id)}"><option value="">—</option>${mgrs.map(m => `<option value="${esc(m.id)}"${m.id === u.team_manager ? ' selected' : ''}>${esc(m.full_name || m.email || '')}</option>`).join('')}</select>`;
-  const isMtU = u => !!u.hot_mt || u.dept === 'hotmt';
-  if (!uSel) uSel = deptOf() === 'hotmt' ? 'mt' : 'all';
-  const shownU = uSel === 'mt' ? users.filter(isMtU) : uSel === 'opt' ? users.filter(u => u.dept !== 'hotmt') : users;
-  const uTabs = (hasHot || hasDept) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><b style="margin-inline-end:6px">הצגת משתמשים:</b>${[['all', 'כולם', users.length], ['opt', 'אופטיקה', users.filter(u => u.dept !== 'hotmt').length], ['mt', '🛠️ תחזוקת HOT', users.filter(isMtU).length]].map(([k, l, n]) => `<button type="button" class="btn sm${uSel === k ? ' pri' : ''}" data-usel="${k}">${l} (${n})</button>`).join('')}<small style="color:var(--mut)">תחזוקת HOT = מסומני פיילוט + מנהלי תחזוקה. טכנאי חדש לפיילוט – מסמנים אותו מתוך "כולם"</small></div>` : '';   // 14.12 מנהל מחלקת תחזוקה (אחרי הרצת supabase_hot_dept.sql)
+  /* 1.1.27 חלוקה לפי מחלקות. מי שעובד בשתי מחלקות (פיילוט תחזוקה, מנהל תחזוקה) מופיע בשתיהן */
+  const isMtU = u => !!u.hot_mt || u.dept === 'hotmt', isVl = u => /^villa/.test(u.role || ''), isMg = u => u.role === 'admin' || u.role === 'manager';
+  const GR = { opt: ['אופטיקה', u => !isVl(u) && !isMg(u) && u.dept !== 'hotmt'], villa: ['וילות', isVl], mt: ['תחזוקת HOT', u => isMtU(u) && !isVl(u)], mgr: ['מנהלים', isMg], all: ['כולם', () => true] };
+  if (!GR[uSel]) uSel = deptOf() === 'hotmt' ? 'mt' : 'opt';
+  const inG = (...k) => k.includes(uSel) || uSel === 'all';   // אילו עמודות שייכות לקבוצה
+  const nmU = u => u.full_name || u.contractor_name || u.email || '';
+  const shownU = users.filter(GR[uSel][1]).sort((a, b) => nmU(a).localeCompare(nmU(b), 'he'));
+  const uTabs = `<div class="u-bar">${Object.entries(GR).map(([k, [l, f]]) => `<button type="button" class="btn sm${uSel === k ? ' pri' : ''}" data-usel="${k}">${l} (${users.filter(f).length})</button>`).join('')}<input id="u-q" type="search" placeholder="חיפוש לפי שם או אימייל" aria-label="חיפוש משתמש" value="${esc(uQ)}"></div>
+    ${uSel === 'mt' ? '<small class="u-note">כאן מופיעים טכנאי הפיילוט ומנהלי התחזוקה. כדי לצרף טכנאי לפיילוט, מסמנים אותו במחלקת אופטיקה.</small>' : uSel === 'villa' ? '<small class="u-note">גיא מנהל את המשתמשים האלה גם בעצמו, במסך המשתמשים של הוילות.</small>' : ''}<div id="u-none"></div>`;
   const deptSel = u => `<select data-dept="${esc(u.id)}"${u.id === userId ? ' disabled title="לא ניתן לשנות לעצמך"' : ''}><option value="">הכל</option><option value="hotmt"${u.dept === 'hotmt' ? ' selected' : ''}>תחזוקת HOT בלבד</option></select>`;   // 14.12 פיילוט תחזוקת HOT (אחרי הרצת supabase_hot_pilot.sql)
   const langSel = u => `<select data-lang="${esc(u.id)}"><option value="he"${u.lang !== 'ru' ? ' selected' : ''}>עברית</option><option value="ru"${u.lang === 'ru' ? ' selected' : ''}>Русский</option></select>`;
   const opts = cur => Object.entries(ROLE_LABELS).map(([k, l]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${l}</option>`).join('');
@@ -2925,36 +2900,44 @@ async function renderUsers() {
         ${m ? `<span class="role-pill">${esc(m.full_name || m.contractor_name || m.email || '')}</span>` : '<span style="color:var(--mut);font-size:12px">לא נמצא משתמש תואם</span>'}
         <span style="margin-inline-start:auto;display:flex;gap:6px">${m ? `<button class="btn sm pri" data-rq-reset="${esc(q.id)}" data-uid="${esc(m.id)}">אפס סיסמה</button>` : ''}<button class="btn sm" data-rq-done="${esc(q.id)}">סמן כטופל</button></span></div>`; }).join('')}
     </div>` : ''}
-    <div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-sm)">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>➕ פתיחת משתמש חדש</b><button class="btn sm" id="nu-export" style="margin-inline-start:auto" title="קובץ אקסל/CSV עם כל המשתמשים (בלי סיסמאות)">⬇ ייצוא רשימת משתמשים</button></div>
+    <details class="u-new"><summary>+ פתיחת משתמש חדש</summary>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <input id="nu-email" type="email" dir="ltr" placeholder="אימייל" style="flex:2 1 200px">
         <input id="nu-pass" type="text" dir="ltr" placeholder="סיסמה (לפחות 8 תווים)" style="flex:1 1 160px">
         <button class="btn pri" id="nu-add">צור משתמש</button>
       </div>
-      <small style="color:var(--mut)">המשתמש נוצר כ"קבלן" וללא גישה לדיווחים עד שתגדיר לו תפקיד / שם קבלן כאן למטה.</small>
-    </div>
+      <small style="color:var(--mut)">המשתמש נוצר כ"קבלן" במחלקת אופטיקה, וללא גישה לדיווחים עד שתגדיר לו שם קבלן בטבלה.</small>
+    </details>
     ${uTabs}<div style="overflow-x:auto"><table class="work-table">
-      <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>תפקיד</th><th>שם קבלן (כפי שמופיע בדיווחים)</th>${hasLang ? '<th>שפת אפליקציה</th>' : ''}${hasTm ? '<th>מנהל צוות</th>' : ''}${hasHot ? '<th>פיילוט תחזוקת HOT</th>' : ''}${hasDept ? '<th>אתר ניהול – מחלקה</th>' : ''}<th></th></tr></thead>
-      <tbody>${shownU.map(u => `<tr>
+      <thead><tr><th>אימייל</th><th>שם מלא (לברכה)</th><th>תפקיד</th>${inG('opt', 'mt', 'mgr') ? '<th>שם קבלן (כפי שמופיע בדיווחים)</th>' : ''}${hasLang && inG('opt', 'mt') ? '<th>שפת אפליקציה</th>' : ''}${hasTm && inG('opt') ? '<th>מנהל צוות</th>' : ''}${hasHot && inG('opt', 'mt') ? '<th>פיילוט תחזוקת HOT</th>' : ''}${hasDept && inG('mgr', 'mt') ? '<th>אתר ניהול – מחלקה</th>' : ''}<th></th></tr></thead>
+      <tbody>${shownU.map(u => `<tr data-us="${esc([u.email, u.full_name, u.contractor_name].filter(Boolean).join(' ').toLowerCase())}">
         <td style="direction:ltr;text-align:right">${esc(u.email || '')}${u.id === userId ? ' <span class="role-pill">אתה</span>' : ''}</td>
         <td><input data-fn="${esc(u.id)}" value="${esc(u.full_name || '')}" placeholder="שם להצגה בברכה"></td>
         <td><select data-role="${esc(u.id)}"${u.id === userId ? ' disabled title="לא ניתן לשנות את התפקיד של עצמך"' : ''}>${opts(u.role)}</select></td>
-        <td><input data-cn="${esc(u.id)}" value="${esc(u.contractor_name || '')}" placeholder="רק לתפקיד קבלן"></td>
-        ${hasLang ? `<td>${langSel(u)}</td>` : ''}
-        ${hasTm ? `<td>${tmSel(u)}</td>` : ''}
-        ${hasHot ? `<td style="text-align:center"><input type="checkbox" data-hot="${esc(u.id)}"${u.hot_mt ? ' checked' : ''} style="width:20px;height:20px"></td>` : ''}
-        ${hasDept ? `<td>${deptSel(u)}</td>` : ''}
+        ${inG('opt', 'mt', 'mgr') ? `<td><input data-cn="${esc(u.id)}" value="${esc(u.contractor_name || '')}" placeholder="רק לתפקיד קבלן"></td>` : ''}
+        ${hasLang && inG('opt', 'mt') ? `<td>${langSel(u)}</td>` : ''}
+        ${hasTm && inG('opt') ? `<td>${tmSel(u)}</td>` : ''}
+        ${hasHot && inG('opt', 'mt') ? `<td style="text-align:center"><input type="checkbox" data-hot="${esc(u.id)}"${u.hot_mt ? ' checked' : ''} style="width:20px;height:20px"></td>` : ''}
+        ${hasDept && inG('mgr', 'mt') ? `<td>${deptSel(u)}</td>` : ''}
         <td style="white-space:nowrap"><button class="btn sm pri" data-save="${esc(u.id)}">שמירה</button> <button class="btn sm" data-pw="${esc(u.id)}" data-em="${esc(u.email || '')}" title="קביעת סיסמה חדשה ואימות המשתמש">איפוס סיסמה</button>${u.id !== userId && u.role !== 'admin' ? ` <button class="btn sm bad" style="background:var(--bad);color:#fff;border-color:var(--bad)" data-del="${esc(u.id)}" data-em="${esc(u.email || '')}" title="מחיקת המשתמש (הדיווחים שלו נשארים)">מחיקה</button>` : ''}</td>
       </tr>`).join('')}</tbody>
-    </table></div>`;
+    </table></div>
+    <div class="u-foot"><button class="btn sm" id="nu-export" title="קובץ אקסל/CSV עם כל המשתמשים (בלי סיסמאות)">ייצוא רשימת משתמשים</button></div>`;
+  const uFind = () => {
+    const q = uQ.trim().toLowerCase(), rs = [...document.querySelectorAll('#list tr[data-us]')]; let n = 0;
+    rs.forEach(t => { const on = !q || t.dataset.us.includes(q); t.style.display = on ? '' : 'none'; if (on) n++; });
+    const all = q ? users.filter(u => [u.email, u.full_name, u.contractor_name].filter(Boolean).join(' ').toLowerCase().includes(q)).length : 0, x = $('#u-none'); if (!x) return;
+    x.innerHTML = q && !n ? `<div class="msg">אין תוצאה בקבוצה הזו.${all ? ` <button type="button" class="btn sm" id="u-all">${all === 1 ? 'נמצא משתמש אחד' : 'נמצאו ' + all} בקבוצה אחרת – הצג</button>` : ''}</div>` : '';
+    if ($('#u-all')) $('#u-all').onclick = () => { uSel = 'all'; renderUsers(); };
+  };
+  $('#u-q').oninput = e => { uQ = e.target.value; uFind(); }; uFind();
 
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
     const id = b.dataset.save;
     const role = document.querySelector(`[data-role="${id}"]`).value;
-    const cn = document.querySelector(`[data-cn="${id}"]`).value.trim();
+    const cnEl = document.querySelector(`[data-cn="${id}"]`), cn = cnEl ? cnEl.value.trim() : '';
     const fnEl = document.querySelector(`[data-fn="${id}"]`);
-    const body = { role, contractor_name: cn || null };
+    const body = { role }; if (cnEl) body.contractor_name = cn || null;   // עמודה שלא מוצגת בקבוצה לא נשלחת, ולכן לא נמחקת
     if (fnEl) body.full_name = fnEl.value.trim() || null;
     const lgEl = document.querySelector(`[data-lang="${id}"]`);
     if (lgEl) body.lang = lgEl.value === 'ru' ? 'ru' : 'he';
@@ -3007,7 +2990,7 @@ async function renderUsers() {
     // קודם: פונקציית create-user (בלי מייל, בלי מגבלת מיילים). אם עוד לא הועלתה – ממשיכים בדרך הישנה.
     let fr = null, fj = {};
     try { fr = await api(`${SB}/functions/v1/create-user`, { method: 'POST', body: JSON.stringify({ email, password }) }); fj = await fr.json().catch(() => ({})); } catch (e) { fr = null; }
-    if (fr && fr.ok && fj.ok) { addBtn.disabled = false; showToast('המשתמש נוצר ואומת – אפשר להתחבר מיד'); setTimeout(renderUsers, 900); return; }
+    if (fr && fr.ok && fj.ok) { addBtn.disabled = false; showToast('המשתמש נוצר ואומת – אפשר להתחבר מיד'); uSel = 'opt'; uQ = email; setTimeout(renderUsers, 900); return; }
     if (fr && (fr.status === 400 || fr.status === 403) && fj.error) { addBtn.disabled = false; dlg({ title: 'יצירת המשתמש נכשלה', text: fj.error, ok: 'הבנתי', noCancel: true }); return; }
     addBtn.disabled = false;
     const res = await fetch(`${SB}/auth/v1/signup`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
@@ -3021,7 +3004,7 @@ async function renderUsers() {
     let conf = false;
     if (nid) { try { conf = (await api(`${SB}/rest/v1/rpc/admin_confirm_user`, { method: 'POST', body: JSON.stringify({ target: nid }) })).ok; } catch (e) {} }
     showToast(conf ? 'המשתמש נוצר ואומת – אפשר להתחבר מיד' : 'המשתמש נוצר. אם הכניסה נכשלת – הרץ את supabase_user_admin.sql ולחץ "איפוס סיסמה".');
-    setTimeout(renderUsers, 900);
+    uSel = 'opt'; uQ = email; setTimeout(renderUsers, 900);
   };
 }
 
@@ -4545,7 +4528,7 @@ async function editCompany(id) {
   refresh();
   if ($('#modal') && $('#modal').classList.contains('open')) openDetail(id);
 }
-/* 31.12 מנהלים: הוספה, החלפה או הסרה של שותף בדיווח שכבר נשלח (כשהטכנאי שכח). הפק״ע מתחלקת חצי-חצי. נרשם ביומן הפעולות */
+/* 31.12 מנהלים: הוספה, החלפה או הסרה של שותף בדיווח שכבר נשלח (כשהטכנאי שכח). הפק״ע מתחלקת חצי-חצי */
 async function editPartner(id) {
   const r = reports.find(x => x.report_id === id); if (!r || !canApprove()) return;
   let list = [];
@@ -4930,15 +4913,18 @@ setInterval(() => { if (document.visibilityState === 'visible') { checkMsgs(); u
 /* ===== הודעות: מסך שליחה (מנהל) + חלון קופץ למקבלים ===== */
 var AUD_LABELS = { all: 'כולם', contractor: 'טכנאי שטח (קבלנים)', staff: 'משתמשי ניהול', user: 'טכנאי / משתמש מסוים' };
 function nl2br(t) { return esc(t).replace(/\n/g, '<br>'); }
+/* 1.1.27 הודעות שהאתר שולח לבד על סידור או שיבוץ לא מוצגות במסך ההודעות. הן נשלחות לטכנאי כרגיל, והמעקב עליהן במסך השיבוצים */
+const AUTO_MSG = ['📅 סידור עבודה', '🚨 שיבוץ עבודה'];
 async function renderMsgs() {
   $('#list').innerHTML = '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(3) + '</div>';
-  const [ra, rr, rp] = await Promise.all([
-    api(`${SB}/rest/v1/announcements?select=*&order=created_at.desc&limit=50`),
+  let [ra, rr, rp] = await Promise.all([
+    api(`${SB}/rest/v1/announcements?select=*&or=${encodeURIComponent('(title.is.null,and(title.not.like.' + AUTO_MSG[0] + '*,title.not.like.' + AUTO_MSG[1] + '*))')}&order=created_at.desc&limit=50`),
     pageAll('announcement_reads?select=announcement_id,user_id,read_at&order=announcement_id.asc,user_id.asc').then(j => ({ ok: true, json: async () => j }), () => ({ ok: false })),
     api(`${SB}/rest/v1/profiles?select=id,email,full_name,role,contractor_name`)
   ]);
+  if (!ra.ok) ra = await api(`${SB}/rest/v1/announcements?select=*&order=created_at.desc&limit=200`);   // אם הסינון בשרת לא עבר – מסננים כאן
   if (!ra.ok) { $('#list').innerHTML = '<div class="err">לא ניתן לטעון הודעות. ודא שהרצת את supabase_announcements.sql.</div>'; return; }
-  const anns = await ra.json(), reads = rr.ok ? await rr.json() : [], profs = rp.ok ? await rp.json() : [];
+  const anns = (await ra.json()).filter(a => !AUTO_MSG.some(t => String(a.title || '').startsWith(t))), reads = rr.ok ? await rr.json() : [], profs = rp.ok ? await rp.json() : [];
   const nameOf = u => u.full_name || u.contractor_name || u.email || '';
   const inAud = (a, u) => a.audience === 'user' ? u.id === a.target_user : (a.audience === 'all' || (a.audience === 'contractor' && u.role === 'contractor') || (a.audience === 'staff' && (u.role === 'admin' || u.role === 'manager')));
   $('#list').innerHTML = `
@@ -4965,7 +4951,7 @@ async function renderMsgs() {
         <details><summary style="cursor:pointer;color:var(--mut);font-size:13px">נקראה ע״י ${got.length} מתוך ${aud.length}</summary>
           <div style="font-size:13px;margin-top:6px"><b>קראו:</b> ${got.length ? got.map(u => esc(nameOf(u))).join(', ') : '—'}<br><b>עדיין לא:</b> ${not.length ? not.map(u => esc(nameOf(u))).join(', ') : '—'}</div></details>
       </div>`;
-    }).join('') : '<div class="empty">עדיין לא נשלחו הודעות</div>'}`;
+    }).join('') : '<div class="empty">עדיין לא נשלחו הודעות. סידורי עבודה ושיבוצים מופיעים במסך השיבוצים.</div>'}`;
   $('#mg-a').onchange = () => { $('#mg-u').style.display = $('#mg-a').value === 'user' ? '' : 'none'; };
   $('#mg-send').onclick = async () => {
     const body = $('#mg-b').value.trim(), title = $('#mg-t').value.trim(), audience = $('#mg-a').value;
@@ -6010,6 +5996,15 @@ html.dark .ed-box,.dark .ed-box{background:#3a2604;border-color:#b45309;color:#f
 .htk-grid input,.htk-grid select{width:100%;box-sizing:border-box}
 .htk-tbl td,.htk-tbl th{white-space:nowrap}
 .htk-tbl tr.bad td{background:rgba(220,38,38,.06)}
+/* 1.1.27 שדות אחידים במסכי משתמשים והודעות, במקום המראה הגולמי של הדפדפן */
+#u-q,.u-new input,#mg-t,#mg-a,#mg-u,#mg-b,.jbh-bar input,tr[data-us] input:not([type=checkbox]),tr[data-us] select{background:var(--card-alt);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit;font-size:14px;min-height:36px;box-sizing:border-box}
+#u-q:focus,.u-new input:focus,#mg-t:focus,#mg-b:focus,tr[data-us] input:focus,tr[data-us] select:focus{outline:2px solid var(--pri);outline-offset:1px}
+tr[data-us] input:not([type=checkbox]){width:100%;min-width:110px}tr[data-us] select{width:100%;min-width:92px;padding-inline:8px}tr[data-us] td{padding:7px 6px}tr[data-us] td:last-child .btn{margin:2px 0}
+.log-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}.log-h h3{margin:0 0 4px}.log-h small,.u-note{color:var(--mut)}
+.log-t{width:100%;border-collapse:collapse;font-size:13px}.log-t th{text-align:right;padding:6px}.log-t td{padding:8px 6px;border-top:1px solid var(--line)}
+.u-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.u-bar #u-q{margin-inline-start:auto;flex:0 1 260px;min-width:170px}.u-note{display:block;margin-bottom:10px}.u-foot{margin-top:12px}
+.u-new{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:14px}.u-new>summary{cursor:pointer;font-weight:700}
+#jb-histc>summary{cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#jb-histc>summary small,.jbh-sum{color:var(--mut)}.jbh-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 10px}.jbh-sum{margin-bottom:8px;font-size:14px}
 .hfx{display:block;font-size:11.5px;font-weight:600;color:var(--mut);white-space:nowrap}
 .htk-tbl tr.dup td{background:rgba(234,179,8,.10)}
 .htk-st{font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;display:inline-block}
@@ -6486,6 +6481,46 @@ async function jbFetch() {
   jbAccNotify(jbJobs.filter(j => j.accepted_at && (j.status === 'accepted' || j.status === 'done')).map(j => ({ key: 'j' + j.id + j.accepted_at, to: j.assigned_to, what: `את השיבוץ ב${[j.address, j.house, j.city].filter(Boolean).join(' ')}` })));
   return '';
 }
+/* 1.1.27 מי ראה את הודעת הסידור (לחץ "קראתי"). רק מנהל מערכת רשאי לקרוא את זה מהשרת; אצל מנהל אחר נשאר "עוד לא אישר" */
+let plSeen = null;
+async function plSeenLoad() {
+  if (userRole !== 'admin') return;
+  try {
+    const from = new Date(Date.now() - 21 * 864e5).toISOString();
+    const a = await api(`${SB}/rest/v1/announcements?select=id,target_user,created_at&audience=eq.user&title=like.${encodeURIComponent(AUTO_MSG[0])}*&created_at=gte.${from}&order=created_at.desc&limit=300`); if (!a.ok) return;
+    const A = await a.json(), rd = new Set();
+    for (let k = 0; k < A.length; k += 80) { const r = await api(`${SB}/rest/v1/announcement_reads?select=announcement_id&announcement_id=in.(${A.slice(k, k + 80).map(x => x.id).join(',')})`); if (!r.ok) return; (await r.json()).forEach(x => rd.add(String(x.announcement_id))); }
+    plSeen = A.map(x => ({ u: x.target_user, t: Date.parse(x.created_at), ok: rd.has(String(x.id)) }));
+  } catch (e) {}
+}
+// ההודעה של הסידור נשלחת מיד אחרי שהמשימות נשמרות: מחפשים הודעה לאותו טכנאי שנשלחה עד 10 דקות אחרי אחת מהן
+const plSaw = (uid, jobs) => { if (!plSeen) return null; const m = plSeen.filter(x => x.u === uid && jobs.some(j => { const d = x.t - Date.parse(j.created_at); return d > -60e3 && d < 600e3; })); return m.length ? m.some(x => x.ok) : null; };
+/* 1.1.27 משימות שבוצעו, לפי יום הביצוע. סגור כברירת מחדל; נטען מהשרת רק כשפותחים */
+const jbHist = { open: false, day: '' };
+const jbDayPlus = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toLocaleDateString('sv-SE'); };
+async function jbHistPaint() {
+  const box = $('#jb-hist'); if (!box) return;
+  const today = new Date().toLocaleDateString('sv-SE'); if (!jbHist.day) jbHist.day = jbDayPlus(today, -1);
+  const d = jbHist.day;
+  box.innerHTML = '<div class="msg">טוען…</div>'; $('#jbh-n').disabled = d >= today; $('#jbh-d').value = d;
+  let L = null;
+  try { const r = await api(`${SB}/rest/v1/jobs?select=*&status=eq.done&done_at=gte.${encodeURIComponent(new Date(d + 'T00:00:00').toISOString())}&done_at=lt.${encodeURIComponent(new Date(jbDayPlus(d, 1) + 'T00:00:00').toISOString())}&order=done_at.asc&limit=500`); if (r.ok) L = await r.json(); } catch (e) {}
+  if (!$('#jb-hist') || d !== jbHist.day) return;
+  if (!L) { box.innerHTML = '<div class="msg">המשימות לא נטענו. בדוק חיבור לאינטרנט.</div>'; return; }
+  const T = Object.fromEntries((jbTechs || []).map(u => [u.id, u])), by = new Map();
+  L.forEach(j => { const n = jbName(T[j.assigned_to]); if (!by.has(n)) by.set(n, []); by.get(n).push(j); });
+  box.innerHTML = L.length ? `<div class="jbh-sum">${L.length === 1 ? 'משימה אחת בוצעה' : L.length + ' משימות בוצעו'}</div>` + [...by].sort((a, b) => a[0].localeCompare(b[0], 'he')).map(([n, A]) => `<div class="pl-tech"><div class="pl-th"><b>${esc(n)}</b><span class="pl-st">${A.length}</span></div>${A.map(j => {
+    const rep = j.report_id && allReports.some(r => r.report_id === j.report_id);
+    return `<div class="pl-it done"><span class="n">✓</span><div class="pl-tx"><b>${esc([[j.address, j.house].filter(Boolean).join(' '), j.city].filter(Boolean).join(', ') || '—')}</b><small>${esc([j.urgent === false ? (j.planned_date && j.planned_date !== d ? 'תוכנן ל-' + dmy(j.planned_date) : 'סידור עבודה') : 'שיבוץ דחוף', j.company, j.work_type, j.fault_type, j.project, j.ticket ? 'טיקט ' + j.ticket : ''].filter(Boolean).join(' · '))} · בוצע ב-${new Date(j.done_at).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</small></div>${rep ? `<button type="button" class="btn sm" onclick="openDetail('${esc(j.report_id)}')">פתיחת הדיווח</button>` : ''}</div>`; }).join('')}</div>`).join('')
+    : `<div class="msg">לא בוצעו משימות ב-${dmy(d)}.</div>`;
+}
+function jbHistBind() {
+  const dt = $('#jb-histc'); if (!dt) return;
+  const go = d => { const t = new Date().toLocaleDateString('sv-SE'); if (!d || d > t) d = t; jbHist.day = d; jbHistPaint(); };
+  dt.ontoggle = () => { jbHist.open = dt.open; if (dt.open) jbHistPaint(); };
+  $('#jbh-p').onclick = () => go(jbDayPlus(jbHist.day, -1)); $('#jbh-n').onclick = () => go(jbDayPlus(jbHist.day, 1)); $('#jbh-d').onchange = e => go(e.target.value);
+  if (jbHist.open) dt.open = true;
+}
 async function jbHotAcc() {
   try {
     const r = await api(`${SB}/rest/v1/hot_tasks?select=id,ticket,assigned_to,accepted_at&status=eq.open&accepted_at=not.is.null&limit=500`);
@@ -6522,7 +6557,7 @@ async function renderJobs() {
   if (view !== 'jobs') return;
   jbsBadgeSet();
   if (jbTimer) clearInterval(jbTimer);
-  jbTimer = setInterval(async () => { if (view !== 'jobs') { clearInterval(jbTimer); jbTimer = null; return; } if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; await jbFetch(); jbsBadgeSet(); jbPaintList(); if (typeof plPaintList === 'function') { plPaintList(); plPull(); } }, 30000);
+  jbTimer = setInterval(async () => { if (view !== 'jobs') { clearInterval(jbTimer); jbTimer = null; return; } if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; await jbFetch(); await plSeenLoad(); if (view !== 'jobs') return; jbsBadgeSet(); jbPaintList(); if (typeof plPaintList === 'function') { plPaintList(); plPull(); } }, 30000);
   if (!jbCo) jbCo = jbCos()[0];
   const { projects, cities } = coOpts();
   const late = jbJobs.filter(jbLate).length, nSent = jbJobs.filter(j => j.status === 'sent').length, nAcc = jbJobs.filter(j => j.status === 'accepted').length;
@@ -6563,8 +6598,12 @@ async function renderJobs() {
       <div class="htk-head"><b style="font-size:16px">📋 שיבוצים</b>
         <div class="htk-tabs" id="jb-tabs"></div></div>
       <div id="jb-list"></div>
-    </div>`;
-  jbPaintList();
+    </div>
+    <details class="htk-card" id="jb-histc"><summary><b>✓ משימות שבוצעו</b><small>לפי יום הביצוע, סידורים ושיבוצים יחד</small></summary>
+      <div class="jbh-bar"><button type="button" class="btn sm" id="jbh-p">היום הקודם</button><input type="date" id="jbh-d" aria-label="יום הביצוע"><button type="button" class="btn sm" id="jbh-n">היום הבא</button></div>
+      <div id="jb-hist"></div></details>`;
+  jbPaintList(); jbHistBind();
+  plSeenLoad().then(() => { if (view === 'jobs' && typeof plPaintList === 'function') plPaintList(); });
   if (typeof plPaint === 'function') plPaint();   // 20.12 סידור עבודה מראש
   document.querySelectorAll('[data-jco]').forEach(b => b.onclick = () => {
     jbCo = b.dataset.jco;
@@ -6956,7 +6995,7 @@ async function plSend() {
       : days.flatMap((d, k) => [...(k ? [''] : []), `${plDmy(d)}:`, ...L.filter(j => j.planned_date === d).map(lineOf)]);
     const title = days.length === 1 ? `📅 סידור עבודה ל${plDmy(days[0])} · ${L.length} משימות` : `📅 סידור עבודה ל-${days.length} ימים · ${L.length} משימות`;
     try {
-      const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ title, body: [...lines, '', 'הסידור מחכה לך במסך הבית – סמן ✓ על כל משימה שביצעת.'].join('\n'), audience: 'user', target_user: uid }) });
+      const d = await api(`${SB}/rest/v1/announcements`, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ title, body: [...lines, '', 'הסידור מחכה לך במסך הבית. כל משימה נסגרת כששולחים עליה דיווח.'].join('\n'), audience: 'user', target_user: uid }) });
       if (d.ok) { const a = (await d.json())[0]; const pr = await api(`${SB}/functions/v1/send-push`, { method: 'POST', body: JSON.stringify({ announcement_id: a.id }) }); if (pr.ok) pushed++; }
     } catch (e) {}
   }
@@ -7010,7 +7049,7 @@ function plPaintList() {
   box.innerHTML = `${plSel.size ? `<div class="pl-selbar"><b>☑️ ${plSel.size} משימות סומנו</b><button class="btn sm bad" id="pl-seldel">🗑️ מחק את המסומנות</button><button class="btn sm" id="pl-selclr">בטל סימון</button></div>` : ''}<div class="pl-days">${days.slice(-14).map(d => { const n = jbPlan.filter(j => j.planned_date === d && j.status !== 'cancelled'), dn = n.filter(j => j.status === 'done').length;
       return `<button class="btn sm${d === plDay ? ' pri' : ''}" data-pday="${d}">${plDmy(d)}${d === today ? ' (היום)' : ''} · ${dn}/${n.length}</button>`; }).join('')}</div>
     ${Object.keys(by).map(id => { const A = by[id].sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0)), act = jbPlan.filter(j => j.status !== 'cancelled' && j.planned_date === plDay && j.assigned_to === id), dn = act.filter(j => j.status === 'done').length, acc = act.some(j => j.accepted_at);
-      return `<div class="pl-tech"><div class="pl-th"><b>👷 ${esc(jbName(techBy[id]))}</b><span class="pl-st ${acc ? 'accepted' : ''}">${acc ? '✋ קיבל את הסידור' : 'עוד לא אישר'}</span>
+      return `<div class="pl-tech"><div class="pl-th"><b>👷 ${esc(jbName(techBy[id]))}</b><span class="pl-st ${acc ? 'accepted' : ''}">${acc ? '✋ קיבל את הסידור' : (w => w ? '👁 ראה, עוד לא אישר' : w === false ? 'עוד לא ראה' : 'עוד לא אישר')(plSaw(id, act))}</span>
           <div class="pl-bar"><i style="width:${act.length ? Math.round(dn * 100 / act.length) : 0}%"></i></div><b>${dn}/${act.length} בוצעו</b>
           ${act.some(isOpen) ? `<label class="pl-ck" title="סמן את כל הפתוחות של הטכנאי ביום הזה"><input type="checkbox" data-pselall="${esc(id)}"${act.filter(isOpen).every(j => plSel.has(j.id)) ? ' checked' : ''}> סמן הכל</label>` : ''}</div>
         ${A.map(j => `<div class="pl-it ${esc(j.status)}${plSel.has(j.id) ? ' sel' : ''}">${isOpen(j) ? `<input type="checkbox" class="pl-cb" data-psel="${esc(j.id)}"${plSel.has(j.id) ? ' checked' : ''} title="סמן למחיקה">` : ''}<span class="n">${j.status === 'done' ? '✓' : esc(j.sort_order || '')}</span>
@@ -7403,7 +7442,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
   // מסך משתמשים: מי מורשה לסגור יום (רק מנהל מערכת מסמן)
   const oUsers = renderUsers; renderUsers = async function () {
     await oUsers.apply(this, arguments);
-    if (view !== 'users' || userRole !== 'admin' || state !== 'ok') return;
+    if (view !== 'users' || userRole !== 'admin' || state !== 'ok' || uSel === 'opt' || uSel === 'villa') return;   // העמודה שייכת רק למנהלים
     try {
       const r = await api(`${SB}/rest/v1/profiles?select=id,role,day_closer`); if (!r.ok) return;
       const m = new Map((await r.json()).map(u => [u.id, u])), T = document.querySelector('#list table.work-table'); if (!T || T.querySelector('.hd-th')) return;
