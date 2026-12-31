@@ -2139,6 +2139,7 @@ function renderShell(extra = '') {
       ${extra}
       ${deptOf() === 'hotmt' ? `<div class="mt-banner">🛠️ מחלקת תחזוקת HOT – מוצגים רק דיווחי תחזוקה</div>` : ''}
       <div class="stats" id="stats"></div>
+      <div class="strip" id="strip"><div class="strip-in" id="strip-in"></div></div>
       <div class="controls-card">
         <div class="search-wrap">
           <input class="search" id="q" placeholder="חיפוש חכם: קבלן, פרויקט, עיר, כתובת, חברה, סעיף עבודה או מזהה דיווח..." value="${esc(query)}">
@@ -2291,7 +2292,7 @@ function _refreshInner() {
         <small>${gpsPct}% כיסוי מיקום מאומת</small></div>
     </div>`;
 
-  paintPend(); paintRep(); if (window._paintDay) window._paintDay();
+  paintPend(); paintRep(); if (window._paintDay) window._paintDay(); paintStrip();
   const chipDefs = [['חיפוש', query, () => { query = ''; }], ['חברה', fCompany, () => { fCompany = ''; }], [isMtView() ? 'מתחם' : 'פרויקט', fProject, () => { fProject = ''; }], ['קבלן', fContractor, () => { fContractor = ''; }], ['עיר', fCity, () => { fCity = ''; }], ['מתאריך', fFrom, () => { fFrom = ''; }], ['עד', fTo, () => { fTo = ''; }], ['סטטוס', fStatus === 'pending' ? 'ממתינים לאישור' : fStatus === 'rejected' ? 'לא אושרו' : fStatus === 'approved' ? 'אושרו' : fStatus, () => { fStatus = ''; }], ['שמירה בשרת', fSaved === 'no' ? 'טרם נשמרו' : fSaved === 'yes' ? 'נשמרו' : '', () => { fSaved = ''; }]].filter(c => c[1]);
   const chipBox = $('#chips');
   if (chipBox) {
@@ -2377,6 +2378,28 @@ function showRep() {
   ov.querySelector('[data-ok]').onclick = done; ov.onclick = e => { if (e.target === ov) done(); };
   setTimeout(() => ov.querySelector('[data-ok]').focus(), 30);
 }
+/* 31.12 פס דק בגלילה (ניסיון): אותם מספרים וכפתורים של ארבעת הריבועים בשורה אחת, קבועה מתחת לכותרת.
+   כשהפילטרים קבועים (מסך רחב) נשארת מהם רק שורת הפילטרים. החיפוש, התוויות ו"לא אושרו / טרם נשמרו" חוזרים בראש הדף. לא בטלפון */
+function paintStrip() {
+  const el = document.getElementById('strip-in'); if (!el) return;
+  const tx = (b, q) => { const x = b.querySelector(q); return x ? x.innerHTML : ''; };
+  el.innerHTML = [...document.querySelectorAll('#stats .stat')].map((b, i) => {
+    const go = b.querySelector('button'), sm = i === 0 ? '' : b.id === 'rep-box' ? tx(b, 'small') : '';
+    return `<div class="si"><span>${tx(b, '.k-label')}</span><b class="${b.querySelector('.pend-ok') ? 'ok' : ''}">${tx(b, 'b')}</b>${sm ? `<span>${sm}</span>` : ''}${go ? `<button type="button" class="${go.className}" data-go="${go.id}">${go.innerHTML}</button>` : ''}</div>`;
+  }).join('') + `<button type="button" class="btn si-q${query ? ' on' : ''}" title="${query ? 'חיפוש פעיל: ' + esc(query) : 'חזרה לחיפוש'}" aria-label="חזרה לחיפוש">${ic('search', 17)}</button>`;
+  el.querySelectorAll('[data-go]').forEach(x => x.onclick = () => { const t = document.getElementById(x.dataset.go); if (t) t.click(); });
+  el.querySelector('.si-q').onclick = () => { scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => { const q = $('#q'); if (q) q.focus({ preventScroll: true }); }, 450); };
+  stripSync();
+}
+function stripSync() {
+  const st = document.getElementById('strip'), cc = document.querySelector('.controls-card'), sx = document.getElementById('stats'); if (!st || !cc || !sx) return;
+  const hd = document.querySelector('header'), on = view === 'list' && innerWidth > 960 && !!hd && sx.getBoundingClientRect().bottom < hd.getBoundingClientRect().bottom;
+  if (on === st.classList.contains('on')) return;
+  const h0 = cc.offsetHeight; st.classList.toggle('on', on); cc.style.marginBottom = '';
+  const slim = on && getComputedStyle(cc).position === 'sticky'; cc.classList.toggle('slim', slim);
+  if (slim) cc.style.marginBottom = (parseFloat(getComputedStyle(cc).marginBottom) + h0 - cc.offsetHeight) + 'px';   // שומר על גובה הדף, שהרשימה לא תקפוץ
+}
+addEventListener('scroll', stripSync, { passive: true }); addEventListener('resize', () => { const st = document.getElementById('strip'), cc = document.querySelector('.controls-card'); if (st && cc && st.classList.contains('on')) { st.classList.remove('on'); cc.classList.remove('slim'); cc.style.marginBottom = ''; } stripSync(); });
 async function resetPw(id, em) {
   const v = await dlg({ title: 'איפוס סיסמה', text: 'סיסמה חדשה עבור ' + em + ' (לפחות 8 תווים). המשתמש יאומת אוטומטית ויוכל להתחבר מיד.', input: true, ok: 'עדכן סיסמה', cancel: 'ביטול' });
   if (v === null || v === undefined || v === false) return false;
@@ -7283,6 +7306,24 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 #stats .act .k-label { white-space: nowrap; }
 #stats .act .u { font-style: normal; font-size: .5em; font-weight: 700; letter-spacing: 0; }
 @media (min-width: 961px) and (max-width: 1440px) { #stats .act { gap: 8px 6px; align-content: center; } #stats .act .k-label { font-size: 12.5px; } #stats .act .btn { padding: 7px 10px; font-size: 12.5px; flex: 1 1 100%; justify-content: center; } }
+/* פס דק בגלילה */
+.strip { position: sticky; top: var(--hh); height: 0; z-index: 21; }
+.strip-in { display: none; }
+.strip.on .strip-in { display: flex; align-items: center; gap: 0; height: 50px; padding: 0 14px; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; box-shadow: var(--shadow-md); }
+.si { display: flex; align-items: center; gap: 7px; flex: 1 1 auto; white-space: nowrap; font-size: 13px; color: var(--mut); font-weight: 600; padding-inline-start: 14px; border-inline-start: 1px solid var(--line); }
+.si:first-child { flex: 0 1 auto; padding-inline: 0 14px; border: 0; }
+.si b { font-size: 18px; font-weight: 800; color: var(--pri); }
+.si b.ok { font-size: 14px; color: var(--ok); }
+.si b .u { font-style: normal; font-size: .65em; }
+.strip .btn { padding: 5px 11px; font-size: 12.5px; min-height: 0; white-space: nowrap; }
+.strip .btn:not(.pri) { background: rgba(100,116,139,.12); color: var(--tx-sec); border-color: transparent; box-shadow: none; }
+.strip .si-q { padding: 6px 9px; }
+.strip .si-q.on { background: var(--pri-light); color: var(--pri); }
+.strip.on + .controls-card.slim { top: calc(var(--hh) + 49px) !important; border-top-left-radius: 0; border-top-right-radius: 0; border-top: 0; padding-top: 8px; padding-bottom: 10px; }
+.controls-card.slim .search-wrap, .controls-card.slim .view-chips, .controls-card.slim .chips { display: none; }
+.controls-card.slim .flt-row { margin-top: 0; }
+@media (min-width: 961px) and (max-width: 1250px) { .strip.on .strip-in { padding: 0 8px; } .si { font-size: 12px; gap: 4px; padding-inline-start: 7px; } .si:first-child { padding-inline-end: 7px; } .si b { font-size: 15px; } .strip .btn { padding: 4px 7px; font-size: 11.5px; }  }
+@media (min-width: 961px) and (max-width: 1150px) { .si b + span, .si:first-child { display: none; } .si:nth-child(2) { border: 0; padding-inline-start: 0; } }
 .rep-dlg { max-height: 86vh; display: flex; flex-direction: column; }
 .rep-l { overflow: auto; margin-bottom: 12px; }
 .rep-l h4 { margin: 12px 0 4px; font-size: 14px; color: var(--mut); }
