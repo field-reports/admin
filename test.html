@@ -1745,22 +1745,43 @@ function isCabAct(r) {
     return (id.cabWork || id.cab.length > 0) && L.some(l => joinV(l[1]) === 'כולל הפעלה');
   } catch (e) { return false; }
 }
+/* 31.12 IBC / UNIGAEA / RIMON: בעמודת "מספר" מוצג המיקום בשטח (גוב / עמוד / פילר + מספר). ב-HOT נשאר מספר הארונית / הקלוז׳ר בלבד */
+function spotOf(r) {
+  if (coKeyOf(r) === 'HOT' || isMtRep(r)) return [];
+  const L = linesOf(r).map(l => [String(l[0] || '').trim(), String(joinV(l[1]) || '').trim()]), out = [];
+  const g = re => (L.find(l => re.test(l[0]) && l[1] && l[1] !== '—') || [])[1] || '';
+  const add = (k, v) => { if (v && !out.some(o => o[0] === k && o[1] === v)) out.push([k, v]); };
+  L.forEach(([k, v]) => {
+    let m = /^מספר (גוב|עמוד|פילר|פעמון)$/.exec(k); if (m && v !== '—') add(m[1], v);
+    if (/^קלוז׳ר \d+$/.test(k) && (m = /מספר (גוב|עמוד):\s*([^·]+)/.exec(v))) add(m[1], m[2].trim());
+  });
+  if (!out.length) {   // אין מספר – מה שנבחר במיקום: חזית / עורף / LSB / PPC / פירוט "אחר"
+    const t = g(/^מיקום חיצוני$/) || g(/^סוג מיקום$/) || g(/^גוב, עמוד|^גוב או עמוד/) || g(/^מיקום ארונית$/);
+    add('', t === 'אחר' ? g(/^פירוט/) || t : t);
+  }
+  return out;
+}
 function unitCells(r, part) {
   try {
     const id = phIds(r), L = linesOf(r), out = [];
     const wt = String(r.work_type || '') + ' ' + L.filter(l => /^סוג עבודה$/.test(String(l[0] || '').trim())).map(l => joinV(l[1])).join(' ');
     const actOnly = /הפעלה בלבד|הפעלות/.test(wt), act = actOnly || L.some(l => joinV(l[1]) === 'כולל הפעלה');
-    const cell = (lbl, num) => `<div class="u-cell"><small>${lbl}</small><div class="val">${num ? esc(num) : '—'}</div></div>`;
+    const cell0 = (lbl, num) => `<div class="u-cell"><small>${lbl}</small><div class="val"${/[א-ת]/.test(num || '') ? ' style="direction:rtl"' : ''}>${num ? esc(num) : '—'}</div></div>`;
+    // המיקום בשטח: ליד מספר הארונית / הקלוז׳ר, ואם אין מספר כזה – במקומו (עם שם העבודה בכותרת)
+    const spot = spotOf(r), nums = spot.filter(x => x[0]);
+    const cell = (lbl, num) => num ? cell0(lbl, num) : spot.length ? spot.map(([k, v]) => cell0([lbl, k].filter(Boolean).join(' · '), v)).join('') : cell0(lbl, num);
     if (part === 'act') return cell('הפעלה', id.cab.join(', '));
     // 14.12 תחזוקת HOT: מספר הטיקט ראשון בשורה
     if (isMtRep(r)) { const tk = joinV((L.find(l => String(l[0] || '').trim() === "מס' טיקט") || [])[1]); if (tk) out.push(cell('טיקט', tk)); }
-    if (part === 'cab') return cell(id.cab.length > 1 ? 'ארוניות' : 'ארונית', id.cab.join(', '));
+    if (part === 'cab') return cell(id.cab.length > 1 ? 'ארוניות' : 'ארונית', id.cab.join(', ')) + (id.cab.length ? nums.map(([k, v]) => cell0(k, v)).join('') : '');
     if (id.cl.length) out.push(cell(id.cl.length > 1 ? 'קלוז׳רים' : 'קלוז׳ר', id.cl.join(', ')));
     if (actOnly) out.push(cell('הפעלה', id.cab.join(', ')));
     else {
       if (id.cab.length) out.push(cell((id.cab.length > 1 ? 'ארוניות' : 'ארונית') + (act ? ' + הפעלה' : ''), id.cab.join(', ')));
       else if (act) out.push(cell('הפעלה', ''));
     }
+    if (id.cab.length || id.cl.length) nums.forEach(([k, v]) => out.push(cell0(k, v)));
+    else if (!out.length && spot.length) out.push(cell(L.some(l => /^סוג קלוז׳ר$/.test(String(l[0] || '').trim())) ? 'קלוז׳ר' : id.cabWork ? 'ארונית' : '', ''));
     return out.join('') || '<div class="u-cell"><small>&nbsp;</small><div class="val" style="color:var(--mut)">—</div></div>';
   } catch (e) { return ''; }
 }
