@@ -7223,7 +7223,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
       put('lock', `HOT ${dm(k)} · נסגר ✓`, un(T.u), mv ? `${hp(mv)} ${mv === 1 ? 'עברה' : 'עברו'} ל-${dm(nx)}` : `${hm(c.closed_at)}${c.closed_name ? ' · ' + esc(c.closed_name) : ''}`, undo, `נסגר ב-${hm(c.closed_at)}${c.closed_name ? ' על ידי ' + c.closed_name : ''}. ${hp(T.a)}${T.no}. הפעלות חדשות נספרות ל-${dm(nx)}`);
     } else {
       const cr = ofDay(k).filter(r => shifted(r) !== r).length;
-      put('building', `HOT היום ${dm(k)}`, un(T.u), hp(T.a) + (cr ? ` · ${cr} מיום קודם` : ''), '<button type="button" class="btn" id="hd-close">🔒 סגירת יום</button>', `${hp(T.a)}${T.no}`);
+      put('building', `HOT היום ${dm(k)}`, un(T.u), hp(T.a) + (cr ? ` · ${cr} מיום קודם` : ''), '<button type="button" class="btn pri" id="hd-close">🔒 סגירת יום</button>', `${hp(T.a)}${T.no}`);
     }
     const g = id => document.getElementById(id);
     if (g('hd-close')) g('hd-close').onclick = closeDay;
