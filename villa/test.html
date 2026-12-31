@@ -222,7 +222,7 @@ async function jobFiles(files){
   }catch(e){console.error(e);toast('קריאת הקובץ נכשלה. בדוק שזה קובץ אקסל תקין')}finally{const b=$('#jup');if(b){b.disabled=false;b.textContent='טעינת קבצים'}}}
 
 async function jLoad(full){const d=JF.d;try{
-    if(!TM||full){const t=await rpc('villa_teams');if(t)TM=[...t.filter(x=>x.id!==me.id),{id:me.id,name:'אני, לבדיקה'}]}
+    if(!TM||full){const t=await rpc('villa_teams');if(t)TM=TEST?[...t.filter(x=>x.id!==me.id),{id:me.id,name:'אני, לבדיקה'}]:t}
     const r=await api('/rest/v1/villa_jobs?select=*&order=slot_from,city&limit=1000&work_date=eq.'+d);if(!r.ok){jErr=r.status===404?'סידור העבודה עוד לא הופעל בשרת. צריך להריץ ב-Supabase את הקובץ supabase_villa_update5.sql, ואז לרענן.':'הסידור לא נטען. בדוק חיבור לאינטרנט.';throw 0}jErr='';const j=await r.json();
     if(!JD||full){const q=await api('/rest/v1/villa_jobs?select=work_date&order=work_date.desc&limit=1000');if(q.ok){JD={};(await q.json()).forEach(x=>JD[x.work_date]=(JD[x.work_date]||0)+1)}}
     if(d!==JF.d)return;const ch=JSON.stringify(j)!==JSON.stringify(J);J=j;if(view!=='jobs')return;if(full)return jobsView(1);if(ch&&!document.querySelector('.ov')&&!/^(SELECT|INPUT)$/.test(document.activeElement?.tagName))jRows()
