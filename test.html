@@ -1776,6 +1776,9 @@ const closeOf = r => { const c = detOf(r).closeLoc; return c && typeof c === 'ob
 const closeFar = r => { const c = closeOf(r); return !!(c && c.lat != null && c.far); };
 const closeNone = r => { const c = closeOf(r); return !!(c && c.lat == null); };
 const closeKm = m => m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' מטר' : (m / 1000).toFixed(1) + ' ק״מ';
+/* דיווח שנשלח רחוק בלי מיקום מתמונה, מגרסה שעוד שמרה את מקום השליחה כנ.צ: לא מציגים אותו כמקום העבודה, והניווט לפי הכתובת */
+const gpsAway = r => { const g = gpsOf(r); return !!(g && g.source === 'save' && closeFar(r)); };
+const addrQ = r => encodeURIComponent([r.address, r.city].filter(Boolean).join(', '));
 const closeTxt = c => c.lat == null ? (c.err === 'denied' ? 'לא התקבל. הטכנאי לא אישר מיקום בטלפון.' : 'לא התקבל. הטלפון לא קלט מיקום.')
   : c.far ? 'הדיווח נשלח במרחק של כ-' + closeKm(c.m) + ' מהכתובת.' : c.m == null ? (c.key ? 'נשמר, אבל אין השוואה: הכתובת לא נמצאה במפה.' : 'נשמר, אבל ההשוואה לכתובת לא הושלמה.')
   : c.acc > 300 && c.m > 300 ? 'קליטת המיקום לא הייתה מדויקת, אי אפשר לקבוע.' : c.exact ? 'ליד כתובת העבודה.' : 'באזור הרחוב של העבודה.';
@@ -1814,7 +1817,7 @@ async function addCity(name) {
 }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-addcity]'); if (b && !b.disabled) { e.stopPropagation(); addCity(b.dataset.addcity); } }, true);
 const addCityBtn = c => canApprove() ? `<button type="button" class="btn sm" data-addcity="${esc(c)}">➕ הוסף את ${esc(c)} לרשימה</button>` : '';
-const gpsSrcLbl = g => !g ? '' : g.source === 'camera' ? 'מיקום מהצילום בשטח' : g.source === 'exif' ? 'מיקום מתוך התמונה' : g.source === 'save' ? 'מיקום ברגע השמירה – לא מאומת' : 'GPS מאומת';
+const gpsSrcLbl = g => !g ? '' : g.source === 'camera' ? 'מיקום מהצילום בשטח' : g.source === 'exif' ? 'מיקום מתוך התמונה' : g.source === 'address' ? 'לפי הכתובת שבפק״ע' : g.source === 'save' ? 'מיקום ברגע השמירה – לא מאומת' : 'GPS מאומת';
 /* 31.12 תגיות בשורת דיווח: שתי עמודות, עד 3 בכל אחת. ימין (tg-chk) – מה לבדוק: תמונות, מיקום, אזהרות. שמאל (tg-job) – מה העבודה: נערכה, ארונית / הפעלה, חברה.
    data-p = סדר החשיבות. מה שלא נכנס נספר ב-"+N" והפירוט בתוך הדיווח. "כתובת לא מאומתת" מופיעה רק בתוך הדיווח ובבקרת האיכות */
 const TG_C = { bad: 'background:rgba(220,38,38,.12);color:var(--bad,#dc2626)', warn: 'background:rgba(217,119,6,.14);color:#b45309', mut: 'background:rgba(100,116,139,.12);color:var(--tx-sec)' };
@@ -3012,7 +3015,8 @@ const sideActions = (r, part = '') => {
     </div>` : ''}
     <div class="side-ico">
       <button type="button" title="${part === 'cab' ? 'שמירה בשם – PDF ארון בלבד' : part === 'act' ? 'שמירה בשם – PDF הפעלה בלבד' : 'שמירה בשם (PDF) למחשב'}${part && partSaved(r, part) ? ' (כבר נשמר)' : ''}" onclick="quickSave('${id}',event,'${part}')">${part && partSaved(r, part) ? '✅' : ic('save')}</button>
-      ${g ? `<a title="ניווט ב-Waze" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes" class="wz" onclick="event.stopPropagation()">${ic('nav')}<span>Waze</span></a>
+      ${g && gpsAway(r) ? (r.address || r.city ? `<a title="ניווט ב-Waze לכתובת שבפק״ע" target="_blank" rel="noopener" href="https://waze.com/ul?q=${addrQ(r)}&navigate=yes" class="wz" onclick="event.stopPropagation()">${ic('nav')}<span>Waze</span></a>
+      <a title="Google Maps לכתובת שבפק״ע" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${addrQ(r)}" onclick="event.stopPropagation()">${ic('map')}</a>` : '') : g ? `<a title="ניווט ב-Waze" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes" class="wz" onclick="event.stopPropagation()">${ic('nav')}<span>Waze</span></a>
       <a title="Google Maps" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${g.latitude},${g.longitude}" onclick="event.stopPropagation()">${ic('map')}</a>
       <button type="button" title="העתק נ.צ" onclick="event.stopPropagation();copyNC('${esc(ncText(g))}')">${ic('copy')}</button>` : ''}
       <button type="button" title="שליחה בוואטסאפ" onclick="shareWa('${id}',event)">${ic('phone')}</button>
@@ -3434,7 +3438,7 @@ function renderList(rows) {
         <div class="id-row">
           <span style="direction:ltr;font-family:monospace;font-weight:600">#${id}</span>
           ${locStr ? `<span>• ${ic('pin')} ${esc(locStr)}</span>` : ''}
-          ${gpsOf(r) ? `<span class="nc-chip" title="נקודת ציון">🧭 נ.צ ${esc(ncText(gpsOf(r)))}</span>` : ''}
+          ${gpsOf(r) && !gpsAway(r) ? `<span class="nc-chip" title="${esc(closeNoCmp(r) ? 'המקום שממנו נשלח הדיווח' : gpsSrcLbl(gpsOf(r)))}">🧭 ${closeNoCmp(r) ? 'נ.צ שליחה' : 'נ.צ'} ${esc(ncText(gpsOf(r)))}</span>` : ''}
         </div>
       </div>
       ${sideActions(r, part)}
@@ -4535,7 +4539,7 @@ async function openDetail(id, part) {
       <div class="val">${esc(shareWhy(r))}</div>
       ${canApprove() && shareMissing(r) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="markShared('${esc(r.report_id)}','')">✓ סמן כשותף</button>` : ''}
       ${canApprove() && SHARES && [...((SHARES.get(String(r.report_id)) || new Map()).values())].some(x => /^manual/.test(x.via || '')) ? `<button type="button" class="btn sm" style="margin-top:6px" onclick="unmarkShared('${esc(r.report_id)}')">↩️ בטל סימון ידני</button>` : ''}
-    </div>` : '') + (gps ? `
+    </div>` : '') + (gps && !gpsAway(r) ? `
     <div class="meta-box" style="border-color:${gpsUnver(r) || (gps.source === 'save' && closeFar(r)) ? 'var(--warn,#d97706)' : closeNoCmp(r) ? 'var(--line)' : 'var(--ok)'};grid-column:1/-1">
       <div class="lbl">🧭 נ.צ – נקודת ציון (${esc(gps.source === 'save' && !gpsUnver(r) ? 'מיקום בסיום העבודה' : gpsSrcLbl(gps))})</div>
       <div class="val"><span class="nc-chip" style="font-size:15px">${esc(ncText(gps))}</span></div>
@@ -4545,7 +4549,14 @@ async function openDetail(id, part) {
         <a href="https://waze.com/ul?ll=${gps.latitude},${gps.longitude}&navigate=yes" target="_blank" rel="noopener">🚗 Waze ↗</a>
       </div>
     </div>
-  ` : '') + (closeOf(r) ? (c => `
+  ` : '') + (gpsAway(r) && (r.address || r.city) ? `
+    <div class="meta-box" style="grid-column:1/-1">
+      <div class="lbl">🧭 ניווט לעבודה, לפי הכתובת שבפק״ע</div>
+      <div class="nc-actions">
+        <a href="https://www.google.com/maps/search/?api=1&query=${addrQ(r)}" target="_blank" rel="noopener">🗺️ Google Maps ↗</a>
+        <a href="https://waze.com/ul?q=${addrQ(r)}&navigate=yes" target="_blank" rel="noopener">🚗 Waze ↗</a>
+      </div>
+    </div>` : '') + (closeOf(r) ? (c => `
     <div class="meta-box" style="border-color:${c.far ? 'var(--bad,#dc2626)' : c.lat == null ? 'var(--warn,#d97706)' : 'var(--line)'};grid-column:1/-1">
       <div class="lbl">📍 מיקום בסיום העבודה</div>
       <div class="val"${c.far ? ' style="color:var(--bad,#dc2626)"' : ''}>${esc(closeTxt(c))}</div>
