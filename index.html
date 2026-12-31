@@ -2086,7 +2086,7 @@ function renderShell(extra = '') {
         </h1>
       </div>
       <div class="greet" id="greet">${greetHtml()}</div>
-      ${session && session.email ? `<span class="user-badge">${esc(session.email)} <span class="role-pill">${esc(ROLE_LABELS[userRole] || userRole)}</span></span><span style="font-size:12px;font-weight:800;color:#fff;background:rgba(255,255,255,.2);padding:2px 10px;border-radius:999px;margin-inline-start:8px;white-space:nowrap">גרסת ניסיון · מבנה חדש</span>` : ''}
+      ${session && session.email ? `<span class="user-badge">${esc(session.email)} <span class="role-pill">${esc(ROLE_LABELS[userRole] || userRole)}</span></span>${/test\.html$/.test(location.pathname) ? '<span style="font-size:12px;font-weight:800;color:#fff;background:rgba(255,255,255,.2);padding:2px 10px;border-radius:999px;margin-inline-start:8px;white-space:nowrap">גרסת ניסיון</span>' : ''}` : ''}
       <button type="button" class="btn" id="thT" title="החלפת מצב בהיר / כהה" aria-label="החלפת מצב בהיר / כהה"></button>
       <button class="btn" id="rf" title="רענון – משיכת הדיווחים האחרונים מהשרת (האתר מתרענן לבד כל 5 דקות)" aria-label="רענון">${ic("refresh")}</button>
       <button class="btn bad" id="lo">${ic("logout")} יציאה</button>
