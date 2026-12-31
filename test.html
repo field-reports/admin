@@ -1978,6 +1978,16 @@ function setQuickDate(days) {
 
 /* ===== אייקוני SVG אחידים (סגנון קווי) ===== */
 var IC_P = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 9.500V21h14V9.500M10 21v-6h4v6"/>',
+  sliders: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  save: '<path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
+  nav: '<path d="M12 3l7 18-7-4-7 4z"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  phone: '<path d="M17 11v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5M10 18h2"/><path d="M12 9l8-6M15 3h5v5"/>',
+  note: '<path d="M21 12a8 8 0 0 1-8 8H4l2-3.500A8 8 0 1 1 21 12z"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   map: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
@@ -2081,7 +2091,7 @@ function renderShell(extra = '') {
       <div class="brand">
         <div class="brand-icon">${ic("pinok",22)}</div>
         <h1>
-          מערכת ניהול ובקרת שטח
+          ניהול תייקום
           <span class="live-pill"><span class="live-dot"></span>מבצעי</span>
           <small>דיווחי שטח · תיעוד · התחשבנות</small>
         </h1>
@@ -2096,21 +2106,21 @@ function renderShell(extra = '') {
       <div class="side-h">ניווט</div>
         <div class="tabs">
           ${userDept === 'hotmt' ? `<div class="dept-tag">🛠️ מחלקת תחזוקת HOT</div>` : deptOf() === 'hotmt' ? `<button class="btn dept-btn on" id="tdept">↩ חזרה לאופטיקה</button>` : ''}
-          ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">📥 תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
+          ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">${ic("inbox")} תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
-          ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">📍 שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
-          ${userRole === 'admin' && deptOf() !== 'hotmt' ? `<a class="btn" id="tvil" href="villa/?test" style="text-decoration:none">🏡 וילות</a>` : ''}
-          ${userDept !== 'hotmt' && deptOf() !== 'hotmt' ? `<button class="btn" id="tdept">🛠️ תחזוקת HOT</button>` : ''}
-          ${INFRA_ON && deptOf() !== 'hotmt' && userDept !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<a class="btn" id="tinf" href="infra/?test" style="text-decoration:none">🏗️ תשתיות – מפת השחלות</a>` : ''}
+          ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">${ic("pin")} שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
+          ${userRole === 'admin' && deptOf() !== 'hotmt' ? `<a class="btn" id="tvil" href="villa/?test" style="text-decoration:none">${ic("home")} וילות</a>` : ''}
+          ${userDept !== 'hotmt' && deptOf() !== 'hotmt' ? `<button class="btn" id="tdept">${ic("wrench")} תחזוקת HOT</button>` : ''}
+          ${INFRA_ON && deptOf() !== 'hotmt' && userDept !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<a class="btn" id="tinf" href="infra/?test" style="text-decoration:none">${ic("map")} תשתיות – מפת השחלות</a>` : ''}
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
-          <button class="btn" id="tgrp">${ic("wrench")} ניהול <span class="nbadge" id="tgn" style="display:none"></span> <span id="tgar" style="margin-inline-start:auto;font-size:11px">${admOpen ? '▲' : '▼'}</span></button>
+          <button class="btn" id="tgrp">${ic("sliders")} ניהול <span class="nbadge" id="tgn" style="display:none"></span> <span id="tgar" style="margin-inline-start:auto;font-size:11px">${admOpen ? '▲' : '▼'}</span></button>
           ${userRole === 'admin' || isMtMgr() ? `<button class="btn adm-sub" id="tu"${admOpen ? '' : ' hidden'}>${ic("users")} משתמשים <span class="nbadge" id="tun" style="display:none"></span></button>` : ''}
           ${userRole === 'admin' ? `<button class="btn adm-sub" id="tn"${admOpen ? '' : ' hidden'}>${ic("bell")} הודעות</button>` : ''}
           ${admPushOk() ? `<button class="btn adm-sub" id="tb"${admOpen ? '' : ' hidden'}>${admPushLabel()}</button>` : ''}
           ${userRole === 'admin' || userRole === 'manager' ? `<button class="btn adm-sub" id="ta"${admOpen ? '' : ' hidden'}>${ic("chart")} ביצועי צוות</button>` : ''}
-          ${userRole === 'admin' ? `<button class="btn adm-sub" id="tt"${admOpen ? '' : ' hidden'}>🧰 מצב המערכת</button>` : ''}
-          ${userRole === 'admin' ? `<button class="btn adm-sub" id="tlog"${admOpen ? '' : ' hidden'}>📋 יומן פעולות</button><button class="btn adm-sub" id="tbin"${admOpen ? '' : ' hidden'}>🗑️ סל מחזור</button>` : ''}
-          <button class="btn adm-sub" id="tmfa"${admOpen ? '' : ' hidden'}>🔐 אימות דו-שלבי</button>
+          ${userRole === 'admin' ? `<button class="btn adm-sub" id="tt"${admOpen ? '' : ' hidden'}>${ic("pulse")} מצב המערכת</button>` : ''}
+          ${userRole === 'admin' ? `<button class="btn adm-sub" id="tlog"${admOpen ? '' : ' hidden'}>${ic("list")} יומן פעולות</button><button class="btn adm-sub" id="tbin"${admOpen ? '' : ' hidden'}>${ic("trash")} סל מחזור</button>` : ''}
+          <button class="btn adm-sub" id="tmfa"${admOpen ? '' : ' hidden'}>${ic("lock")} אימות דו-שלבי</button>
         </div>
     </aside>
     <main>
@@ -2140,7 +2150,7 @@ function renderShell(extra = '') {
         <div class="quick-dates view-chips">
           <button type="button" class="btn sm" id="tw">${ic("clock")} ממתינים לאישור <span class="nbadge" id="twn"></span></button>
           <button type="button" class="btn sm" id="trj">✕ לא אושרו <span class="nbadge" id="trjn"></span></button>
-          <button type="button" class="btn sm" id="tns">💾 טרם נשמרו בשרת <span class="nbadge" id="tnsn"></span></button>
+          <button type="button" class="btn sm" id="tns">${ic("save")} טרם נשמרו בשרת <span class="nbadge" id="tnsn"></span></button>
         </div>
         <div class="chips" id="chips"></div>
       </div>
@@ -2281,6 +2291,7 @@ function _refreshInner() {
   { const rjN = reports.filter(r => r.approval_status === 'rejected').length, rn = $('#trjn'); if (rn) { rn.textContent = rjN; rn.style.display = rjN ? '' : 'none'; } if ($('#trj')) $('#trj').classList.toggle('pri', view === 'list' && fStatus === 'rejected'); const sn = $('#trsn'); if (sn) { sn.textContent = rjN; sn.style.display = rjN ? '' : 'none'; } }
   { const nsN = reports.reduce((n, r) => n + (isSaved(r) ? 0 : isCabAct(r) ? ['cab', 'act'].filter(p => !partSaved(r, p)).length : 1), 0), tn = $('#tnsn'); if (tn) { tn.textContent = nsN; tn.style.display = nsN ? '' : 'none'; } $('#tns').classList.toggle('pri', view === 'list' && fSaved === 'no'); }
   $('#tl').classList.toggle('pri', view === 'list' && fStatus !== 'rejected');
+  [['fk', fCompany], ['fp', fProject], ['fc', fContractor], ['fct', fCity], ['ff', fFrom], ['ft', fTo]].forEach(([k, v]) => { const e = document.getElementById(k); if (e) (e.closest('label') || e).classList.toggle('f-on', !!v); });   // 31.12 רק פילטר פעיל מקבל צבע
   if ($('#ta')) $('#ta').classList.toggle('pri', view === 'analytics');
   if ($('#tu')) $('#tu').classList.toggle('pri', view === 'users');
   if ($('#tmfa')) $('#tmfa').classList.toggle('pri', view === 'mfa');
@@ -2898,14 +2909,14 @@ const sideActions = (r, part = '') => {
     ${canApprove() ? `<div class="side-appr">
       <button type="button" class="appr-btn ok" onclick="apprSet('${id}','approved',event)">✓ אשר</button>
       <button type="button" class="appr-btn bad" onclick="apprSet('${id}','rejected',event)">✕ לא אשר</button>
-      <button type="button" class="appr-btn" title="הערה" onclick="apprSet('${id}','note',event)">💬</button>
+      <button type="button" class="appr-btn" title="הערה" onclick="apprSet('${id}','note',event)">${ic('note')}</button>
     </div>` : ''}
     <div class="side-ico">
-      <button type="button" title="${part === 'cab' ? 'שמירה בשם – PDF ארון בלבד' : part === 'act' ? 'שמירה בשם – PDF הפעלה בלבד' : 'שמירה בשם (PDF) למחשב'}${part && partSaved(r, part) ? ' (כבר נשמר)' : ''}" onclick="quickSave('${id}',event,'${part}')">${part && partSaved(r, part) ? '✅' : '💾'}</button>
-      ${g ? `<a title="ניווט ב-Waze" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes" onclick="event.stopPropagation()">🚗</a>
-      <a title="Google Maps" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${g.latitude},${g.longitude}" onclick="event.stopPropagation()">🗺️</a>
-      <button type="button" title="העתק נ.צ" onclick="event.stopPropagation();copyNC('${esc(ncText(g))}')">📋</button>` : ''}
-      <button type="button" title="שליחה בוואטסאפ" onclick="shareWa('${id}',event)">📲</button>
+      <button type="button" title="${part === 'cab' ? 'שמירה בשם – PDF ארון בלבד' : part === 'act' ? 'שמירה בשם – PDF הפעלה בלבד' : 'שמירה בשם (PDF) למחשב'}${part && partSaved(r, part) ? ' (כבר נשמר)' : ''}" onclick="quickSave('${id}',event,'${part}')">${part && partSaved(r, part) ? '✅' : ic('save')}</button>
+      ${g ? `<a title="ניווט ב-Waze" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes" class="wz" onclick="event.stopPropagation()">${ic('nav')}<span>Waze</span></a>
+      <a title="Google Maps" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${g.latitude},${g.longitude}" onclick="event.stopPropagation()">${ic('map')}</a>
+      <button type="button" title="העתק נ.צ" onclick="event.stopPropagation();copyNC('${esc(ncText(g))}')">${ic('copy')}</button>` : ''}
+      <button type="button" title="שליחה בוואטסאפ" onclick="shareWa('${id}',event)">${ic('phone')}</button>
       ${canApprove() ? `<button type="button" title="איפוס סטטוס אישור" onclick="apprSet('${id}','clear',event)">↺</button>` : ''}
     </div>
     ${r.approval_note ? `<div class="appr-note" title="${esc(r.approval_note)}">💬 ${esc(r.approval_note)}</div>` : ''}
@@ -7206,5 +7217,22 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
   window._hotDay = { hotDay, nextWork, curDay };   // לבדיקות
 })();
 </script>
+<style>
+/* ===== 31.12 עיצוב שקט, שלב 1 (ניסיון): פילטרים, תפריט ואייקוני עזר באפור. צבע רק למה שפעיל, ולמה שאומר משהו (אשר / לא אשר, סטטוס, ארונית / הפעלה, נערך) ===== */
+#fk, #fp, #fc, #fct, .filters label { background: rgba(100,116,139,.12) !important; color: var(--tx-sec) !important; }
+.filters #fk.f-on, .filters #fp.f-on, .filters #fc.f-on, .filters #fct.f-on, .filters label.f-on { background: var(--pri-light) !important; color: var(--pri) !important; box-shadow: inset 0 0 0 1.5px var(--pri); }
+.filters label.f-on input { color: var(--pri); }
+.filters select option { background: var(--card); color: var(--tx); }
+#fx { background: rgba(100,116,139,.12) !important; color: var(--tx-sec) !important; border-color: transparent !important; }
+.view-chips .btn:not(.pri) .nbadge { background: rgba(100,116,139,.2); color: var(--tx-sec); }
+.side .tabs .btn:not(.pri) .ic { color: #7c8798; }
+.side-ico button, .side-ico a, .side-appr .appr-btn:last-child { color: #64748b; }
+.side-ico .ic, .side-appr .appr-btn:last-child .ic { width: 17px; height: 17px; }
+.side-ico a.wz { width: auto; padding: 0 9px; gap: 5px; font-size: 12px; font-weight: 700; direction: ltr; }
+/* הצעות נוספות באותו קו: מיקום תקין באפור (אזהרת "מיקום לא מאומת" נשארת כתומה), ופס "ממתינים לאישור" לבן עם כפתור אחד בולט */
+.row .badge.gps, .row .nc-chip { background: rgba(100,116,139,.12) !important; color: var(--tx-sec) !important; border-color: transparent !important; }
+#appr-bar { background: var(--card); border-color: var(--line); }
+:root[data-theme=dark] .side-ico button, :root[data-theme=dark] .side-ico a, :root[data-theme=dark] .side-appr .appr-btn:last-child, :root[data-theme=dark] .side .tabs .btn:not(.pri) .ic { color: #a3adbb; }
+</style>
 </body>
 </html>
