@@ -1539,7 +1539,7 @@ async function pageAll(path) {   // טבלאות אחרות; ב-path חייב ל
 const uniqReps = rows => { const m = new Map(); rows.forEach(x => { if (!m.has(x.report_id)) m.set(x.report_id, x); }); return [...m.values()]; };
 /* 'ok' – כל הדיווחים כאן · 'part' – הישנים עוד נטענים ברקע · 'fail' – הטעינה ברקע נכשלה */
 let REPS_STATE = 'ok', _restP = null, _loadSeq = 0;
-const NEED_ALL = ['map', 'places', 'monthly', 'gallery', 'analytics', 'todo'];   // מסכים שמסכמים – רק עם כל הדיווחים
+const NEED_ALL = ['monthly', 'gallery', 'analytics', 'todo'];   // מסכים שמסכמים – רק עם כל הדיווחים
 async function repsReady() { if (REPS_STATE === 'fail') loadRest(); if (_restP) await _restP; return REPS_STATE === 'ok'; }
 function loadRest() {
   if (_restP) return _restP;
@@ -1597,7 +1597,6 @@ ${esc(SQL_HINT)}` : 'הדיווחים לא נטענו. בדוק חיבור לא�
   renderShell();
   if (p.more) loadRest();
   if (!shDone) shP.then(() => { if (seq === _loadSeq && session && $('#list') && view === 'list') refresh(); });   // תוויות "לא שותף" מצטרפות כשהן מגיעות
-  if (canApprove()) setTimeout(startLocSync, 6000);
   setTimeout(askName, 600);
   setTimeout(preloadPdfLibs, 1500);   // טעינה מראש – שמירת PDF נפתחת מהר
   setTimeout(xlFromHash, 800);   // לחיצה על התראת "האקסל החודשי מוכן"
@@ -1606,7 +1605,7 @@ ${esc(SQL_HINT)}` : 'הדיווחים לא נטענו. בדוק חיבור לא�
 let fCompany = '', fContractor = '', fProject = '', fCity = '', fFrom = '', fTo = '';
 var fStatus = '', fSaved = '';
 var admOpen = false;
-let view = (() => { try { const v = sessionStorage.getItem('dash_view'); sessionStorage.removeItem('dash_view'); return v || 'list'; } catch (e) { return 'list'; } })(), mapObj = null, mapTok = 0, leafletP = null, mapMode = 'all', cityMaps = [];
+let view = (() => { try { const v = sessionStorage.getItem('dash_view'); sessionStorage.removeItem('dash_view'); return v && v !== 'map' && v !== 'places' ? v : 'list'; } catch (e) { return 'list'; } })();
 var fltOpen = false;   // 21.12 'סינון ▾' – נשאר פתוח בין רענונים אם הפותח השאיר אותו פתוח
 
 function parseJ(v) { if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return null; } } return v; }
@@ -2095,13 +2094,13 @@ function renderShell(extra = '') {
     <div class="shell"><aside class="side">
       <div class="side-h">ניווט</div>
         <div class="tabs">
-          ${userDept === 'hotmt' ? `<div class="dept-tag">🛠️ מחלקת תחזוקת HOT</div>` : `<button class="btn dept-btn${deptOf() === 'hotmt' ? ' on' : ''}" id="tdept">${deptOf() === 'hotmt' ? '↩ חזרה לאופטיקה' : '🛠️ תחזוקת HOT'}</button>`}
+          ${userDept === 'hotmt' ? `<div class="dept-tag">🛠️ מחלקת תחזוקת HOT</div>` : deptOf() === 'hotmt' ? `<button class="btn dept-btn on" id="tdept">↩ חזרה לאופטיקה</button>` : ''}
           ${deptOf() === 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="ttk">📥 תקלות לטכנאים <span class="nbadge" id="ttkn" style="display:none"></span></button>` : ''}
           <button class="btn" id="tl">${ic("list")} דיווחים</button>
           ${JOBS_ON && deptOf() !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<button class="btn" id="tjb">📍 שיבוצים <span class="nbadge" id="tjbn" style="display:none"></span></button>` : ''}
           ${userRole === 'admin' && deptOf() !== 'hotmt' ? `<a class="btn" id="tvil" href="villa/" style="text-decoration:none">🏡 וילות</a>` : ''}
+          ${userDept !== 'hotmt' && deptOf() !== 'hotmt' ? `<button class="btn" id="tdept">🛠️ תחזוקת HOT</button>` : ''}
           ${INFRA_ON && deptOf() !== 'hotmt' && userDept !== 'hotmt' && (userRole === 'admin' || userRole === 'manager') ? `<a class="btn" id="tinf" href="infra/" style="text-decoration:none">🏗️ תשתיות – מפת השחלות</a>` : ''}
-          <button class="btn" id="tm">${ic("map")} מפה ומיקומים</button>
           <button class="btn" id="tmo">${ic("file")} סיכום חודשי</button>
           <button class="btn" id="tgrp">${ic("wrench")} ניהול <span class="nbadge" id="tgn" style="display:none"></span> <span id="tgar" style="margin-inline-start:auto;font-size:11px">${admOpen ? '▲' : '▼'}</span></button>
           ${userRole === 'admin' || isMtMgr() ? `<button class="btn adm-sub" id="tu"${admOpen ? '' : ' hidden'}>${ic("users")} משתמשים <span class="nbadge" id="tun" style="display:none"></span></button>` : ''}
@@ -2175,7 +2174,6 @@ function renderShell(extra = '') {
   const showRejected = () => { query = ''; fCompany = fProject = fContractor = fCity = fFrom = fTo = fSaved = ''; view = 'list'; fStatus = 'rejected'; renderShell(); };
   if ($('#trj')) $('#trj').onclick = () => { if (fStatus === 'rejected') { fStatus = ''; view = 'list'; refresh(); } else showRejected(); };   // 15.12 כל מה שסומן "לא אושר"
   $('#tns').onclick = () => { view = 'list'; fSaved = fSaved === 'no' ? '' : 'no'; refresh(); };
-  $('#tm').onclick = () => { view = 'map'; refresh(); if (canApprove()) startLocSync(); };
   if ($('#ta')) $('#ta').onclick = () => { admOpen = true; view = 'analytics'; refresh(); };
   if ($('#tu')) $('#tu').onclick = () => { admOpen = true; view = 'users'; refresh(); };
   if ($('#tmfa')) $('#tmfa').onclick = () => { admOpen = true; view = 'mfa'; refresh(); };
@@ -2282,7 +2280,6 @@ function _refreshInner() {
   { const rjN = reports.filter(r => r.approval_status === 'rejected').length, rn = $('#trjn'); if (rn) { rn.textContent = rjN; rn.style.display = rjN ? '' : 'none'; } if ($('#trj')) $('#trj').classList.toggle('pri', view === 'list' && fStatus === 'rejected'); const sn = $('#trsn'); if (sn) { sn.textContent = rjN; sn.style.display = rjN ? '' : 'none'; } }
   { const nsN = reports.reduce((n, r) => n + (isSaved(r) ? 0 : isCabAct(r) ? ['cab', 'act'].filter(p => !partSaved(r, p)).length : 1), 0), tn = $('#tnsn'); if (tn) { tn.textContent = nsN; tn.style.display = nsN ? '' : 'none'; } $('#tns').classList.toggle('pri', view === 'list' && fSaved === 'no'); }
   $('#tl').classList.toggle('pri', view === 'list' && fStatus !== 'rejected');
-  $('#tm').classList.toggle('pri', view === 'map' || view === 'places');
   if ($('#ta')) $('#ta').classList.toggle('pri', view === 'analytics');
   if ($('#tu')) $('#tu').classList.toggle('pri', view === 'users');
   if ($('#tmfa')) $('#tmfa').classList.toggle('pri', view === 'mfa');
@@ -2296,17 +2293,11 @@ function _refreshInner() {
   if ($('#tgrp')) $('#tgrp').classList.toggle('pri', view === 'todo' || view === 'storage' || view === 'users' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'msgs' || view === 'analytics');
   if ($('#tt')) $('#tt').classList.toggle('pri', view === 'todo' || view === 'storage');
 
-  if (view !== 'map') {
-    mapTok++;
-    killMaps();
-  }
   if (view !== 'list') { const sb = document.getElementById('selbar'); if (sb) sb.remove(); }
 
   { const hideTop = view === 'jobs' || view === 'analytics' || view === 'todo' || view === 'storage'; const sx = $('#stats'), cc = document.querySelector('.controls-card'); if (sx) sx.style.display = hideTop ? 'none' : ''; if (cc) cc.style.display = hideTop ? 'none' : ''; }   // 19.12 מסך שיבוצים – בלי כרטיסי הסטטיסטיקה והחיפוש
   paintPart();
   if (REPS_STATE !== 'ok' && NEED_ALL.includes(view)) $('#list').innerHTML = REPS_STATE === 'part' ? '<div class="sk-wrap">' + '<div class="sk sk-r"></div>'.repeat(4) + '</div>' : '';   // מסך מסכם לא מוצג על נתונים חלקיים
-  else if (view === 'map') renderMap(rows);
-  else if (view === 'places') renderPlaces(rows);
   else if (view === 'users' && userRole === 'admin') renderUsers();
   else if (view === 'users' && isMtMgr()) renderMtUsers();
   else if (view === 'mfa') renderMfaView();
@@ -3175,7 +3166,7 @@ function shareWa(id, ev) {
   window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
 }
 /* מחיקה מרוכזת של הדיווחים הנבחרים (מנהל ראשי בלבד): לחיצה ראשונה – "מחק? בטוח", לחיצה שנייה על אותו כפתור – מוחקת.
-   המיקומים נשמרים קודם בטבלת המיקומים, וסל המחזור פועל כמו במחיקה בודדת */
+   סל המחזור פועל כמו במחיקה בודדת */
 function bulkDeleteBtn(btn) {
   const label = btn.innerHTML;
   let armed = false, t = null;
@@ -3192,9 +3183,6 @@ function bulkDeleteBtn(btn) {
     }
     clearTimeout(t);
     btn.disabled = true; btn.textContent = 'מוחק…';
-    await startLocSync();
-    const sr = await syncLocations(list);
-    if (sr && sr.ok === false && !confirm('לא ניתן היה לשמור את המיקומים של הדיווחים בטבלת המיקומים.\nאם תמחק, המיקומים ייעלמו. למחוק בכל זאת?')) { btn.disabled = false; disarm(); return; }
     const ids = list.map(r => r.report_id), goneIds = [];
     for (let i = 0; i < ids.length; i += 50) {
       const chunk = ids.slice(i, i + 50);
@@ -3214,7 +3202,7 @@ function bulkDeleteBtn(btn) {
     goneIds.forEach(id => sel.delete(id));
     renderShell();
     const fail = ids.length - goneIds.length;
-    showToast(`${inBin ? 'הועברו לסל המחזור' : 'נמחקו'} ${goneIds.length} דיווחים${fail ? ' · ' + fail + ' לא נמחקו' : ''}${locTableOk ? ' · המיקומים נשמרו' : ''}`);
+    showToast(`${inBin ? 'הועברו לסל המחזור' : 'נמחקו'} ${goneIds.length} דיווחים${fail ? ' · ' + fail + ' לא נמחקו' : ''}`);
   };
 }
 // מחיקת תמונות של דיווחים נבחרים – לפינוי מקום. רק בדיווחים שסומנו "נשמר בשרת" החברה.
@@ -3269,7 +3257,7 @@ function updateSelBar() {
     <button type="button" class="btn" id="sbX">📊 ייצוא נבחרים לאקסל</button>
     <button type="button" class="btn" id="sbP" title="שמירת PDF לכל דיווח נבחר, בתיקייה או כ-ZIP">${ic("file")} שמירת PDF לנבחרים</button>
     ${userRole === 'admin' ? '<button type="button" class="btn bad" id="sbPh" title="מחיקת התמונות בלבד של הדיווחים הנבחרים שנשמרו בשרת החברה – נתוני הדיווח נשארים">🖼️ מחק תמונות לנבחרים</button>' : ''}
-    ${userRole === 'admin' ? '<button type="button" class="btn bad" id="sbD" title="מחיקת כל הדיווחים הנבחרים (המיקומים נשמרים)">🗑️ מחק נבחרים</button>' : ''}
+    ${userRole === 'admin' ? '<button type="button" class="btn bad" id="sbD" title="מחיקת כל הדיווחים הנבחרים">🗑️ מחק נבחרים</button>' : ''}
     <button type="button" class="btn" id="sbAll">בחר את כל המסוננים</button>
     <button type="button" class="btn" id="sbC">✕ נקה בחירה</button>`;
   $('#sbC').onclick = () => { sel.clear(); refresh(); };
@@ -3448,302 +3436,6 @@ function renderAnalytics(rows) {
       ${renderBars('פריסה גיאוגרפית לפי ערים', '🏙️', byCity)}
     </div>
   `;
-}
-
-function ensureLeaflet() {
-  if (window.L) return Promise.resolve();
-  if (leafletP) return leafletP;
-  leafletP = new Promise((res, rej) => {
-    const base = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
-    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + 'leaflet.min.css';
-    const cssDone = new Promise(r => { l.onload = r; l.onerror = r; setTimeout(r, 3500); });   // מחכים לעיצוב המפה לפני שמציירים
-    document.head.appendChild(l);
-    const sc = document.createElement('script'); sc.src = base + 'leaflet.min.js';
-    sc.onload = () => cssDone.then(res);
-    sc.onerror = () => { leafletP = null; rej(new Error('leaflet')); };
-    document.head.appendChild(sc);
-  });
-  return leafletP;
-}
-
-const STATUS_COLOR = r => r.approval_status === 'approved' ? '#059669' : r.approval_status === 'rejected' ? '#e11d48' : '#0f4c81';
-// תווית קבועה על כל סיכה: מספר גוב / עמוד / פילר
-const pinLbl = (mk, r) => { const u = unitOf(r, null); if (u && u.text) mk.bindTooltip(esc(u.text), { permanent: true, direction: 'bottom', offset: [0, 2], className: 'pin-lbl' }); return mk; };
-const pinIcon = r => L.divIcon({ className: 'pin', html: `<span style="background:${STATUS_COLOR(r)}"></span>`, iconSize: [26, 26], iconAnchor: [13, 26], popupAnchor: [0, -24] });
-function addBase(map) {
-  // ברירת מחדל: מפת רחובות של Esri (אותו שרת של הלוויין שעובד); חלופות: CARTO ו-OpenStreetMap
-  const esri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
-  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
-  const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: '© OpenStreetMap © CARTO' });
-  const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
-  let errs = 0;
-  esri.on('tileerror', () => { if (++errs === 8) { map.removeLayer(esri); sat.addTo(map); } });   // אם גם זה נחסם – לוויין
-  esri.addTo(map);
-  L.control.layers({ 'מפה': esri, 'לוויין': sat, 'מפה (CARTO)': carto, 'מפה (OSM)': osm }, null, { position: 'topleft' }).addTo(map);
-}
-function killMaps() {
-  if (mapObj) { try { mapObj.remove(); } catch (e) {} mapObj = null; }
-  cityMaps.forEach(m => { try { m.remove(); } catch (e) {} });
-  cityMaps = [];
-}
-const popupHtml = (r, g) => `<div dir="rtl" style="font-family:Heebo,Arial,sans-serif;min-width:200px">
-  <b style="font-size:14px;color:#b51e61">${esc(r.project || 'דיווח')}</b><br>
-  <span style="font-size:12px;font-weight:700">${esc(r.company || '')}</span><br>
-  <span style="color:#64748b;font-size:12px">${esc(r.contractor_name || '')} · ${dtl(r.date || '')}</span><br>
-  ${unitOf(r, null) ? `<span style="font-size:12px;font-weight:700">${esc(unitOf(r, null).text)}</span><br>` : ''}
-  <span style="direction:ltr;unicode-bidi:embed;font-family:monospace;font-size:12px;color:#059669;font-weight:700">🧭 ${esc(ncText(g))}</span>
-  <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
-    ${r._saved ? '<span style="padding:6px 8px;color:#64748b;font-size:12px">🗄️ מיקום שמור – הדיווח נמחק</span>' : `<button data-open="${esc(r.report_id)}" style="background:#b51e61;color:#fff;border:none;padding:6px 11px;border-radius:7px;cursor:pointer;font-weight:700">פתיחת דיווח</button>`}
-    <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${g.latitude},${g.longitude}" style="padding:6px 10px;background:#f1f5f9;border-radius:7px;text-decoration:none;color:#0f172a;font-weight:700">Google ↗</a>
-    <a target="_blank" rel="noopener" href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes" style="padding:6px 10px;background:#f1f5f9;border-radius:7px;text-decoration:none;color:#0f172a;font-weight:700">Waze ↗</a>
-  </div></div>`;
-
-const FIELD_RE = { city: /^(עיר|ישוב|יישוב|שם עיר)$/, project: /^(שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר|מתחם)$/ };
-function fieldOf(r, kind) {
-  const v = r[kind]; if (v != null && String(v).trim() !== '') return String(v).trim();
-  for (const [k, val] of linesOf(r)) if (FIELD_RE[kind].test(String(k).replace(/[:׳']/g, '').trim())) { const x = String(joinV(val)).trim(); if (x) return x; }
-  return '';
-}
-
-/* ===== שמירת מיקומים כתיקייה: מיקומים / עיר / פרויקט.xlsx ===== */
-var safeName = t => String(t || '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'ללא שם';
-function placesTree(rows) {
-  const tree = new Map();
-  rows.map(r => ({ r, g: gpsOf(r) })).filter(x => x.g && !isTestRep(x.r)).forEach(x => {   // 14.12 בלי דיווחי בדיקה
-    const c = fieldOf(x.r, 'city') || 'ללא עיר', p = fieldOf(x.r, 'project') || 'ללא פרויקט';
-    if (!tree.has(c)) tree.set(c, new Map());
-    const pm = tree.get(c); if (!pm.has(p)) pm.set(p, []); pm.get(p).push(x);
-  });
-  return tree;
-}
-function unitLabel(r) {
-  const u = unitOf(r, null); if (u) return u.text;
-  const ls = linesOf(r), kind = ls.find(([k]) => /^גוב או עמוד/.test(String(k))), det = ls.find(([k]) => /^פירוט/.test(String(k)));
-  const t = [kind && joinV(kind[1]), det && joinV(det[1])].filter(Boolean).join(' · ');
-  return t || 'ללא מספר גוב / עמוד';
-}
-function placesHtml(city, proj, list) {
-  const rowsH = list.sort((a, b) => String(b.r.date || '').localeCompare(String(a.r.date || ''))).map(({ r, g }) => `<tr>
-    <td><b>${esc(unitLabel(r))}</b></td><td dir="ltr" style="text-align:right">${esc(dmy(r.date))}</td><td>${esc(r.contractor_name || '')}</td>
-    <td dir="ltr">${esc(ncText(g))}</td>
-    <td><a href="https://www.google.com/maps?q=${g.latitude},${g.longitude}" target="_blank">Google Maps</a></td>
-    <td><a href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes" target="_blank">Waze</a></td></tr>`).join('');
-  return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(proj)} – ${esc(city)}</title>
-<style>body{font-family:Arial,sans-serif;margin:24px;color:#0f172a}h1{font-size:20px;margin:0}p{color:#64748b;margin:4px 0 16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:9px 12px;text-align:right}th{background:#f1f5f9}a{color:#b51e61;font-weight:700}</style></head>
-<body><h1>${esc(proj)}</h1><p>${esc(city)} · ${list.length} מיקומים</p>
-<table><thead><tr><th>גוב / עמוד</th><th>תאריך</th><th>קבלן</th><th>נ.צ</th><th>Google Maps</th><th>Waze</th></tr></thead><tbody>${rowsH}</tbody></table></body></html>`;
-}
-async function savePlacesFolder(rows) {
-  const tree = placesTree(rows);
-  if (!tree.size) { showToast('אין מיקומים לשמירה בסינון הנוכחי'); return; }
-  let root = null;
-  // חלון בחירת התיקייה נפתח מיד בלחיצה
-  if (window.showDirectoryPicker) {
-    try { root = await window.showDirectoryPicker({ mode: 'readwrite', id: 'dash-places' }); }
-    catch (e) { if (e && e.name === 'AbortError') return; root = null; }
-  }
-  const files = [];
-  tree.forEach((pm, city) => pm.forEach((list, proj) => files.push({ dir: safeName(city), name: safeName(proj) + '.html', data: placesHtml(city, proj, list) })));
-  try {
-    if (root) {
-      const top = await root.getDirectoryHandle('מיקומים', { create: true });
-      for (const f of files) { const d = await top.getDirectoryHandle(f.dir, { create: true }); await writeFileTo(d, f.name, f.data); }
-      showToast(`נשמרה תיקיית "מיקומים" · ${tree.size} ערים · ${files.length} קבצי קישורים`);
-      return;
-    }
-  } catch (e) { console.error(e); showToast('הכתיבה לתיקייה נכשלה – יורד קובץ ZIP'); }
-  if (!(await needLibs())) return;
-  try {
-    const zip = new JSZip();
-    files.forEach(f => zip.folder('מיקומים').folder(f.dir).file(f.name, f.data));
-    const blob = await zip.generateAsync({ type: 'blob' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'מיקומים.zip'; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    showToast('התיקייה ירדה כקובץ ZIP (מיקומים.zip)');
-  } catch (e) { showToast('שמירת התיקייה נכשלה: ' + ((e && e.message) || e)); }
-}
-
-/* ===== לשונית "מיקומים": רק מיקומים (נ.צ, Waze, Google Maps) – לפי ערים, ובתוך כל עיר לפי פרויקט ===== */
-
-/* ===== מיקומים שמורים: נשארים במסך "מיקומים" ובמפה גם אחרי שמוחקים את הדיווח ===== */
-let savedLocs = [], locTableOk = false, locDeptOk = false;   // locDeptOk – 14.12 עמודת מחלקה בטבלת המיקומים (supabase_hot_locs.sql)
-const locRowOf = r => {
-  const g = gpsOf(r); if (!g) return null;
-  const u = unitOf(r, null);
-  return { report_id: r.report_id, city: fieldOf(r, 'city') || null, project: fieldOf(r, 'project') || null, unit_text: u ? u.text : null,
-    latitude: +g.latitude, longitude: +g.longitude, report_date: r.date || null, contractor_name: r.contractor_name || null,
-    company: r.company || null, approval_status: r.approval_status || null, ...(locDeptOk ? { dept: isMtRep(r) ? 'hotmt' : null } : {}) };
-};
-async function loadSavedLocs() {
-  try {
-    savedLocs = await pageAll('saved_locations?select=*&order=report_id.asc'); locTableOk = true;
-    try { const t = await api(`${SB}/rest/v1/saved_locations?select=report_id,dept&limit=1`); locDeptOk = t.ok; } catch (e) { locDeptOk = false; }
-  } catch (e) { locTableOk = false; }
-}
-async function syncLocations(only) {
-  if (!locTableOk) return { ok: true, skipped: true };
-  try {
-    const have = new Map(savedLocs.map(x => [x.report_id, x]));
-    // 14.12 דיווחי בדיקה לא נשמרים במיקומים, ומיקום ששמור כבר לדיווח בדיקה נמחק
-    const tst = (only || allReports).filter(r => isTestRep(r) && have.has(r.report_id)).map(r => r.report_id);
-    for (const id of tst) { try { const d = await api(`${SB}/rest/v1/saved_locations?report_id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }); if (d.ok) { savedLocs = savedLocs.filter(x => x.report_id !== id); have.delete(id); } } catch (e) {} }
-    const todo = (only || allReports).filter(r => !isTestRep(r)).map(locRowOf).filter(Boolean).filter(x => {
-      const h = have.get(x.report_id);
-      return !h || (locDeptOk && (h.dept || null) !== x.dept) || (h.approval_status || null) !== x.approval_status || (h.unit_text || null) !== x.unit_text || (h.city || null) !== x.city || (h.project || null) !== x.project;
-    });
-    for (let i = 0; i < todo.length; i += 200) {
-      const chunk = todo.slice(i, i + 200);
-      const r = await api(`${SB}/rest/v1/saved_locations?on_conflict=report_id`, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(chunk) });
-      if (!r.ok) return { ok: false };
-      chunk.forEach(x => { const k = savedLocs.findIndex(y => y.report_id === x.report_id); if (k >= 0) savedLocs[k] = { ...savedLocs[k], ...x }; else savedLocs.push(x); });
-    }
-    return { ok: true, n: todo.length };
-  } catch (e) { return { ok: false }; }
-}
-// שורות "דמה" למיקומים ששמורים בטבלה והדיווח שלהם כבר נמחק – כדי שייראו במפה ובמסך המיקומים
-function savedRows() {
-  const have = new Set(allReports.map(r => r.report_id));   // 14.12 כל הדיווחים (שתי המחלקות), לא רק המוצגים
-  return savedLocs.filter(x => !have.has(x.report_id) && (x.dept === 'hotmt') === (deptOf() === 'hotmt')).map(x => ({
-    report_id: x.report_id, city: x.city, project: x.project, company: x.company, contractor_name: x.contractor_name, date: x.report_date,
-    approval_status: x.approval_status, unit_text: x.unit_text, details: JSON.stringify({ gps: { latitude: x.latitude, longitude: x.longitude }, lines: [] }), photos: '[]', _saved: true
-  }));
-}
-const placeRows = rows => [...rows, ...savedRows().filter(matchF)];
-async function delSavedLoc(id) {
-  if (!(await dlg({ title: 'מחיקת מיקום', text: 'המיקום יימחק לצמיתות מהמערכת (הדיווח כבר נמחק). להמשיך?', ok: 'מחק מיקום', danger: true }))) return;
-  const d = await api(`${SB}/rest/v1/saved_locations?report_id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
-  if (!d.ok) { showToast('המחיקה נכשלה'); return; }
-  savedLocs = savedLocs.filter(x => x.report_id !== id);
-  showToast('המיקום נמחק'); refresh();
-}
-/* סנכרון המיקומים רץ פעם אחת בכל כניסה, ברקע כמה שניות אחרי שהאתר עלה – כדי לא להאט את הפתיחה */
-let _locP = null;
-function startLocSync() {
-  if (!_locP) _locP = (async () => { await repsReady(); await loadSavedLocs(); await syncLocations(); if (view === 'places' || view === 'map') refresh(); })().catch(() => { _locP = null; });
-  return _locP;
-}
-
-function renderPlaces(rows) {
-  rows = placeRows(rows);
-  const pts = rows.map(r => ({ r, g: gpsOf(r) })).filter(x => x.g && !isTestRep(x.r));   // 14.12 דיווחי בדיקה לא ננעצים
-  const byCity = new Map();
-  pts.forEach(x => {
-    const c = fieldOf(x.r, 'city') || 'ללא עיר', p = fieldOf(x.r, 'project') || 'ללא פרויקט';
-    if (!byCity.has(c)) byCity.set(c, new Map());
-    const pm = byCity.get(c); if (!pm.has(p)) pm.set(p, []); pm.get(p).push(x);
-  });
-  const countOf = pm => [...pm.values()].reduce((a, l) => a + l.length, 0);
-  const cities = [...byCity.entries()].sort((a, b) => countOf(b[1]) - countOf(a[1]) || a[0].localeCompare(b[0], 'he'));
-  const locRow = ({ r, g }) => {
-    const u = unitOf(r, null);
-    return `<div class="loc">
-      <div class="loc-id"><i class="dot" style="background:${STATUS_COLOR(r)}"></i><b>${esc(u ? u.text : 'ללא גוב/עמוד')}</b></div>
-      <span class="nc-chip">🧭 נ.צ ${esc(ncText(g))}</span>
-      <span class="loc-sub">${dtl(r.date || '')}${r.contractor_name ? ' · ' + esc(r.contractor_name) : ''}${r._saved ? ' · 🗄️ נשמר (הדיווח נמחק)' : ''}</span>
-      <div class="loc-act">
-        <button type="button" onclick="copyNC('${esc(ncText(g))}')">📋 העתק נ.צ</button>
-        <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${g.latitude},${g.longitude}">🗺️ Google Maps</a>
-        <a target="_blank" rel="noopener" href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes">🚗 Waze</a>
-        ${r._saved && canApprove() ? `<button type="button" onclick="delSavedLoc('${esc(r.report_id)}')">🗑️ מחק מיקום</button>` : ''}
-      </div></div>`;
-  };
-  $('#list').innerHTML = `
-    <div class="map-bar">
-      <div class="seg"><button type="button" data-tomap="1">🗺️ מפה</button><button type="button" class="on">📍 רשימת מיקומים</button></div>
-      <b style="font-size:16px">${isMtView() ? 'לפי ערים ומתחמים' : 'לפי ערים ופרויקטים'}</b>
-      <span class="muted">${pts.length} מיקומים · ${cities.length} ערים</span>
-      <span style="margin-inline-start:auto;display:flex;gap:8px"><button class="btn ok" id="plSave" type="button" title="שמירת כל המיקומים בתיקייה: עיר ← פרויקט">💾 שמירה בשם (תיקייה)</button><button class="btn" id="plOpen" type="button">פתח הכל</button><button class="btn" id="plClose" type="button">סגור הכל</button></span>
-    </div>
-    ${pts.length ? `<div class="places">${cities.map(([city, pm], ci) => `
-      <details class="fold"${ci === 0 ? ' open' : ''}>
-        <summary><span class="f-ico">📁</span><b>${esc(city)}</b><span class="pill">${countOf(pm)} מיקומים</span><span class="pill alt">${pm.size} ${isMtView() ? 'מתחמים' : 'פרויקטים'}</span></summary>
-        <div class="fold-body">${[...pm.entries()].sort((a, b) => b[1].length - a[1].length).map(([proj, list]) => `
-          <details class="fold sub"${ci === 0 ? ' open' : ''}>
-            <summary><span class="f-ico">📂</span><b>${esc(proj)}</b><span class="pill">${list.length}</span></summary>
-            <div class="loc-list">${list.sort((a, b) => String(b.r.date || '').localeCompare(String(a.r.date || ''))).map(locRow).join('')}</div>
-          </details>`).join('')}</div>
-      </details>`).join('')}</div>` : '<div class="empty">אין דיווחים עם מיקום GPS בסינון הנוכחי.</div>'}`;
-  $('#plSave').onclick = () => savePlacesFolder(rows);
-  document.querySelectorAll('[data-tomap]').forEach(b => b.onclick = () => { view = 'map'; mapMode = 'all'; refresh(); });
-  $('#plOpen').onclick = () => document.querySelectorAll('.places details').forEach(d => { d.open = true; });
-  $('#plClose').onclick = () => document.querySelectorAll('.places details').forEach(d => { d.open = false; });
-}
-
-async function renderMap(rows) {
-  rows = placeRows(rows);
-  const tok = ++mapTok;
-  const uq = (window.mapUnitQ || '').trim().toLowerCase();
-  const unitHit = r => {
-    if (!uq) return true;
-    const u = unitOf(r, null); if (!u) return false;
-    const t = u.text.toLowerCase();
-    return /^\d+$/.test(uq) ? t.split(/[^0-9a-z\u0590-\u05ff-]+/i).some(w => w === uq || w.replace(/^[^\d]*/, '') === uq) : t.includes(uq);
-  };
-  const pts = rows.map(r => ({ r, g: gpsOf(r) })).filter(x => x.g && !isTestRep(x.r) && unitHit(x.r));   // 14.12 דיווחי בדיקה לא ננעצים במפה
-  killMaps();
-  $('#list').innerHTML = `
-    <div class="map-bar">
-      <input id="mapq" type="search" inputmode="text" dir="auto" placeholder="🔎 חיפוש לפי מספר גוב / עמוד / פילר" value="${esc(window.mapUnitQ || '')}" style="min-width:210px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--tx);font:inherit">
-      <div class="seg"><button type="button" class="${mapMode === 'all' ? 'on' : ''}" data-mm="all">🗺️ מפה כללית</button><button type="button" class="${mapMode === 'cities' ? 'on' : ''}" data-mm="cities">🏙️ לפי ערים</button><button type="button" data-topl="1">📍 רשימת מיקומים</button></div>
-      <div class="legend"><span><i style="background:#059669"></i>אושר</span><span><i style="background:#e11d48"></i>לא אושר</span><span><i style="background:#0f4c81"></i>ממתין</span></div>
-      <span class="muted">${pts.length} מיקומים</span>
-    </div>
-    ${mapMode === 'all' ? '<div id="map" class="map-box"></div>' : '<div id="cityMaps"></div>'}
-    ${pts.length ? '' : `<div class="empty">${uq ? 'לא נמצא גוב/עמוד שמתאים ל-' + esc(uq) : 'אין דיווחים עם מיקום GPS בסינון הנוכחי.'}</div>`}`;
-  $('#list').onclick = e => { const b = e.target.closest('[data-open]'); if (b) openDetail(b.dataset.open); };
-  document.querySelectorAll('[data-mm]').forEach(b => b.onclick = () => { mapMode = b.dataset.mm; renderMap(rows); });
-  document.querySelectorAll('[data-topl]').forEach(b => b.onclick = () => { view = 'places'; refresh(); });
-  { const mi = $('#mapq'); let mt; if (mi) mi.oninput = () => { clearTimeout(mt); mt = setTimeout(() => { window.mapUnitQ = mi.value; Promise.resolve(refresh()).then(() => { setTimeout(() => { const n = $('#mapq'); if (n) { n.focus(); const l = n.value.length; try { n.setSelectionRange(l, l); } catch (e) {} } }, 50); }); }, 350); }; }
-  try { await ensureLeaflet(); } catch (e) { if (tok === mapTok) $('#list').innerHTML = '<div class="err">טעינת המפה נכשלה. בדוק חיבור לאינטרנט ונסה שוב.</div>'; return; }
-  if (tok !== mapTok) return;
-
-  if (mapMode === 'all') {
-    if (!$('#map')) return;
-    mapObj = L.map('map', { zoomControl: true }).setView([31.5, 34.9], 8);
-    addBase(mapObj);
-    const bounds = [];
-    pts.forEach(({ r, g }) => { pinLbl(L.marker([g.latitude, g.longitude], { icon: pinIcon(r) }).addTo(mapObj).bindPopup(popupHtml(r, g)), r); bounds.push([g.latitude, g.longitude]); });
-    if (bounds.length) mapObj.fitBounds(bounds, { padding: [35, 35], maxZoom: 16 });
-    [100, 400, 1000].forEach(t => setTimeout(() => { if (mapObj) mapObj.invalidateSize(); }, t));
-    return;
-  }
-
-  // תצוגה לפי ערים: כרטיס לכל עיר – מפה, נ.צ ומספר גוב/עמוד לכל נקודה
-  const byCity = new Map();
-  pts.forEach(x => { const c = fieldOf(x.r, 'city') || 'ללא עיר'; if (!byCity.has(c)) byCity.set(c, []); byCity.get(c).push(x); });
-  const cities = [...byCity.entries()].sort((a, b) => b[1].length - a[1].length);
-  $('#cityMaps').innerHTML = cities.map(([city, list], ci) => `
-    <section class="city-card">
-      <div class="city-head"><h3>🏙️ ${esc(city)}</h3><span class="city-count">${list.length} מיקומים</span></div>
-      <div class="city-body">
-        <div class="city-map" id="cm-${ci}"></div>
-        <div class="city-pts">${list.map(({ r, g }, pi) => {
-          const u = unitOf(r, null);
-          return `<div class="cp" data-focus="${ci}:${pi}">
-            <div class="cp-top"><i class="dot" style="background:${STATUS_COLOR(r)}"></i><b>${esc(u ? u.text : 'ללא גוב/עמוד')}</b><span class="cp-sub">${esc(r.project || '')} · ${esc(r.date || '')}</span></div>
-            <div class="cp-nc"><span class="nc-chip">🧭 נ.צ ${esc(ncText(g))}</span></div>
-            <div class="cp-act">
-              <button type="button" onclick="event.stopPropagation();copyNC('${esc(ncText(g))}')">📋 העתק נ.צ</button>
-              <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${g.latitude},${g.longitude}" onclick="event.stopPropagation()">Google ↗</a>
-              <a target="_blank" rel="noopener" href="https://waze.com/ul?ll=${g.latitude},${g.longitude}&navigate=yes" onclick="event.stopPropagation()">Waze ↗</a>
-              <button type="button" data-open="${esc(r.report_id)}">פתיחת דיווח</button>
-            </div></div>`;
-        }).join('')}</div>
-      </div>
-    </section>`).join('');
-  cities.forEach(([city, list], ci) => {
-    const el = document.getElementById('cm-' + ci); if (!el) return;
-    const m = L.map(el, { scrollWheelZoom: false }).setView([list[0].g.latitude, list[0].g.longitude], 15);
-    addBase(m);
-    const markers = list.map(({ r, g }) => pinLbl(L.marker([g.latitude, g.longitude], { icon: pinIcon(r) }).addTo(m).bindPopup(popupHtml(r, g)), r));
-    m.fitBounds(list.map(x => [x.g.latitude, x.g.longitude]), { padding: [30, 30], maxZoom: 17 });
-    cityMaps.push(m);
-    el.closest('.city-card').querySelectorAll('[data-focus]').forEach(c => c.onclick = () => {
-      const pi = +c.dataset.focus.split(':')[1];
-      m.setView(markers[pi].getLatLng(), 18); markers[pi].openPopup();
-    });
-    [100, 500, 1200].forEach(t => setTimeout(() => { try { m.invalidateSize(); } catch (e) {} }, t));
-  });
 }
 
 /* ===================== ייצוא אקסל מקצועי ===================== */
@@ -4675,7 +4367,6 @@ async function moveToMt(id) {
   let ok = false;
   try { const d = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); ok = d.ok && (await d.json()).length > 0; } catch (e) {}
   if (!ok) { await dlg({ title: 'ההעברה נכשלה', text: 'לא ניתן היה להעביר את הדיווח. נסה שוב.', ok: 'הבנתי', noCancel: true }); return; }
-  try { await api(`${SB}/rest/v1/saved_locations?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ dept: 'hotmt' }) }); } catch (e) {}   // המיקום עובר למפת התחזוקה
   Object.assign(r, body);
   try { $('#modal').classList.remove('open'); } catch (e) {}
   setReps(allReports);
@@ -4894,11 +4585,6 @@ async function openDetail(id, part) {
       }
       clearTimeout(armTimer);
       delBtn.disabled = true; delBtn.textContent = 'מוחק…';
-      // קודם מוודאים שהמיקום שמור בנפרד, כדי שיישאר במפה גם אחרי מחיקת הדיווח
-      const rr = reports.find(x => x.report_id === id);
-      if (rr) await startLocSync();            // אם הסנכרון הראשוני עוד לא רץ – מחכים לו, כדי שהמיקום בטוח יישמר
-      const sr = rr ? await syncLocations([rr]) : { ok: true };
-      if (sr && sr.ok === false && !confirm('לא ניתן היה לשמור את המיקום של הדיווח בטבלת המיקומים.\nאם תמחק, המיקום ייעלם. למחוק בכל זאת?')) { delBtn.disabled = false; disarm(); return; }
       const d = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
       const gone = d.ok ? await d.json() : [];
       if (!d.ok || !gone.length) { delBtn.disabled = false; disarm(); showToast('המחיקה נכשלה – ייתכן שחסרה הרשאת מחיקה'); return; }
@@ -4907,7 +4593,7 @@ async function openDetail(id, part) {
       reports = reports.filter(x => x.report_id !== id); allReports = allReports.filter(x => x.report_id !== id);
       closeModal();
       renderShell();
-      showToast((inBin ? 'הדיווח הועבר לסל המחזור (אפשר לשחזר)' : 'הדיווח נמחק מהמערכת') + (locTableOk && rr && gpsOf(rr) ? ' · המיקום נשמר' : ''));
+      showToast((inBin ? 'הדיווח הועבר לסל המחזור (אפשר לשחזר)' : 'הדיווח נמחק מהמערכת'));
     };
   }
 }
@@ -4943,7 +4629,7 @@ let lastRefresh = Date.now();
 async function softRefresh() {
   if (!session || !$('#list') || document.visibilityState !== 'visible') return;
   if ($('#modal') && $('#modal').classList.contains('open')) return;        // חלון דיווח פתוח
-  if (view === 'users' || view === 'map' || view === 'msgs' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'tasks' || view === 'jobs') return;                           // מסכים שלא כדאי להפריע בהם
+  if (view === 'users' || view === 'msgs' || view === 'mfa' || view === 'log' || view === 'bin' || view === 'tasks' || view === 'jobs') return;                           // מסכים שלא כדאי להפריע בהם
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;             // באמצע הקלדה
   try {
