@@ -1830,7 +1830,10 @@ function dupOtherCab(a, b) {   // true = בוודאות לטובת ארוניו�
   return !x[k].some(p => y[k].some(q => p === q || p.startsWith(q + '-') || q.startsWith(p + '-')));
 }
 const dupDay = r => String(r.date || '').slice(0, 10);
-const dupDiff = (p, q, tp, tq) => { const a = dupDay(p), b = dupDay(q); return !!a && !!b && a !== b && dupOtherCab(tp == null ? dupForTxt(p) : tp, tq == null ? dupForTxt(q) : tq); };
+// הקמת קלוז׳ר, וביום מאוחר יותר פתיחה סגירה שלו – שתי עבודות שונות. הקמה + הקמה – כפול גם בימים שונים
+const dupClKind = r => { const L = detOf(r).lines; if (!Array.isArray(L)) return ''; const k = new Set(L.filter(l => Array.isArray(l) && /סוג קלוז['׳’]?ר/.test(String(l[0] || '')) && l[1]).map(l => /פתיחה סגירה/.test(String(l[1])) ? 'open' : 'new')); return k.size === 1 ? [...k][0] : ''; };
+const dupBuildOpen = (p, q) => { const [a, b] = dupDay(p) < dupDay(q) ? [p, q] : [q, p]; return dupClKind(a) === 'new' && dupClKind(b) === 'open'; };
+const dupDiff = (p, q, tp, tq) => { const a = dupDay(p), b = dupDay(q); return !!a && !!b && a !== b && (dupBuildOpen(p, q) || dupOtherCab(tp == null ? dupForTxt(p) : tp, tq == null ? dupForTxt(q) : tq)); };
 let _dupC = { src: null, len: -1, map: null };
 function dupMap() {
   if (_dupC.src === reports && _dupC.len === reports.length) return _dupC.map;
