@@ -2274,11 +2274,11 @@ function _refreshInner() {
       <div class="k-body"><span class="k-label">סה״כ דיווחים</span><b>${rows.length}</b>
         <small><span class="trend">+${weekN}</span> ב-7 הימים האחרונים${rows.length !== reports.length ? ' · מסונן מתוך ' + reports.length : ''}</small></div>
     </div>
-    <div class="stat k-violet">
+    ${canApprove() ? '<div class="stat" id="pend-box"></div>' : `<div class="stat k-violet">
       <div class="k-ico">${ic("building", 24)}</div>
       <div class="k-body"><span class="k-label">${isMtView() ? 'מתחמים' : 'פרויקטים ואתרים'}</span><b>${projectsCount}</b>
         <small>${contractors} קבלנים פעילים</small></div>
-    </div>
+    </div>`}
     <div class="stat k-amber">
       <div class="k-ico">${ic("camera", 24)}</div>
       <div class="k-body"><span class="k-label">תמונות מתועדות</span><b>${totalPhotos}</b>
@@ -2291,6 +2291,7 @@ function _refreshInner() {
         <small>${gpsPct}% כיסוי מיקום מאומת</small></div>
     </div>`;
 
+  paintPend();
   const chipDefs = [['חיפוש', query, () => { query = ''; }], ['חברה', fCompany, () => { fCompany = ''; }], [isMtView() ? 'מתחם' : 'פרויקט', fProject, () => { fProject = ''; }], ['קבלן', fContractor, () => { fContractor = ''; }], ['עיר', fCity, () => { fCity = ''; }], ['מתאריך', fFrom, () => { fFrom = ''; }], ['עד', fTo, () => { fTo = ''; }], ['סטטוס', fStatus === 'pending' ? 'ממתינים לאישור' : fStatus === 'rejected' ? 'לא אושרו' : fStatus === 'approved' ? 'אושרו' : fStatus, () => { fStatus = ''; }], ['שמירה בשרת', fSaved === 'no' ? 'טרם נשמרו' : fSaved === 'yes' ? 'נשמרו' : '', () => { fSaved = ''; }]].filter(c => c[1]);
   const chipBox = $('#chips');
   if (chipBox) {
@@ -2337,6 +2338,13 @@ function _refreshInner() {
   else renderList(rows);
 }
 
+/* 31.12 ריבוע "ממתינים לאישור" עם אישור מהיר – במקום השורה שהייתה מעל הרשימה ובמקום ריבוע "פרויקטים ואתרים". מי שלא מאשר רואה את ריבוע הפרויקטים */
+function paintPend() {
+  const b = document.getElementById('pend-box'); if (!b) return;
+  const n = reports.filter(r => !r.approval_status).length;
+  b.innerHTML = `<div class="k-ico">${ic(n ? 'clock' : 'check', 24)}</div><div class="k-body"><span class="k-label">ממתינים לאישור</span>${n ? `<b>${n}</b>` : '<b class="pend-ok">הכול אושר ✓</b>'}</div>${n ? '<button type="button" class="btn pri" id="pend-go">⚡ אישור מהיר</button>' : ''}`;
+  const g = document.getElementById('pend-go'); if (g) g.onclick = () => { if (typeof window.openQuickApprove === 'function') window.openQuickApprove(); };
+}
 async function resetPw(id, em) {
   const v = await dlg({ title: 'איפוס סיסמה', text: 'סיסמה חדשה עבור ' + em + ' (לפחות 8 תווים). המשתמש יאומת אוטומטית ויוכל להתחבר מיד.', input: true, ok: 'עדכן סיסמה', cancel: 'ביטול' });
   if (v === null || v === undefined || v === false) return false;
@@ -6852,9 +6860,6 @@ details.pr-more{position:relative;display:inline-block}
 details.pr-more>summary{list-style:none;cursor:pointer;min-width:38px;justify-content:center}
 details.pr-more>summary::-webkit-details-marker{display:none}
 details.pr-more>.btn{position:absolute;bottom:calc(100% + 6px);inset-inline-start:0;white-space:nowrap;z-index:5;box-shadow:var(--shadow-sm)}
-#appr-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:linear-gradient(135deg,rgba(245,158,11,.12),rgba(245,158,11,.04));border:1px solid rgba(245,158,11,.45);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
-#appr-bar b{font-size:16px}
-#appr-bar .btn.pri{margin-inline-start:auto;font-size:15px;padding:10px 18px}
 details#qc-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
 details#qc-card>summary{cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 details#qc-card .qc-sec{margin-top:10px}
@@ -6890,13 +6895,8 @@ details#qc-card .qc-tag{font-size:12px;font-weight:700;padding:1px 8px;border-ra
     if (view !== 'list' || !canApprove()) return;
     const list = document.getElementById('list'); if (!list) return;
     ['appr-bar', 'qc-card'].forEach(id => { const o = document.getElementById(id); if (o) o.remove(); });
-    const pend = reports.filter(r => !r.approval_status).length;
+    paintPend();
     const frag = document.createDocumentFragment();
-    if (pend) {
-      const bar = document.createElement('div'); bar.id = 'appr-bar';
-      bar.innerHTML = `<span>⏳</span><b>${pend} ממתינים לאישור</b><button type="button" class="btn sm" id="ab-show">${fStatus === 'pending' ? 'הצג הכל' : 'הצג ברשימה'}</button><button type="button" class="btn pri" id="ab-quick">⚡ אישור מהיר</button>`;
-      frag.appendChild(bar);
-    }
     let tot = 0;
     const secs = qcData().map(([t, arr, cities]) => {
       if (cities) { if (!cities.size) return ''; tot += cities.size;
@@ -6911,9 +6911,6 @@ details#qc-card .qc-tag{font-size:12px;font-weight:700;padding:1px 8px;border-ra
       frag.appendChild(qc);
     }
     list.prepend(frag);
-    const g = id => document.getElementById(id);
-    if (g('ab-quick')) g('ab-quick').onclick = () => { if (typeof window.openQuickApprove === 'function') window.openQuickApprove(); };
-    if (g('ab-show')) g('ab-show').onclick = () => { view = 'list'; fStatus = fStatus === 'pending' ? '' : 'pending'; refresh(); };
     list.querySelectorAll('[data-qop]').forEach(b => b.onclick = () => openDetail(b.dataset.qop));
   }
   const orig = renderList;
@@ -7250,13 +7247,17 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 .side-ico button, .side-ico a, .side-appr .appr-btn:last-child { color: #64748b; }
 .side-ico .ic, .side-appr .appr-btn:last-child .ic { width: 17px; height: 17px; }
 .side-ico a.wz { width: auto; padding: 0 9px; gap: 5px; font-size: 12px; font-weight: 700; direction: ltr; }
-/* הצעות נוספות באותו קו: מיקום תקין באפור (אזהרת "מיקום לא מאומת" נשארת כתומה), ופס "ממתינים לאישור" לבן עם כפתור אחד בולט */
+/* הצעה נוספת באותו קו: מיקום תקין באפור (אזהרת "מיקום לא מאומת" נשארת כתומה) */
 .row .badge.gps, .row .nc-chip { background: rgba(100,116,139,.12) !important; color: var(--tx-sec) !important; border-color: transparent !important; }
-#appr-bar { background: var(--card); border-color: var(--line); }
 /* 31.12 שלב 2: ארבעת הריבועים למעלה לבנים, צבע אחד (המספר, בצבע של תייקום) */
 .tc-logo { flex: none; height: 40px; width: auto; display: block; }
 #stats .stat { --k: var(--pri); --kbg: rgba(100,116,139,.12); }
 #stats .stat::before { display: none; }
+#pend-box { flex-wrap: wrap; }
+#pend-box .btn { position: relative; flex: none; padding: 8px 14px; font-size: 13.5px; white-space: nowrap; }
+#pend-box .k-label { white-space: nowrap; }
+@media (min-width: 961px) and (max-width: 1440px) { #pend-box { gap: 10px 6px; } #pend-box .k-label { font-size: 12.5px; } #pend-box .btn { padding: 7px 7px; font-size: 12px; gap: 3px; } #pend-box .k-body { flex: 1 0 auto; } }
+#pend-box .pend-ok { font-size: 18px !important; color: var(--ok) !important; }
 #stats .stat .k-ico { color: #64748b; }
 #stats .stat .k-body b { color: var(--pri); }
 #stats .stat .k-body .trend { color: var(--tx-sec); }
