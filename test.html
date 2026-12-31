@@ -1782,6 +1782,7 @@ function unitCells(r, part) {
     }
     if (id.cab.length || id.cl.length) nums.forEach(([k, v]) => out.push(cell0(k, v)));
     else if (!out.length && spot.length) out.push(cell(L.some(l => /^סוג קלוז׳ר$/.test(String(l[0] || '').trim())) ? 'קלוז׳ר' : id.cabWork ? 'ארונית' : '', ''));
+    if (!out.length) { const pn = joinV((L.find(l => String(l[0] || '').trim() === 'גודל פנל') || [])[1]); if (pn) out.push(cell0('פנל', pn)); }   // התקנת פנל: הגודל (כל החברות)
     return out.join('') || '<div class="u-cell"><small>&nbsp;</small><div class="val" style="color:var(--mut)">—</div></div>';
   } catch (e) { return ''; }
 }
