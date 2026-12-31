@@ -2274,24 +2274,24 @@ function _refreshInner() {
       <div class="k-body"><span class="k-label">סה״כ דיווחים</span><b>${rows.length}</b>
         <small><span class="trend">+${weekN}</span> ב-7 הימים האחרונים${rows.length !== reports.length ? ' · מסונן מתוך ' + reports.length : ''}</small></div>
     </div>
-    ${canApprove() ? '<div class="stat" id="pend-box"></div>' : `<div class="stat k-violet">
+    ${canApprove() ? '<div class="stat act" id="pend-box"></div>' : `<div class="stat k-violet">
       <div class="k-ico">${ic("building", 24)}</div>
       <div class="k-body"><span class="k-label">${isMtView() ? 'מתחמים' : 'פרויקטים ואתרים'}</span><b>${projectsCount}</b>
         <small>${contractors} קבלנים פעילים</small></div>
     </div>`}
-    <div class="stat k-amber">
+    ${canApprove() ? '<div class="stat act" id="rep-box"></div>' : `<div class="stat k-amber">
       <div class="k-ico">${ic("camera", 24)}</div>
       <div class="k-body"><span class="k-label">תמונות מתועדות</span><b>${totalPhotos}</b>
         <small>ממוצע ${(rows.length ? (totalPhotos / rows.length).toFixed(1) : 0)} תמונות לדיווח</small></div>
-    </div>
-    <div class="stat k-green">
+    </div>`}
+    <div class="stat k-green" id="day-box">
       <div class="k-ico">${ic("pinok", 24)}</div>
       <div class="k-body"><span class="k-label">מאומתים ב-GPS</span><b>${gpsCount}</b>
         <div class="k-bar"><i style="width:${gpsPct}%"></i></div>
         <small>${gpsPct}% כיסוי מיקום מאומת</small></div>
     </div>`;
 
-  paintPend();
+  paintPend(); paintRep(); if (window._paintDay) window._paintDay();
   const chipDefs = [['חיפוש', query, () => { query = ''; }], ['חברה', fCompany, () => { fCompany = ''; }], [isMtView() ? 'מתחם' : 'פרויקט', fProject, () => { fProject = ''; }], ['קבלן', fContractor, () => { fContractor = ''; }], ['עיר', fCity, () => { fCity = ''; }], ['מתאריך', fFrom, () => { fFrom = ''; }], ['עד', fTo, () => { fTo = ''; }], ['סטטוס', fStatus === 'pending' ? 'ממתינים לאישור' : fStatus === 'rejected' ? 'לא אושרו' : fStatus === 'approved' ? 'אושרו' : fStatus, () => { fStatus = ''; }], ['שמירה בשרת', fSaved === 'no' ? 'טרם נשמרו' : fSaved === 'yes' ? 'נשמרו' : '', () => { fSaved = ''; }]].filter(c => c[1]);
   const chipBox = $('#chips');
   if (chipBox) {
@@ -2344,6 +2344,38 @@ function paintPend() {
   const n = reports.filter(r => !r.approval_status).length;
   b.innerHTML = `<div class="k-ico">${ic(n ? 'clock' : 'check', 24)}</div><div class="k-body"><span class="k-label">ממתינים לאישור</span>${n ? `<b>${n}</b>` : '<b class="pend-ok">הכול אושר ✓</b>'}</div>${n ? '<button type="button" class="btn pri" id="pend-go">⚡ אישור מהיר</button>' : ''}`;
   const g = document.getElementById('pend-go'); if (g) g.onclick = () => { if (typeof window.openQuickApprove === 'function') window.openQuickApprove(); };
+}
+/* 31.12 ריבוע "דיווחו היום": כמה קבלנים שלחו דיווח היום, מתוך מי ששלח דיווח ב-7 הימים האחרונים. לפי מועד הקליטה באתר, בלי דיווחי בדיקה. לא תלוי בסינון */
+const ilDay = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' }); };
+function repToday() {
+  const now = ilDay(Date.now()), from = ilDay(Date.now() - 7 * 864e5), M = new Map();
+  reports.forEach(r => {
+    const n = String(r.contractor_name || '').trim(); if (!n || isTestRep(r)) return;
+    const d = r.created_at ? ilDay(r.created_at) : String(r.date || '').slice(0, 10); if (!d || d < from) return;
+    const x = M.get(n) || { n, last: '', c: 0 }; if (d > x.last) x.last = d; if (d === now) x.c++; M.set(n, x);
+  });
+  const all = [...M.values()].sort((a, b) => a.n.localeCompare(b.n, 'he'));
+  return { yes: all.filter(x => x.c), no: all.filter(x => !x.c).sort((a, b) => a.last < b.last ? -1 : a.last > b.last ? 1 : 0), all };
+}
+function paintRep() {
+  const b = document.getElementById('rep-box'); if (!b) return;
+  if (REPS_STATE !== 'ok') { b.innerHTML = `<div class="k-ico">${ic('users', 24)}</div><div class="k-body"><span class="k-label">דיווחו היום</span><b>…</b></div>`; return; }
+  const T = repToday();
+  b.innerHTML = `<div class="k-ico">${ic('users', 24)}</div><div class="k-body"><span class="k-label">דיווחו היום</span><b>${T.yes.length}</b><small>מתוך ${T.all.length} קבלנים</small></div>${T.all.length ? `<button type="button" class="btn" id="rep-go">${T.no.length ? 'מי חסר (' + T.no.length + ')' : 'כולם דיווחו'}</button>` : ''}`;
+  const g = document.getElementById('rep-go'); if (g) g.onclick = showRep;
+}
+function showRep() {
+  const T = repToday(), ov = document.createElement('div'), dm = k => dmy(k).slice(0, 5);
+  ov.className = 'dlg-ov'; ov.setAttribute('dir', 'rtl');
+  ov.innerHTML = `<div class="dlg rep-dlg" role="dialog" aria-modal="true"><h3>דיווחים היום</h3>
+    <p>קבלנים ששלחו דיווח ב-7 הימים האחרונים. מי שלא עבד היום מופיע גם הוא כאן.</p>
+    <div class="rep-l"><h4>עוד לא דיווחו (${T.no.length})</h4>${T.no.map(x => `<div><span>${esc(x.n)}</span><small>דיווח אחרון ${esc(dm(x.last))}</small></div>`).join('') || '<div><span>כולם דיווחו ✓</span></div>'}
+    <h4>דיווחו (${T.yes.length})</h4>${T.yes.map(x => `<div><span>${esc(x.n)}</span><small>${x.c === 1 ? 'דיווח אחד' : x.c + ' דיווחים'}</small></div>`).join('') || '<div><small>אף אחד עדיין</small></div>'}</div>
+    <div class="dlg-act"><button type="button" class="btn pri" data-ok>סגירה</button></div></div>`;
+  const done = () => { document.removeEventListener('keydown', key, true); ov.remove(); }, key = e => { if (e.key === 'Escape') { e.stopPropagation(); done(); } };
+  document.body.appendChild(ov); document.addEventListener('keydown', key, true);
+  ov.querySelector('[data-ok]').onclick = done; ov.onclick = e => { if (e.target === ov) done(); };
+  setTimeout(() => ov.querySelector('[data-ok]').focus(), 30);
 }
 async function resetPw(id, em) {
   const v = await dlg({ title: 'איפוס סיסמה', text: 'סיסמה חדשה עבור ' + em + ' (לפחות 8 תווים). המשתמש יאומת אוטומטית ויוכל להתחבר מיד.', input: true, ok: 'עדכן סיסמה', cancel: 'ביטול' });
@@ -7051,11 +7083,6 @@ async function renderTeam() {
 }
 </script>
 <style>
-#hd-bar{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-inline-start:5px solid #b51e61;border-radius:var(--radius);padding:10px 14px;margin-bottom:12px}
-#hd-bar.closed{border-inline-start-color:var(--ok,#059669)}
-#hd-bar b{font-size:15px}#hd-bar span{color:var(--mut);font-size:13px}
-#hd-bar .hd-u{color:var(--tx,inherit);font-size:15px;font-weight:800}
-#hd-bar .btn{margin-inline-start:auto}
 .hd-tag{background:rgba(141,18,73,.14)!important;color:#b51e61!important;font-weight:700}
 html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 </style>
@@ -7153,35 +7180,32 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
     });
   };
   function paint() {
-    const old = document.getElementById('hd-bar'); if (old) old.remove();
-    const list = document.getElementById('list'); if (!list || view !== 'list' || deptOf() === 'hotmt') return;
-    rowTags([...list.querySelectorAll('.row[data-id]')]);
-    const bar = document.createElement('div'); bar.id = 'hd-bar';
-    if (state === 'missing') {
-      if (!jbIsAvi()) return;
-      bar.innerHTML = '<b>סגירת יום HOT</b><span>כדי להפעיל: להריץ פעם אחת את supabase_day_close.sql ב-Supabase</span>';
-      list.prepend(bar); return;
-    }
-    if (!can) return;
-    const k = curDay(), c = days.get(k), rows = ofDay(k), T = sumTxt(rows), sum = `${rows.length} דיווחים, ${T.a} הפעלות · <strong class="hd-u">${T.u} יח״ד</strong>${T.no}`;
-    const h = heldBy(k);
+    if (!document.getElementById('list') || view !== 'list' || deptOf() === 'hotmt') return;
+    rowTags([...document.querySelectorAll('#list .row[data-id]')]);
+  }
+  // 31.12 סגירת היום עברה מהשורה שמעל הרשימה לריבוע למעלה. מי שלא מורשה לסגור, ותחזוקת HOT, רואים שם את ריבוע ה-GPS
+  window._paintDay = () => {
+    const box = document.getElementById('day-box'); if (!box || deptOf() === 'hotmt' || !(can || (state === 'missing' && jbIsAvi()))) return;
+    box.className = 'stat act';
+    const put = (icn, lbl, big, small, btn, ttl) => { box.innerHTML = `<div class="k-ico">${ic(icn, 24)}</div><div class="k-body"><span class="k-label">${lbl}</span><b>${big}</b><small${ttl ? ` title="${esc(ttl)}"` : ''}>${small}</small></div>${btn}`; };
+    if (state === 'missing') return put('lock', 'סגירת יום HOT', '–', 'להריץ את supabase_day_close.sql', '');
+    const hp = n => n === 1 ? 'הפעלה אחת' : n + ' הפעלות', un = n => `${n} <i class="u">יח״ד</i>`;
+    const undo = '<button type="button" class="btn" id="hd-undo">ביטול הסגירה</button>';
+    const k = curDay(), c = days.get(k), T = sumTxt(ofDay(k)), h = heldBy(k);
     if (h) {   // שישי / שבת אחרי שסגרו את חמישי
-      const nx = nextWork(k), S = sumTxt(ofDay(nx)), y = new Date(Date.now() - 864e5).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' });
-      bar.className = 'closed';   // השרת מאפשר ביטול רק עד יום אחרי הסגירה
-      bar.innerHTML = `<b>✓ HOT: ${wd(h)} ${dm(h)} נסגר</b><span>גם הפעלות של ${wd(k)} נספרות ל${wd(nx)} ${dm(nx)} · עד עכשיו ${S.a} הפעלות · <strong class="hd-u">${S.u} יח״ד</strong>${S.no}</span>${h >= y ? '<button type="button" class="btn sm" id="hd-undo">ביטול הסגירה</button>' : ''}`;
+      const nx = nextWork(k), S = sumTxt(ofDay(nx)), y = new Date(Date.now() - 864e5).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' });   // השרת מאפשר ביטול רק עד יום אחרי הסגירה
+      put('lock', `HOT ל${wd(nx)} ${dm(nx)}`, un(S.u), `${hp(S.a)} · ${wd(h)} נסגר ✓`, h >= y ? undo : '', `${wd(h)} ${dm(h)} נסגר. גם הפעלות של ${wd(k)} נספרות ל${wd(nx)}${S.no}`);
     } else if (c) {
       const nx = nextWork(k), mv = reports.filter(r => !isTestRep(r) && isHot(r) && +r.id > +c.last_report_id && hotDay(r) === nx).length;
-      bar.className = 'closed';
-      bar.innerHTML = `<b>✓ יום HOT ${dm(k)} נסגר ב-${hm(c.closed_at)}</b><span>${c.closed_name ? 'סגירה: ' + esc(c.closed_name) + ' · ' : ''}${sum} · ${mv ? (mv === 1 ? 'הפעלה אחת שהגיעה אחרי נספרת ל-' : mv + ' הפעלות שהגיעו אחרי נספרות ל-') + dm(nx) : 'הפעלות חדשות ייספרו ל-' + dm(nx)}</span><button type="button" class="btn sm" id="hd-undo">ביטול הסגירה</button>`;
+      put('lock', `HOT ${dm(k)} · נסגר ✓`, un(T.u), mv ? `${hp(mv)} ${mv === 1 ? 'עברה' : 'עברו'} ל-${dm(nx)}` : `${hm(c.closed_at)}${c.closed_name ? ' · ' + esc(c.closed_name) : ''}`, undo, `נסגר ב-${hm(c.closed_at)}${c.closed_name ? ' על ידי ' + c.closed_name : ''}. ${hp(T.a)}${T.no}. הפעלות חדשות נספרות ל-${dm(nx)}`);
     } else {
-      const cr = rows.filter(r => shifted(r) !== r).length;
-      bar.innerHTML = `<b>HOT היום ${dm(k)}</b><span>${sum}${cr ? ` · ${cr === 1 ? 'הפעלה אחת עברה' : cr + ' הפעלות עברו'} מיום קודם` : ''}</span><button type="button" class="btn pri" id="hd-close">🔒 סגירת יום</button>`;
+      const cr = ofDay(k).filter(r => shifted(r) !== r).length;
+      put('building', `HOT היום ${dm(k)}`, un(T.u), hp(T.a) + (cr ? ` · ${cr} מיום קודם` : ''), '<button type="button" class="btn" id="hd-close">🔒 סגירת יום</button>', `${hp(T.a)}${T.no}`);
     }
-    list.prepend(bar);
     const g = id => document.getElementById(id);
     if (g('hd-close')) g('hd-close').onclick = closeDay;
     if (g('hd-undo')) g('hd-undo').onclick = reopenDay;
-  }
+  };
 
   const oList = renderList; renderList = function () { const x = oList.apply(this, arguments); try { paint(); } catch (e) { console.error(e); } return x; };
   // סינון "מתאריך / עד" ברשימה – לפי יום הספירה
@@ -7253,10 +7277,17 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 .tc-logo { flex: none; height: 40px; width: auto; display: block; }
 #stats .stat { --k: var(--pri); --kbg: rgba(100,116,139,.12); }
 #stats .stat::before { display: none; }
-#pend-box { flex-wrap: wrap; }
-#pend-box .btn { position: relative; flex: none; padding: 8px 14px; font-size: 13.5px; white-space: nowrap; }
-#pend-box .k-label { white-space: nowrap; }
-@media (min-width: 961px) and (max-width: 1440px) { #pend-box { gap: 10px 6px; } #pend-box .k-label { font-size: 12.5px; } #pend-box .btn { padding: 7px 7px; font-size: 12px; gap: 3px; } #pend-box .k-body { flex: 1 0 auto; } }
+#stats .act { flex-wrap: wrap; }
+#stats .act .btn { position: relative; flex: none; padding: 8px 14px; font-size: 13.5px; white-space: nowrap; }
+#stats .act .btn:not(.pri) { background: rgba(100,116,139,.12); color: var(--tx-sec); border-color: transparent; box-shadow: none; }
+#stats .act .k-label { white-space: nowrap; }
+#stats .act .u { font-style: normal; font-size: .5em; font-weight: 700; letter-spacing: 0; }
+@media (min-width: 961px) and (max-width: 1440px) { #stats .act { gap: 8px 6px; align-content: center; } #stats .act .k-label { font-size: 12.5px; } #stats .act .btn { padding: 7px 10px; font-size: 12.5px; flex: 1 1 100%; justify-content: center; } }
+.rep-dlg { max-height: 86vh; display: flex; flex-direction: column; }
+.rep-l { overflow: auto; margin-bottom: 12px; }
+.rep-l h4 { margin: 12px 0 4px; font-size: 14px; color: var(--mut); }
+.rep-l div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.rep-l small { color: var(--mut); white-space: nowrap; }
 #pend-box .pend-ok { font-size: 18px !important; color: var(--ok) !important; }
 #stats .stat .k-ico { color: #64748b; }
 #stats .stat .k-body b { color: var(--pri); }
