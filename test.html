@@ -1808,6 +1808,22 @@ function photosOf(r) { const p = parseJ(r.photos); return Array.isArray(p) ? p.f
 /* ===== בקרת איכות דיווח: כפול אפשרי, מיקום לא מאומת, תמונות שלא צולמו בתאריך הביצוע ===== */
 function detOf(r) { const dt = parseJ(r.details); return dt && typeof dt === 'object' ? dt : {}; }
 const isTestRep = r => !!detOf(r).test;   // דיווח מגרסת הניסיון (test.html) – לא נכנס לחיובים, לסיכומים ולאקסל החודשי
+/* ===== 31.12 שותף בדיווח (details.partner = {id, n}): דיווח אחד באתר, וכל טכנאי מקבל חצי מכל סעיף וחצי פק״ע =====
+   splitRows הופך דיווח עם שותף לשתי שורות חישוב (_sh = 0.5, _with = השם השני). כל סיכום לפי טכנאי עובר דרכה, ולכן הסכום הכולל לא משתנה. */
+const partnerOf = r => {
+  const p = r && detOf(r).partner; if (!p || typeof p !== 'object') return '';
+  const n = String((window._conNames && p.id && window._conNames.get(p.id)) || p.n || '').trim();
+  return n && n !== String(r.contractor_name || '').trim() ? n : '';
+};
+const splitRow = r => { const p = r._sh ? '' : partnerOf(r); if (!p) return [r]; const a = r.contractor_name || 'ללא קבלן'; return [{ ...r, contractor_name: a, _sh: 0.5, _with: p }, { ...r, contractor_name: p, user_id: detOf(r).partner.id || null, _sh: 0.5, _with: a }]; };
+const splitRows = rows => rows.flatMap(splitRow);
+const shOf = r => r._sh || 1;
+const shSum = list => list.reduce((n, r) => n + shOf(r), 0);
+const conTxt = r => { const p = partnerOf(r); return (r.contractor_name || '') + (p ? ' + ' + p : ''); };
+const halfTxt = r => r._sh ? 'חצי, עם ' + r._with : '';
+/* רק לאבי, לבדיקת החישוב: בגרסת הניסיון עם ?calc בכתובת, גם דיווחי בדיקה נספרים בסיכומים */
+const CALC = /test\.html$/.test(location.pathname) && /[?&]calc\b/.test(location.search);
+const skipCalc = r => isTestRep(r) && !CALC;
 /* 31.12 מיקום בסיום עבודה (details.closeLoc, מהאפליקציה). רק מסמן, לא חוסם */
 const CLOSE_CITY = 12000;
 const closeOf = r => {
@@ -1925,8 +1941,8 @@ function matchF(r) {
   const q = query.trim().toLowerCase();
   {
     const linesTxt = linesOf(r).map(x => x.join(' ')).join(' ');
-    return (!q || [r.contractor_name, r.project, r.date, r.report_id, r.city, r.address, r.company, linesTxt].some(v => String(v || '').toLowerCase().includes(q))) &&
-      (!fContractor || r.contractor_name === fContractor) &&
+    return (!q || [r.contractor_name, partnerOf(r), r.project, r.date, r.report_id, r.city, r.address, r.company, linesTxt].some(v => String(v || '').toLowerCase().includes(q))) &&
+      (!fContractor || r.contractor_name === fContractor || partnerOf(r) === fContractor) &&
       (!fCompany || r.company === fCompany) &&
       (!fProject || r.project === fProject) &&
       (!fCity || r.city === fCity) &&
@@ -2339,7 +2355,7 @@ function closeDetailModal() {
 function coOpts() {
   const base = fCompany ? reports.filter(r => r.company === fCompany) : reports;
   const u = k => [...new Set(base.map(r => r[k]).filter(Boolean))].sort();
-  return { names: u('contractor_name'), projects: u('project'), cities: u('city') };
+  return { names: [...new Set([...u('contractor_name'), ...base.map(partnerOf).filter(Boolean)])].sort(), projects: u('project'), cities: u('city') };
 }
 function syncCoOpts() {
   const o = coOpts();
@@ -2449,9 +2465,9 @@ const ilDay = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleDat
 function repToday() {
   const now = ilDay(Date.now()), from = ilDay(Date.now() - 7 * 864e5), M = new Map();
   reports.forEach(r => {
-    const n = String(r.contractor_name || '').trim(); if (!n || isTestRep(r)) return;
+    if (isTestRep(r)) return;
     const d = r.created_at ? ilDay(r.created_at) : String(r.date || '').slice(0, 10); if (!d || d < from) return;
-    const x = M.get(n) || { n, last: '', c: 0 }; if (d > x.last) x.last = d; if (d === now) x.c++; M.set(n, x);
+    [String(r.contractor_name || '').trim(), partnerOf(r)].forEach(n => { if (!n) return; const x = M.get(n) || { n, last: '', c: 0 }; if (d > x.last) x.last = d; if (d === now) x.c++; M.set(n, x); });
   });
   const all = [...M.values()].sort((a, b) => a.n.localeCompare(b.n, 'he'));
   return { yes: all.filter(x => x.c), no: all.filter(x => !x.c).sort((a, b) => a.last < b.last ? -1 : a.last > b.last ? 1 : 0), all };
@@ -3216,7 +3232,7 @@ function waMsg(r) {
   const L = shownLines(r);   // 14.12 בלי שורות "1 תמונות"
   if (L.length) return 'דוח ביצוע עבודה ' + r.report_id + '\n' + L.map(([a, b]) => a + ': ' + (b == null ? '' : b)).join('\n');
   const g = gpsOf(r);
-  return ['דוח ביצוע עבודה ' + r.report_id, r.date ? 'תאריך: ' + dmy(r.date) : '', r.company ? 'חברה: ' + r.company : '', r.contractor_name ? 'קבלן: ' + r.contractor_name : '', r.project ? 'פרויקט: ' + r.project : '',
+  return ['דוח ביצוע עבודה ' + r.report_id, r.date ? 'תאריך: ' + dmy(r.date) : '', r.company ? 'חברה: ' + r.company : '', r.contractor_name ? 'קבלן: ' + conTxt(r) : '', r.project ? 'פרויקט: ' + r.project : '',
     [r.city, r.address].filter(Boolean).length ? 'כתובת: ' + [r.city, r.address].filter(Boolean).join(', ') : '', g ? 'נ.צ: ' + ncText(g) : ''].filter(Boolean).join('\n');
 }
 function dlBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
@@ -3346,7 +3362,7 @@ function shareWa(id, ev) {
   if (ev) ev.stopPropagation();
   const r = reports.find(x => x.report_id === id); if (!r) return;
   const g = gpsOf(r), u = unitOf(r, null);
-  const txt = ['דוח ביצוע עבודה', r.project ? 'פרויקט: ' + r.project : '', r.company ? 'חברה: ' + r.company : '', r.contractor_name ? 'קבלן: ' + r.contractor_name : '',
+  const txt = ['דוח ביצוע עבודה', r.project ? 'פרויקט: ' + r.project : '', r.company ? 'חברה: ' + r.company : '', r.contractor_name ? 'קבלן: ' + conTxt(r) : '',
     r.date ? 'תאריך: ' + r.date : '', [r.city, r.address].filter(Boolean).length ? 'כתובת: ' + [r.city, r.address].filter(Boolean).join(', ') : '',
     u ? u.text : '', g ? 'נ.צ: ' + ncText(g) + '\nhttps://www.google.com/maps?q=' + g.latitude + ',' + g.longitude : '', 'מזהה: ' + r.report_id].filter(Boolean).join('\n');
   window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
@@ -3498,7 +3514,7 @@ function renderList(rows) {
       <div class="row-main">
         <div class="row-info">
           <div><small>תאריך ביצוע</small><div class="val">${dtl(r.date || '—')}</div></div>
-          <div><small>קבלן מבצע</small><div class="val">${esc(r.contractor_name || '—')}</div></div>
+          <div><small>קבלן מבצע</small><div class="val">${esc(conTxt(r) || '—')}</div></div>
           <div><small>${isMtRep(r) ? 'מתחם' : 'פרויקט / אתר'}</small><div class="val">${esc(r.project || '—')}</div></div>
           <div class="unit-cells">${unitCells(r, part)}</div>
           <div class="meta-end">
@@ -3714,7 +3730,7 @@ function buildWorkbook(rows, title, subtitle) {
   const add = (group, label, type, w, get) => cols.push({ group, label, type, w, get });
   add('פרטי הדיווח', 'מזהה דיווח', 'text', 17, r => r.report_id || '');
   add('פרטי הדיווח', 'חברה / לקוח', 'text', 16, r => r.company || '');
-  add('פרטי הדיווח', 'קבלן מבצע', 'text', 18, r => r.contractor_name || '');
+  add('פרטי הדיווח', 'קבלן מבצע', 'text', 18, r => conTxt(r));
   add('פרטי הדיווח', 'תאריך ביצוע', 'center', 13, (r, i) => perReport[i].top.date);
   add('פרטי הדיווח', pjLbl(), 'text', 24, (r, i) => perReport[i].top.project);
   add('פרטי הדיווח', 'עיר', 'text', 14, (r, i) => perReport[i].top.city);
@@ -3789,7 +3805,7 @@ function buildWorkbook(rows, title, subtitle) {
 
   // סיכום קבלנים
   const byC = new Map();
-  rows.forEach(r => { const k = r.contractor_name || 'ללא קבלן'; const o = byC.get(k) || { n: 0, a: 0, x: 0, cities: new Set() }; o.n++; if (r.approval_status === 'approved') o.a++; else if (r.approval_status === 'rejected') o.x++; if (r.city) o.cities.add(r.city.trim()); byC.set(k, o); });
+  splitRows(rows).forEach(r => { const k = r.contractor_name || 'ללא קבלן', h = shOf(r); const o = byC.get(k) || { n: 0, a: 0, x: 0, cities: new Set() }; o.n += h; if (r.approval_status === 'approved') o.a += h; else if (r.approval_status === 'rejected') o.x += h; if (r.city) o.cities.add(r.city.trim()); byC.set(k, o); });
   const conRows = [...byC].sort((a, b) => b[1].n - a[1].n).map(([k, o]) => [k, o.n, o.a, o.n - o.a - o.x, o.x, o.cities.size]);
   const tot = conRows.reduce((a, r) => [a[0], a[1] + r[1], a[2] + r[2], a[3] + r[3], a[4] + r[4], ''], ['סה״כ', 0, 0, 0, 0, '']);
   XLSX.utils.book_append_sheet(wb, simpleSheet('סיכום לפי קבלן', ['קבלן', 'דיווחים', 'אושרו', 'ממתינים', 'לא אושרו', 'ערים'], conRows, [28, 14, 14, 14, 14, 12], [1, 2, 3, 4, 5], tot), 'סיכום קבלנים');
@@ -3801,7 +3817,7 @@ var mSel = { month: '', scope: 'all' };
 var M_ID_RE = /מספר|מס['׳]|#|טלפון|קוד|מזהה|צב[״"]?ד/;
 var M_NOTE_RE = /טקסט|הערות|הערה|תיאור|פירוט|נ\.?צ|קואורד|gps/i;
 var M_PHOTO_RE = /תמונ|צילום|photo|image|img|pic/i;
-var M_BASE_RE = /^(תאריך|תאריך ביצוע|שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר|מתחם|עיר|ישוב|יישוב|שם עיר|כתובת|כתובת מדויקת)$/;
+var M_BASE_RE = /^(תאריך|תאריך ביצוע|שם פרויקט|שם פרויקט\/מפה|פרויקט|פרויקט \/ אתר|שם האתר|אתר|מתחם|עיר|ישוב|יישוב|שם עיר|כתובת|כתובת מדויקת|שותף)$/;
 function mLines(r) {
   const out = [];
   linesOf(r).forEach(l => {
@@ -3827,16 +3843,16 @@ function mItems(r) {
 var mDay = r => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.date || '')) || /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.created_at || '')); return m ? +m[3] : 0; };
 function mMonths() { const s = new Set(); reports.forEach(r => { const k = monthKeyOf(r); if (k) s.add(k); }); return [...s].sort().reverse(); }
 function mAgg(month, scope) {
-  const rows = reports.filter(r => !isTestRep(r) && monthKeyOf(r) === month && (scope !== 'approved' || r.approval_status === 'approved'));
+  const rows = reports.filter(r => !skipCalc(r) && monthKeyOf(r) === month && (scope !== 'approved' || r.approval_status === 'approved'));
   const cons = new Map(), items = new Map();
-  rows.forEach(r => {
-    const c = r.contractor_name || 'ללא קבלן';
+  splitRows(rows).forEach(r => {
+    const c = r.contractor_name || 'ללא קבלן', h = shOf(r);
     const o = cons.get(c) || { n: 0, a: 0, p: 0, x: 0, days: new Set(), cities: new Set(), projects: new Set(), rows: [], perDay: new Map() };
-    o.n++; if (r.approval_status === 'approved') o.a++; else if (r.approval_status === 'rejected') o.x++; else o.p++;
-    const d = mDay(r); if (d) { o.days.add(d); o.perDay.set(d, (o.perDay.get(d) || 0) + 1); }
+    o.n += h; if (r.approval_status === 'approved') o.a += h; else if (r.approval_status === 'rejected') o.x += h; else o.p += h;
+    const d = mDay(r); if (d) { o.days.add(d); o.perDay.set(d, (o.perDay.get(d) || 0) + h); }
     if (r.city) o.cities.add(String(r.city).trim()); if (r.project) o.projects.add(String(r.project).trim());
     o.rows.push(r); cons.set(c, o);
-    mItems(r).forEach(it => { const t = items.get(it.key) || { kind: it.kind, per: new Map() }; t.per.set(c, (t.per.get(c) || 0) + it.n); items.set(it.key, t); });
+    mItems(r).forEach(it => { const t = items.get(it.key) || { kind: it.kind, per: new Map() }; t.per.set(c, (t.per.get(c) || 0) + it.n * h); items.set(it.key, t); });
   });
   const names = [...cons.keys()].sort((a, b) => cons.get(b).n - cons.get(a).n || a.localeCompare(b, 'he'));
   const itemList = [...items].sort((a, b) => (a[1].kind === b[1].kind ? 0 : a[1].kind === 'sum' ? -1 : 1) || a[0].localeCompare(b[0], 'he'));
@@ -4034,6 +4050,7 @@ const FAULT_ONLY = ['IBC'];
 function billCoQ(r) {
   const o = billCoQ0(r);
   if (o.fault && FAULT_ONLY.includes(coKeyOf(r))) { BILL_CO[coKeyOf(r)].items.forEach(([, k]) => { if (k !== 'fault') o[k] = 0; }); o.ppcCab = 0; }
+  if (r._sh) Object.keys(o).forEach(k => { if (typeof o[k] === 'number') o[k] *= r._sh; });   // שותף: חצי מכל כמות
   return o;
 }
 function billCoQ0(r) {
@@ -4117,7 +4134,7 @@ const hdNorm = v => String(v == null ? '' : v).replace(/["'׳״`]/g, '').replace
 function hotDups() {
   const by = new Map(), out = new Map();
   reports.forEach(r => {
-    if (coKeyOf(r) !== 'HOT' || isTestRep(r)) return;
+    if (coKeyOf(r) !== 'HOT' || skipCalc(r)) return;
     let b = _hdBase.get(r);
     if (!b || b.d !== r.details) { const q = billCoQ(r); b = { d: r.details, t: q.hType || '', l: q.hLoc || '', n: q.hNum || '' }; _hdBase.set(r, b); }
     const ed = billEdits(r), v = (h, x) => typeof ed[h] === 'string' ? ed[h] : x;
@@ -4132,7 +4149,7 @@ function hotDups() {
 // שורה לכל דיווח: [פרטים..., סעיפים..., תיקונים/תוספות?, סה״כ (ריק)]
 function billCoRows(co, rows, con, all) {
   const C = BILL_CO[co], dups = co === 'HOT' ? hotDups() : null;
-  return (all ? rows : wtApproved(rows)).filter(r => coKeyOf(r) === co && (!con || (r.contractor_name || 'ללא קבלן') === con))
+  return splitRows(all ? rows : wtApproved(rows)).filter(r => coKeyOf(r) === co && (!con || (r.contractor_name || 'ללא קבלן') === con))
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.contractor_name || '').localeCompare(String(b.contractor_name || ''), 'he'))
     .map(r => {
       const q = billCoQ(r);
@@ -4141,7 +4158,7 @@ function billCoRows(co, rows, con, all) {
       if (co === 'HOT') Object.assign(det, { 'סוג עבודה': q.hType || '', 'מיקום': q.hLoc || '', 'מספר': q.hNum || '', 'הערות': q.hNote || '' });
       const ed = C.edit ? billEdits(r) : {}, edited = {};
       (C.edit || []).forEach(h => { if (typeof ed[h] === 'string') { det[h] = ed[h]; edited[h] = 1; } });
-      return { r, edited, dup: (dups && dups.get(r.report_id)) || null, cells: [...C.det.map(h => det[h]), ...C.items.map(([, k]) => (k && +q[k]) || ''), ...(C.extra ? [billExtra(r)] : []), '', apprTxt(r)] };
+      return { r, edited, dup: (dups && dups.get(r.report_id)) || null, cells: [...C.det.map(h => det[h]), ...C.items.map(([, k]) => (k && +q[k]) || ''), ...(C.extra ? [r._sh && billExtra(r) !== '' ? billExtra(r) * r._sh : billExtra(r)] : []), '', apprTxt(r)] };
     });
 }
 const billHead = co => { const C = BILL_CO[co]; return [...C.det, ...C.items.map(([h]) => h), ...(C.extra ? [C.extra + ' (₪)'] : []), 'סה״כ', APPR_H]; };
@@ -4150,8 +4167,8 @@ const billQCols = co => { const C = BILL_CO[co], a = C.det.length; return [...C.
 const BSUM_H = ['קלוז׳ר', 'ארונית', 'הפעלה', 'פתיחה סגירה', 'פאנל', 'פק״עות'];
 function billSumVec(r) {
   const q = billCoQ(r), n = k => +q[k] || 0;
-  if (coKeyOf(r) === MT_CO) return [n('FOC-1') + n('FOC-2') + n('FOC-3'), n('FOC-11'), 0, n('FOC-13'), n('FOC-15') + n('FOC-16'), 1];   // תחזוקה: קלוז׳ר/ארונית/פתיחה סגירה/פאנל לפי הסעיפים
-  return [n('small') + n('med') + n('big') + n('feedCl'), n('cabIn') + n('cabBld') + n('cabVilla') + n('ppcCab') + n('c4') + n('c8'), n('rel'), n('open') + n('openFeed'), PNL7.reduce((a, p) => a + n('p' + p), 0), 1];
+  if (coKeyOf(r) === MT_CO) return [n('FOC-1') + n('FOC-2') + n('FOC-3'), n('FOC-11'), 0, n('FOC-13'), n('FOC-15') + n('FOC-16'), shOf(r)];   // תחזוקה: קלוז׳ר/ארונית/פתיחה סגירה/פאנל לפי הסעיפים
+  return [n('small') + n('med') + n('big') + n('feedCl'), n('cabIn') + n('cabBld') + n('cabVilla') + n('ppcCab') + n('c4') + n('c8'), n('rel'), n('open') + n('openFeed'), PNL7.reduce((a, p) => a + n('p' + p), 0), shOf(r)];
 }
 // all = כולל דיווחים שלא אושרו (בכמויות לפי קבלן)
 function billCoSummary(co, rows, all) {
@@ -4159,7 +4176,7 @@ function billCoSummary(co, rows, all) {
   list.forEach(({ r }) => {
     const c = r.contractor_name || 'ללא קבלן', v = billSumVec(r), t = byCon.get(c) || [0, 0, 0, 0, 0, 0];
     v.forEach((x, i) => t[i] += x); byCon.set(c, t); cons.add(c);
-    const dk = String(r.date || '').slice(0, 10), m = byDay.get(dk) || new Map(); m.set(c, (m.get(c) || 0) + 1); byDay.set(dk, m);
+    const dk = String(r.date || '').slice(0, 10), m = byDay.get(dk) || new Map(); m.set(c, (m.get(c) || 0) + shOf(r)); byDay.set(dk, m);
     const cd = conDay.get(c) || new Map(), dv = cd.get(dk) || [0, 0, 0, 0, 0, 0]; v.forEach((x, i) => dv[i] += x); cd.set(dk, dv); conDay.set(c, cd);
   });
   const names = [...byCon.keys()].sort((a, b) => byCon.get(b)[5] - byCon.get(a)[5] || a.localeCompare(b, 'he'));
@@ -4209,7 +4226,7 @@ function billSumHtml(co, rows, only) {
 }
 var bSel = { co: 'HOT', con: '' };
 function billCoHtml(rows) {
-  const counts = Object.fromEntries(billList().map(c => [c, billCoRows(c, rows).length]));
+  const counts = Object.fromEntries(billList().map(c => [c, shSum(billCoRows(c, rows).map(x => x.r))]));
   if (!billList().includes(bSel.co)) bSel.co = billList()[0];
   const co = bSel.co, all = billCoRows(co, rows), cons = [...new Set(all.map(x => x.r.contractor_name || 'ללא קבלן'))].sort((a, b) => a.localeCompare(b, 'he'));
   if (bSel.con && !cons.includes(bSel.con)) bSel.con = '';
@@ -4217,9 +4234,9 @@ function billCoHtml(rows) {
   const exI = C.extra ? C.det.length + C.items.length : -1, edit = userRole === 'admin', scI = head.length - 1;
   const sums = head.map((h, c) => qc.includes(c) ? list.reduce((a, x) => a + (+x.cells[c] || 0), 0) : null);
   const edC = Object.fromEntries((edit && C.edit ? C.edit : []).map(h => [C.det.indexOf(h), h]));
-  const td = (x, v, c) => c === scI ? apprTd(v) : edC[c] != null ? `<td class="${h2c(head[c])} be${x.edited[edC[c]] ? ' be-on' : ''}" contenteditable="true" spellcheck="false" data-be="${esc(x.r.report_id)}" data-bh="${esc(edC[c])}" title="${x.edited[edC[c]] ? 'נערך ידנית · מחיקת כל הטקסט מחזירה את הערך מהדיווח' : 'לחיצה לעריכה חופשית (רק מנהל)'}">${esc(v)}</td>` : c === exI ? `<td class="q">${edit ? `<input type="number" inputmode="decimal" step="any" data-bx="${esc(x.r.report_id)}" value="${esc(v)}" placeholder="₪" style="width:80px;text-align:center" title="סכום תיקונים/תוספות ב-₪ (רק מנהל)">` : esc(v)}</td>` : `<td class="${qc.includes(c) ? 'q' : h2c(head[c])}">${esc(v)}</td>`;
-  const dupN = list.filter(x => x.dup).length;
-  const td0 = (x, v) => `<td class="${h2c(head[0])}">${esc(v)}${x.dup.map(o => `<button type="button" class="hdup" onclick="openDetail('${esc(o.report_id)}')">כפול עם #${esc(o.report_id)} · ${esc(dmy(o.date))}</button>`).join('')}</td>`;
+  const td = (x, v, c) => c === scI ? apprTd(v) : edC[c] != null ? `<td class="${h2c(head[c])} be${x.edited[edC[c]] ? ' be-on' : ''}" contenteditable="true" spellcheck="false" data-be="${esc(x.r.report_id)}" data-bh="${esc(edC[c])}" title="${x.edited[edC[c]] ? 'נערך ידנית · מחיקת כל הטקסט מחזירה את הערך מהדיווח' : 'לחיצה לעריכה חופשית (רק מנהל)'}">${esc(v)}</td>` : c === exI ? `<td class="q">${edit ? `<input type="number" inputmode="decimal" step="any" data-bx="${esc(x.r.report_id)}" value="${esc(x.r._sh ? billExtra(x.r) : v)}" placeholder="₪" style="width:80px;text-align:center" title="${x.r._sh ? 'הסכום לכל הפק״ע. כל אחד מהשניים מקבל חצי' : 'סכום תיקונים/תוספות ב-₪ (רק מנהל)'}">${x.r._sh && v !== '' ? `<small class="hfx">חצי: ${esc(v)}</small>` : ''}` : esc(v)}</td>` : `<td class="${qc.includes(c) ? 'q' : h2c(head[c])}">${esc(v)}</td>`;
+  const dupN = new Set(list.filter(x => x.dup).map(x => x.r.report_id)).size, nRep = shSum(list.map(x => x.r));
+  const td0 = (x, v) => `<td class="${h2c(head[0])}">${esc(v)}${x.r._sh ? `<small class="hfx">½ עם ${esc(x.r._with)}</small>` : ''}${(x.dup || []).map(o => `<button type="button" class="hdup" onclick="openDetail('${esc(o.report_id)}')">כפול עם #${esc(o.report_id)} · ${esc(dmy(o.date))}</button>`).join('')}</td>`;
   const tabs = billList().map(c => `<button type="button" class="btn sm${c === co ? ' pri' : ''}" data-bco="${c}">${c} (${counts[c]})</button>`).join('');
   return `<div style="background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><b>💰 טבלאות חיוב לפי חברה – ${esc(monthLabelOf(mSel.month))}</b>
@@ -4227,8 +4244,8 @@ function billCoHtml(rows) {
     <small style="color:var(--mut);display:block;margin-bottom:8px">${mSel.scope === 'approved' ? 'רק דיווחים שאושרו' : 'כל הדיווחים'} · סטטוס אישור בעמודה האחרונה · שורה לכל דיווח · תא ריק = 0 · עמודת סה״כ ריקה – ממלאים מחירים באקסל${C.extra && edit ? ' · את ' + esc(C.extra) + ' ממלא רק מנהל, כאן' : ''}${C.edit && edit ? ' · ✏️ אפשר ללחוץ על תא טקסט ולערוך חופשי (נשמר גם לאקסל; תא צהוב = נערך ידנית, מחיקת הטקסט מחזירה את המקור)' : ''}</small>
     ${dupN ? `<div class="hdup-n">🔴 ${dupN} דיווחים מסומנים ככפולים: אותו פרויקט, עיר, סוג עבודה ומספר. הם עדיין נספרים בסיכום.</div>` : ''}
     ${list.length ? `<div class="wt-wrap"><table class="wt"><thead><tr>${head.map((h, c) => `<th class="${qc.includes(c) ? 'q' : ''}">${esc(h)}</th>`).join('')}</tr></thead>
-      <tbody>${list.map(x => `<tr${x.dup ? ' class="dup"' : ''}>${x.cells.map((v, c) => x.dup && !c ? td0(x, v) : td(x, v, c)).join('')}</tr>`).join('')}</tbody>
-      <tfoot><tr>${head.map((h, c) => c === 0 ? '<td>סה״כ</td>' : c === 1 ? `<td>${list.length} דיווחים</td>` : sums[c] != null ? `<td class="q">${sums[c] || ''}</td>` : '<td></td>').join('')}</tr></tfoot></table></div>` : `<div class="msg">אין דיווחים של ${esc(co)} בחודש הזה${bSel.con ? ' לקבלן הזה' : ''}.</div>`}
+      <tbody>${list.map(x => `<tr${x.dup ? ' class="dup"' : ''}>${x.cells.map((v, c) => (x.dup || x.r._sh) && !c ? td0(x, v) : td(x, v, c)).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr>${head.map((h, c) => c === 0 ? '<td>סה״כ</td>' : c === 1 ? `<td>${nRep} דיווחים</td>` : sums[c] != null ? `<td class="q">${sums[c] || ''}</td>` : '<td></td>').join('')}</tr></tfoot></table></div>` : `<div class="msg">אין דיווחים של ${esc(co)} בחודש הזה${bSel.con ? ' לקבלן הזה' : ''}.</div>`}
     ${billSumHtml(co, mAgg(mSel.month, 'all').rows)}
   </div>`;
 }
@@ -4302,7 +4319,7 @@ function buildMonthlyWorkbook(month, scope) {
   // 2. כמויות לפי קבלן – אותם סעיפי חיוב ואותו חישוב כמו טבלת העבודות (wtRow)
   {
     const nc = A.names.length, per = WT_Q.map(() => new Map());
-    A.rows.forEach(r => { const w = wtRow(r), c = r.contractor_name || 'ללא קבלן'; WT_Q.forEach((ci, i) => { const v = +w[ci] || 0; if (v) per[i].set(c, (per[i].get(c) || 0) + v); }); });
+    splitRows(A.rows).forEach(r => { const w = wtRow(r), c = r.contractor_name || 'ללא קבלן'; WT_Q.forEach((ci, i) => { const v = +w[ci] || 0; if (v) per[i].set(c, (per[i].get(c) || 0) + v); }); });
     const used = WT_Q.map((ci, i) => i).filter(i => per[i].size);
     if (used.length) {
       const s2 = used.map((i, k) => { const R = 5 + k; return [WT_HEAD[WT_Q[i]], ...A.names.map(n => per[i].get(n) || ''), { v: [...per[i].values()].reduce((x, y) => x + y, 0), f: `SUM(${col(1)}${R}:${col(nc)}${R})` }]; });
@@ -4326,7 +4343,7 @@ function buildMonthlyWorkbook(month, scope) {
     const QH = WT_Q.map(c => WT_HEAD[c]), Q0 = 9;   // עמודות הכמות מתחילות בעמודה J
     const data = rows.map(r => { const g = gpsOf(r), w = wtRow(r); return [dmy(r.date), r.report_id || '', r.company || '', r.project || '', r.city || '', r.address || '', w[3], w[7], r.approval_status === 'approved' ? 'אושר' : r.approval_status === 'rejected' ? 'לא אושר' : 'ממתין', ...WT_Q.map(c => w[c]), w[WT_NOTE], g ? { v: 'פתח במפה', l: `https://www.google.com/maps?q=${g.latitude},${g.longitude}` } : '']; });
     const L = 4 + data.length, NQ = WT_Q.length;
-    const tot = ['סה״כ דיווחים', { v: data.length, f: `COUNTA(B5:B${L})` }, '', '', '', '', '', '', '', ...WT_Q.map((c, k) => ({ v: data.reduce((a, r) => a + (+r[Q0 + k] || 0), 0), f: data.length ? `SUM(${col(Q0 + k)}5:${col(Q0 + k)}${L})` : undefined })), '', ''];
+    const tot = ['סה״כ דיווחים', rows.some(r => r._sh) ? { v: o.n } : { v: data.length, f: `COUNTA(B5:B${L})` }, '', '', '', '', '', '', '', ...WT_Q.map((c, k) => ({ v: data.reduce((a, r) => a + (+r[Q0 + k] || 0), 0), f: data.length ? `SUM(${col(Q0 + k)}5:${col(Q0 + k)}${L})` : undefined })), '', ''];
     XLSX.utils.book_append_sheet(wb, mSheet(`${n} – ${ML}`, `${o.n} דיווחים · ✓ ${o.a} אושרו · ⏳ ${o.p} ממתינים · ✕ ${o.x} לא אושרו · ${o.days.size} ימי פעילות · ${stamp}`,
       ['תאריך', 'מזהה דיווח', 'חברה', 'פרויקט / מפה', 'עיר', 'כתובת', 'סוג עבודה', 'מיקום קלוז׳ר/ארונית', 'סטטוס', ...QH, 'הערות', 'ניווט'], data, [12, 18, 11, 22, 14, 24, 20, 24, 11, ...WT_Q.map(() => 10), 40, 12],
       { numCols: WT_Q.map((_, k) => Q0 + k), total: tot, cellFill: (i, c, v) => c === 8 ? (v === 'אושר' ? ['D1FAE5', '065F46'] : v === 'לא אושר' ? ['FEE2E2', '991B1B'] : ['FEF3C7', '92400E']) : null }), u);
@@ -4357,13 +4374,13 @@ function psHtml() {
   try {
     const [a, b] = psRange();
     const dk = r => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(r.date || '')) || /^(\d{4}-\d{2}-\d{2})/.exec(String(r.created_at || '')); return m ? m[1] : ''; };
-    const rows = reports.filter(r => { const k = dk(r); return !isTestRep(r) && k && k >= a && k <= b && (psSel.scope !== 'approved' || r.approval_status === 'approved'); });
+    const rows = reports.filter(r => { const k = dk(r); return !skipCalc(r) && k && k >= a && k <= b && (psSel.scope !== 'approved' || r.approval_status === 'approved'); });
     const COLS = ['קלוז׳ר', 'ארונית', 'הפעלה', 'פתיחה סגירה', 'פאנל', 'פק״עות'];
     const by = new Map();
-    rows.forEach(r => {
+    splitRows(rows).forEach(r => {
       let w; try { w = wtRow(r); } catch (e) { w = []; }
       const n = i => +w[i] || 0;
-      const v = [n(8) + n(9) + n(10), n(13) + n(14), n(15), n(11), n(16) + n(17) + n(18) + n(19) + (/פנל \d+ סיב/.test(String(w[20] || '')) ? 1 : 0), r._hd === 'act' ? 0 : 1];
+      const v = [n(8) + n(9) + n(10), n(13) + n(14), n(15), n(11), n(16) + n(17) + n(18) + n(19) + (/פנל \d+ סיב/.test(String(w[20] || '')) ? shOf(r) : 0), r._hd === 'act' ? 0 : shOf(r)];
       const co = r.company || 'ללא חברה', c = r.contractor_name || 'ללא קבלן';
       if (!by.has(co)) by.set(co, new Map());
       const m = by.get(co), t = m.get(c) || [0, 0, 0, 0, 0, 0];
@@ -4419,7 +4436,7 @@ function renderMonthly() {
   /* תצוגה מקוצרת (ברירת מחדל): רק סעיפי ההתחשבנות – אותם סעיפים כמו בטבלת העבודות. מסך בלבד, האקסל לא משתנה */
   let mFull = false; try { mFull = localStorage.getItem('m_items_full') === '1'; } catch (e) {}
   const qPer = WT_Q.map(() => new Map());
-  A.rows.forEach(r => { const row = wtRow(r), c = r.contractor_name || 'ללא קבלן'; WT_Q.forEach((ci, i) => { const v = +row[ci] || 0; if (v) qPer[i].set(c, (qPer[i].get(c) || 0) + v); }); });
+  splitRows(A.rows).forEach(r => { const row = wtRow(r), c = r.contractor_name || 'ללא קבלן'; WT_Q.forEach((ci, i) => { const v = +row[ci] || 0; if (v) qPer[i].set(c, (qPer[i].get(c) || 0) + v); }); });
   const shortBody = WT_Q.map((ci, i) => { const tot = [...qPer[i].values()].reduce((a, b) => a + b, 0); return tot ? `<tr><td>${esc(WT_HEAD[ci])}</td>${A.names.map(n => `<td>${qPer[i].get(n) || ''}</td>`).join('')}<td><b>${tot}</b></td></tr>` : ''; }).join('');
   const shownItems = A.items.filter(([k]) => !mHid.includes(k)), hidN = A.items.length - shownItems.length;
   const itemBody = shownItems.map(([k, t]) => `<tr><td><button type="button" class="m-hide" data-k="${esc(k)}" title="הסתר סעיף זה מהמסך (לא משפיע על האקסל)" style="border:0;background:none;color:var(--mut);cursor:pointer;padding:0 0 0 6px;font-size:13px">✕</button>${esc(k)}</td><td>${t.kind === 'sum' ? 'כמות' : 'מופעים'}</td>${A.names.map(n => `<td>${t.per.get(n) || ''}</td>`).join('')}<td><b>${[...t.per.values()].reduce((a, b) => a + b, 0)}</b></td></tr>`).join('');
@@ -4528,6 +4545,33 @@ async function editCompany(id) {
   refresh();
   if ($('#modal') && $('#modal').classList.contains('open')) openDetail(id);
 }
+/* 31.12 מנהלים: הוספה, החלפה או הסרה של שותף בדיווח שכבר נשלח (כשהטכנאי שכח). הפק״ע מתחלקת חצי-חצי. נרשם ביומן הפעולות */
+async function editPartner(id) {
+  const r = reports.find(x => x.report_id === id); if (!r || !canApprove()) return;
+  let list = [];
+  try { const q = await api(`${SB}/rest/v1/profiles?select=id,contractor_name&role=eq.contractor`); if (q.ok) list = (await q.json()).map(u => ({ id: u.id, n: String(u.contractor_name || '').trim() })).filter(u => u.n && u.n !== String(r.contractor_name || '').trim()); } catch (e) {}
+  const names = [...new Set(list.map(u => u.n))].sort((a, b) => a.localeCompare(b, 'he')), cur = partnerOf(r);
+  if (!names.length) { showToast('רשימת הטכנאים לא נטענה. נסה שוב'); return; }
+  const ov = document.createElement('div'); ov.className = 'dlg-ov'; ov.setAttribute('dir', 'rtl');
+  ov.innerHTML = `<div class="dlg" role="dialog" aria-modal="true"><h3>שותף לעבודה</h3><p>הפק״ע תתחלק חצי-חצי בין ${esc(r.contractor_name || '')} לבין מי שתבחר.</p>
+    <select class="dlg-in" id="pt-s" aria-label="שותף"><option value="">בלי שותף</option>${names.map(n => `<option${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+    <div class="dlg-act"><button type="button" class="btn pri" data-ok>שמירה</button><button type="button" class="btn" data-no>ביטול</button></div></div>`;
+  document.body.appendChild(ov);
+  const v = await new Promise(res => { const end = x => { document.removeEventListener('keydown', key, true); ov.remove(); res(x); }, key = e => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } };
+    document.addEventListener('keydown', key, true); ov.onclick = e => { if (e.target === ov || e.target.closest('[data-no]')) end(null); else if (e.target.closest('[data-ok]')) end(ov.querySelector('#pt-s').value); }; ov.querySelector('#pt-s').focus(); });
+  if (v === null || v === cur) return;
+  const dt = parseJ(r.details), nd = dt && typeof dt === 'object' ? JSON.parse(JSON.stringify(dt)) : {};
+  if (!Array.isArray(nd.lines)) nd.lines = [];
+  nd.lines = nd.lines.filter(l => !(Array.isArray(l) && String(l[0] || '').trim() === 'שותף'));
+  if (v) { nd.partner = { n: v, id: (list.find(u => u.n === v) || {}).id || null }; const at = nd.lines.findIndex(l => Array.isArray(l) && /^קבלן/.test(String(l[0] || '').trim())); nd.lines.splice(at + 1, 0, ['שותף', v]); } else delete nd.partner;
+  if (nd.raw && typeof nd.raw === 'object') { if (v) nd.raw.partner = v; else delete nd.raw.partner; }
+  const body = { details: typeof r.details === 'string' ? JSON.stringify(nd) : nd };
+  let ok = false;
+  try { const d = await api(`${SB}/rest/v1/reports?report_id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(body) }); ok = d.ok && (await d.json()).length > 0; } catch (e) {}
+  if (!ok) { showToast('השמירה נכשלה. נסה שוב'); return; }
+  Object.assign(r, body); showToast(v ? `השותף נשמר. הפק״ע מתחלקת עם ${v}` : 'השותף הוסר');
+  refresh(); if ($('#modal') && $('#modal').classList.contains('open')) openDetail(id);
+}
 /* 20.12 מנהל מערכת (אבי): העברת דיווח שדווח באופטיקה לתחזוקת HOT, עם בחירת סוג עבודה.
    הדיווח יוצא מהטבלאות וההתחשבנות של האופטיקה ונכנס לתחזוקה (עמודת HP-30..HP-33 לפי הסוג). נרשם ביומן הפעולות. */
 const MT_MOVE_OPTS = ['תקלות – עוצמות אור', 'תקלות – Optical Issue', 'הרחבות', 'צירי הזנה', 'הנגשות'];
@@ -4597,8 +4641,8 @@ async function openDetail(id, part) {
     </div>`;
   const metaCardsHtml = allMetaKeys.map(k => `
     <div class="meta-box">
-      <div class="lbl">${esc(lblOf(k, r))}${k === 'project' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editProject('${esc(r.report_id)}')" title="תיקון שם הפרויקט בלבד">✏️ ערוך</button>` : ''}${k === 'company' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editCompany('${esc(r.report_id)}')" title="תיקון שם החברה / הלקוח בלבד">✏️ ערוך</button>` : ''}</div>
-      <div class="val">${fmt(k, r[k])}</div>
+      <div class="lbl">${esc(lblOf(k, r))}${k === 'contractor_name' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editPartner('${esc(r.report_id)}')" title="הפק״ע מתחלקת חצי-חצי עם השותף">${partnerOf(r) ? '✏️ שותף' : '+ שותף'}</button>` : ''}${k === 'project' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editProject('${esc(r.report_id)}')" title="תיקון שם הפרויקט בלבד">✏️ ערוך</button>` : ''}${k === 'company' && canApprove() ? ` <button type="button" class="btn sm" style="margin-inline-start:6px;padding:1px 8px" onclick="editCompany('${esc(r.report_id)}')" title="תיקון שם החברה / הלקוח בלבד">✏️ ערוך</button>` : ''}</div>
+      <div class="val">${k === 'contractor_name' && partnerOf(r) ? esc(conTxt(r)) + '<div class="muted" style="font-weight:500">הפק״ע מתחלקת חצי-חצי</div>' : fmt(k, r[k])}</div>
     </div>
   `).join('') + ((rawOf(r) || {}).appv ? `
     <div class="meta-box">
@@ -5124,7 +5168,7 @@ start();
     if (oldPhotosOf(r).length) flags.push('<span class="qa-pill warn">🕓 תמונות ישנות</span>');
     if (!phs.length) flags.push('<span class="qa-pill bad">📷 בלי תמונות</span>');
     body.innerHTML = `<div class="qa-card">
-      <div class="qa-h"><div class="qa-name">${esc(r.contractor_name || 'ללא קבלן')}</div>
+      <div class="qa-h"><div class="qa-name">${esc(conTxt(r) || 'ללא קבלן')}</div>
         ${r.company ? `<span class="qa-pill">${esc(r.company)}</span>` : ''}${flags.join('')}</div>
       ${r.approval_note ? `<div class="qa-pill warn" style="display:block;margin-bottom:8px;border-radius:12px">💬 ${esc(r.approval_note)}</div>` : ''}
       ${r._typedName ? `<div style="font-size:12px;color:#64748b;margin-bottom:6px">הוקלד בדיווח: ${esc(r._typedName)}</div>` : ''}
@@ -5242,7 +5286,7 @@ start();
   async function loadNames() {
     if (names || loading || !session) return;
     loading = true;
-    try { const r = await api(`${SB}/rest/v1/profiles?select=id,contractor_name`); if (r.ok) { names = new Map(); (await r.json()).forEach(p => { if (p.contractor_name) names.set(p.id, p.contractor_name); }); } } catch (e) {}
+    try { const r = await api(`${SB}/rest/v1/profiles?select=id,contractor_name`); if (r.ok) { names = new Map(); (await r.json()).forEach(p => { if (p.contractor_name) names.set(p.id, p.contractor_name); }); window._conNames = names; } } catch (e) {}
     loading = false;
     if (names) { canon(); try { origRefresh(); } catch (e) {} }
   }
@@ -5317,7 +5361,7 @@ start();
       const scopeTxt = scope === 'approved' ? 'דיווחים שאושרו בלבד' : 'כל הדיווחים', stamp = `הופק ב-${new Date().toLocaleDateString('he-IL')}`;
       const st = r => r.approval_status === 'approved' ? 'a' : r.approval_status === 'rejected' ? 'x' : 'p';
       const by = new Map();
-      rows.forEach(r => { const c = r.contractor_name || 'ללא קבלן', o = by.get(c) || { n: 0, a: 0, p: 0, x: 0 }; o.n++; o[st(r)]++; by.set(c, o); });
+      splitRows(rows).forEach(r => { const c = r.contractor_name || 'ללא קבלן', h = shOf(r), o = by.get(c) || { n: 0, a: 0, p: 0, x: 0 }; o.n += h; o[st(r)] += h; by.set(c, o); });
       const nA = rows.filter(r => st(r) === 'a').length, nX = rows.filter(r => st(r) === 'x').length;
       const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
       const sumData = [...by].sort((a, b) => b[1].n - a[1].n).map(([c, o]) => [c, o.n, o.a, o.p, o.x]);
@@ -5464,8 +5508,8 @@ start();
     const pA = prev.filter(r => st(r) === 'a').length, pX = prev.filter(r => st(r) === 'x').length;
     const decided = rows.filter(r => r.approved_at && pd(r.date) && st(r) !== 'p');
     const avgDays = decided.length ? decided.reduce((s, r) => s + Math.max(0, (new Date(r.approved_at) - pd(r.date)) / 864e5), 0) / decided.length : null;
-    const cons = new Map(); rows.forEach(r => { const c = r.contractor_name || 'ללא קבלן', o = cons.get(c) || { n: 0, a: 0, x: 0, last: '', days: {} }; o.n++; if (st(r) === 'a') o.a++; if (st(r) === 'x') o.x++; const d = String(r.date || '').slice(0, 10); if (d > o.last) o.last = d; o.days[d] = (o.days[d] || 0) + 1; cons.set(c, o); });
-    const prevCons = new Set(prev.map(r => r.contractor_name).filter(Boolean));
+    const cons = new Map(); splitRows(rows).forEach(r => { const c = r.contractor_name || 'ללא קבלן', h = shOf(r), o = cons.get(c) || { n: 0, a: 0, x: 0, last: '', days: {} }; o.n += h; if (st(r) === 'a') o.a += h; if (st(r) === 'x') o.x += h; const d = String(r.date || '').slice(0, 10); if (d > o.last) o.last = d; o.days[d] = (o.days[d] || 0) + h; cons.set(c, o); });
+    const prevCons = new Set(splitRows(prev).map(r => r.contractor_name).filter(Boolean));
     const coParts = CO.concat('אחר').map(c => [c, rows.filter(r => coOf(r) === c).length]).filter(p => p[1]);
     // תמהיל עבודות – אותו חישוב סעיפים כמו טבלת העבודות
     const mix = WT_Q.map(ci => [WT_HEAD[ci], 0]);
@@ -5535,10 +5579,13 @@ start();
   billCoSheet = function (co, rows, ML, stamp) {
     const Lo = lay(co), { a, t, i0, i1, ex, sc, head, qc } = Lo, col = XLSX.utils.encode_col;
     const src = billCoRows(co, rows), dupN = src.filter(x => x.dup).length, data = src.map(x => reorder(co, x.cells)), L = 4 + data.length;
+    // שותף: בעמודת ההערות (ואם אין – ליד הארונית / הקלוז׳ר) כתוב "חצי, עם ...". שם הקבלן נשאר נקי, כי לפיו מחושב גיליון התשלום
+    const hc = [Lo.C.det.indexOf('הערות'), Lo.C.det.indexOf('ארונית/קלוז׳ר')].find(x => x >= 0), nRep = shSum(src.map(x => x.r)), nOk = shSum(src.filter(x => x.r.approval_status === 'approved').map(x => x.r));
+    src.forEach((x, k) => { if (x.r._sh && hc != null) data[k][hc] = [data[k][hc], halfTxt(x.r)].filter(Boolean).join(' · '); });
     // סה״כ לכל דיווח = כמות × מחיר ליחידה (שורה 3) לכל סעיף + תיקונים/תוספות
     data.forEach((row, k) => { const R = 5 + k; row[t] = { v: 0, f: `SUMPRODUCT(${col(i0)}${R}:${col(i1)}${R},${col(i0)}$3:${col(i1)}$3)` + (ex >= 0 ? `+N(${col(ex)}${R})` : '') }; });
-    const tot = head.map((h, c) => c === 0 ? 'סה״כ' : c === 1 ? data.length + ' דיווחים' : c === sc ? '' : qc.includes(c) || c === t ? { v: c === t ? 0 : data.reduce((s, r) => s + (+r[c] || 0), 0), f: data.length ? `SUM(${col(c)}5:${col(c)}${L})` : undefined } : '');
-    const ws = mSheet(`טבלת חיוב ${co} – ${ML}`, `${data.length} דיווחים (${data.filter(r => r[sc] === 'אושר').length} אושרו) · סטטוס אישור בעמודה האחרונה · ממלאים מחיר ליחידה פעם אחת בשורה הצהובה – הסה״כ מחושב לבד${dupN ? ` · ${dupN} שורות אדומות = כפולים (אותו פרויקט, עיר, סוג עבודה ומספר)` : ''} · ${stamp}`, head, data,
+    const tot = head.map((h, c) => c === 0 ? 'סה״כ' : c === 1 ? nRep + ' דיווחים' : c === sc ? '' : qc.includes(c) || c === t ? { v: c === t ? 0 : data.reduce((s, r) => s + (+r[c] || 0), 0), f: data.length ? `SUM(${col(c)}5:${col(c)}${L})` : undefined } : '');
+    const ws = mSheet(`טבלת חיוב ${co} – ${ML}`, `${nRep} דיווחים (${nOk} אושרו) · סטטוס אישור בעמודה האחרונה · ממלאים מחיר ליחידה פעם אחת בשורה הצהובה – הסה״כ מחושב לבד${dupN ? ` · ${dupN} שורות אדומות = כפולים (אותו פרויקט, עיר, סוג עבודה ומספר)` : ''} · ${stamp}`, head, data,
       head.map((h, c) => c === t ? 13 : qc.includes(c) ? 11 : h === 'הערות' || h === 'ארונית/קלוז׳ר' ? 30 : h === 'כתובת' ? 22 : h === 'סוג עבודה' ? 20 : h === 'מספר' ? 18 : c === sc ? 13 : 14),
       { numCols: [...qc, t], total: tot, cellFill: (i, c, v) => c === sc ? apprFill(v) : src[i] && src[i].dup ? ['FECACA', '7F1D1D'] : c === t ? ['E0F2FE', '0A365C'] : null });
     // שורת "מחיר ליחידה" (שורה 3) – תאים צהובים מעל כל סעיף; הכיתוב מעל עמודת הסה״כ
@@ -5547,7 +5594,7 @@ start();
     for (let c = i0; c <= i1; c++) ws[XLSX.utils.encode_cell({ r: 2, c })] = { t: 's', v: '', s: { font: { name: 'Arial', sz: 11, bold: true }, fill: { fgColor: { rgb: 'FEF3C7' } }, alignment: { horizontal: 'center', vertical: 'center' }, border: { top: XB('D97706'), bottom: XB('D97706'), left: XB('D97706'), right: XB('D97706') } } };
     if (data.length) { const tAddr = XLSX.utils.encode_cell({ r: 4 + data.length, c: t }); if (ws[tAddr]) ws[tAddr].z = 'General'; }
     try {
-      const pay = payCoSheet(co, data, Lo, ML, stamp);
+      const pay = payCoSheet(co, data, Lo, ML, stamp, src);
       if (pay) Object.defineProperty(ws, '__pay', { value: { ws: pay, name: 'תשלום ' + co }, enumerable: false });
       // הגיליון נכנס לחוברת מיד אחרי "התחשבנות חודשית <חברה>" – ברגע כתיבת הקובץ (writeFile / write)
       if (!XLSX.__payPatched) {
@@ -5562,7 +5609,7 @@ start();
   };
 
   // "תשלום <חברה>": קבלן | דיווחים | סה״כ לתשלום | מתוכו מאושרים | סעיפים...
-  function payCoSheet(co, bill, Lo, ML, stamp) {
+  function payCoSheet(co, bill, Lo, ML, stamp, src) {
     if (!bill.length) return null;
     const { C, t, sc, qc } = Lo, col = XLSX.utils.encode_col, L = 4 + bill.length, sh = `'התחשבנות חודשית ${co}'!`;
     const rng = c => `${sh}$${col(c)}$5:$${col(c)}$${L}`;
@@ -5571,7 +5618,7 @@ start();
     const data = names.map((n, k) => {
       const R = 5 + k, mine = bill.filter(r => String(r[0] || 'ללא קבלן') === n);
       return [n,
-        { v: mine.length, f: `COUNTIF(${rng(0)},$A${R})` },
+        ((h, m) => h ? { v: m } : { v: mine.length, f: `COUNTIF(${rng(0)},$A${R})` })(src.some(x => x.r._sh && x.r.contractor_name === n), shSum(src.filter(x => (x.r.contractor_name || 'ללא קבלן') === n).map(x => x.r))),
         { v: 0, f: `SUMIF(${rng(0)},$A${R},${rng(t)})` },
         { v: 0, f: `SUMIFS(${rng(t)},${rng(0)},$A${R},${rng(sc)},"אושר")` },
         ...qc.map(c => ({ v: mine.reduce((s, r) => s + (+r[c] || 0), 0) || 0, f: `SUMIF(${rng(0)},$A${R},${rng(c)})` }))];
@@ -5963,6 +6010,7 @@ html.dark .ed-box,.dark .ed-box{background:#3a2604;border-color:#b45309;color:#f
 .htk-grid input,.htk-grid select{width:100%;box-sizing:border-box}
 .htk-tbl td,.htk-tbl th{white-space:nowrap}
 .htk-tbl tr.bad td{background:rgba(220,38,38,.06)}
+.hfx{display:block;font-size:11.5px;font-weight:600;color:var(--mut);white-space:nowrap}
 .htk-tbl tr.dup td{background:rgba(234,179,8,.10)}
 .htk-st{font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;display:inline-block}
 .htk-st.open{background:rgba(249,115,22,.15);color:#c2410c}
@@ -7165,14 +7213,14 @@ async function renderTeam() {
   const dOf = r => { const d = pDate(r.date); return d ? iso(d) : ''; };
   const inR = (r, R) => { const d = dOf(r); return d && d >= R[0] && d <= R[1]; };
   const ids = new Set(mine.map(p => p.id));
-  const scope = r => isAdm ? true : ids.has(r.user_id);
+  const scope = r => isAdm ? true : ids.has(r.user_id) || (!!partnerOf(r) && ids.has(detOf(r).partner.id));
   const reps = reports.filter(r => scope(r) && inR(r, range)), prevN = reports.filter(r => scope(r) && inR(r, prevRange)).length;
   const nameOf = id => { const p = profs.find(x => x.id === id); return p ? (p.contractor_name || p.full_name || p.email) : null; };
   // שורה לכל טכנאי (לפי user_id, ואם אין – לפי שם הקבלן)
   const by = new Map();
   const row = key => { if (!by.has(key)) by.set(key, { name: nameOf(key) || key, n: 0, ok: 0, rej: 0, pend: 0, wk: new Map(), acc: [], plan: 0, planDone: 0 }); return by.get(key); };
   if (!isAdm) mine.forEach(p => row(p.id));
-  reps.forEach(r => { const o = row(r.user_id || r.contractor_name || '—'); o.n++; if (r.approval_status === 'approved') o.ok++; else if (r.approval_status === 'rejected') o.rej++; else o.pend++; const w = r.work_type || (detOf(r).raw && detOf(r).raw.hm1) || r.company || ''; if (w) o.wk.set(w, (o.wk.get(w) || 0) + 1); });
+  splitRows(reps).forEach(r => { if (r._sh && !isAdm && !ids.has(r.user_id)) return; const o = row(r.user_id || r.contractor_name || '—'), h = shOf(r); o.n += h; if (r.approval_status === 'approved') o.ok += h; else if (r.approval_status === 'rejected') o.rej += h; else o.pend += h; const w = r.work_type || (detOf(r).raw && detOf(r).raw.hm1) || r.company || ''; if (w) o.wk.set(w, (o.wk.get(w) || 0) + 1); });
   jobs.filter(j => isAdm || ids.has(j.assigned_to)).forEach(j => {
     const o = by.get(j.assigned_to) || (isAdm ? row(j.assigned_to) : null); if (!o) return;
     if (j.urgent !== false && j.accepted_at) o.acc.push((new Date(j.accepted_at) - new Date(j.created_at)) / 60000);
@@ -7456,5 +7504,18 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 :root[data-theme=dark] #stats .stat .k-ico { color: #a3adbb; }
 :root[data-theme=dark] .side-ico button, :root[data-theme=dark] .side-ico a, :root[data-theme=dark] .side-appr .appr-btn:last-child, :root[data-theme=dark] .side .tabs .btn:not(.pri) .ic { color: #a3adbb; }
 </style>
+<script>
+/* 31.12 שותף: בטבלת העבודות – שורה אחת עם שני השמות והכמות המלאה. בסיכום לפי טכנאי – חצי מכל כמות לכל אחד */
+(() => {
+  const o = wtRow; wtRow = function (r) {
+    const w = o.apply(this, arguments); if (!r) return w;
+    if (!r._sh) { if (partnerOf(r)) w[1] = conTxt(r); return w; }
+    WT_Q.forEach(c => { if (w[c] !== '' && !isNaN(+w[c])) w[c] = +w[c] * r._sh || ''; });
+    w[WT_NOTE] = [w[WT_NOTE], halfTxt(r)].filter(Boolean).join(' · ');
+    return w;
+  };
+  if (CALC) { const b = document.createElement('div'); b.textContent = 'בדיקת חישוב: דיווחי בדיקה נספרים בסיכומים ובאקסל'; b.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#b45309;color:#fff;padding:6px 14px;border-radius:999px;font:700 13px Heebo,Arial,sans-serif;pointer-events:none'; document.body.appendChild(b); }
+})();
+</script>
 </body>
 </html>
