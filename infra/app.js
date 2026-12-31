@@ -342,7 +342,7 @@ function fpaint(){$('fr1').innerHTML=Site.note()+(FR.filter(r=>!r.end).length>1?
 function fault(){const g=$('fg').value.trim(),d=fnum('fd');FR=[];fsel=0;FL.clearLayers();const h=t=>$('fr1').innerHTML=`<p class="n" style="margin-top:14px">${t}</p>`;
   if(!g||!$('fd').value.trim())return h('כתוב מאיזה גוב מודדים ואת המרחק שה-OTDR מראה.');if(!P.cables.some(c=>c.g.includes(g)))return g.length<5?h(''):h(`גוב ${esc(g)} לא נמצא בכבלים של הציר הזה.`);
   const rf=fref(),d1=d-rf,x=d1-fnum('fo');if(!(d>0))return h('המרחק צריך להיות מספר גדול מאפס.');if(d1<0)return h(`המרחק קצר מהרפרנס (${fm(rf)}), כלומר הנקודה היא בתוך הרפרנס עצמו ולא בקו.`);if(x<0){const q=Site.lead(d1);if(q){fline(q);fmark(q[1])}}if(x<0)return h(Site.short(d1)||'התקלה לפני הגוב: המרחק קצר מהכבל שבין המכשיר לגוב.');
-  FR=Fault.trace(P.cables,c=>rep(c.n).m,g,x,fnum('fe')).filter(Site.keep).sort((a,b)=>!!a.end-!!b.end||fnot(a).length-fnot(b).length);if(Infra.TEST&&Site.sel())FR.forEach(r=>r.st=1);fpaint();drawF(false)}
+  FR=Fault.trace(P.cables,c=>rep(c.n).m,g,x,fnum('fe')).filter(Site.keep).sort((a,b)=>!!a.end-!!b.end||fnot(a).length-fnot(b).length);if(Site.sel())FR.forEach(r=>r.st=1);fpaint();drawF(false)}
 /* ---------- מדידות OTDR שמורות לציר (otdr.js) ---------- */
 const oList=()=>Object.entries(reps).filter(([k,v])=>k.startsWith(cur+'_o')&&v.F?.length).map(([k,v])=>{const m=Site.live({...v,k:k.slice(cur.length+1)}),rf=+m.ref||0;return{...m,ref:rf,off0:m.off||0,off:(m.off||0)+rf}}).sort((a,b)=>(b.at||0)-(a.at||0));
 const sig=L=>L.map(l=>l.c.n+(l.dir>0?'>':'<')).join(' ');
@@ -775,8 +775,8 @@ $('ims').addEventListener('click',e=>{const al=e.target.closest('[data-ia]'),ud=
 const Site = (() => {
   const PNL = [12, 24, 48, 72, 96, 144, 288], el = i => document.getElementById(i);
   let SL = null, sg = '', FS = null, dlg = null, ctx = null;
-  // 29.12 (ניסיון): אתר שבקצה כבל אפשר להזיז ביד. sp = המקום שנבחר. האורכים ואיתור התקלות ממשיכים לפי הגוב
-  const MV = Infra.TEST;
+  // 29.12, באתר החי מ-31.12: אתר שבקצה כבל אפשר להזיז ביד. sp = המקום שנבחר. האורכים ואיתור התקלות ממשיכים לפי הגוב
+  const MV = true;
   const nm = r => r.nm && r.no ? `${r.nm} (${r.no})` : r.nm || 'אתר ' + r.no, ttl = r => r.nm && !/^אתר\s/.test(r.nm) ? 'אתר ' + nm(r) : nm(r);
   const recs = (id = cur) => Object.entries(reps).filter(([k, v]) => v.site && k.startsWith(id + '_s')).map(([k, v]) => ({ ...v, k: k.slice(id.length + 1) }));
   const get = k => recs().find(r => r.k === k);
