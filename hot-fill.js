@@ -139,7 +139,7 @@
     const ext = line(r, /^מיקום חיצוני/), side = line(r, /^מיקום ארונית/), it = line(r, /^סוג מיקום/), fl = line(r, /^קומה/), two = isCabAct(r), sv = isSaved(r), L = String(d.light ?? '').trim();
     const pics = photosOf(r), pn = pics.length || linesOf(r).some(l => /^\d+ תמונות$/.test(String(l[1] || '')));
     return { id: String(r.report_id), cab: cabKey(cab), project: String(r.project || ''), street: street(r.address), act, install, saved: sv || two && partSaved(r, 'act') || (two && !act && partSaved(r, 'cab')), test: isTestRep(r),
-      date: String(r.date || '').slice(0, 10), rel: window._hotDay ? window._hotDay.day(r) : String(r.date || '').slice(0, 10), who: String(r.contractor_name || '').trim().split(/\s+/)[0] || '', side, back: ext === 'עורף' ? 1 : 0,
+      date: String(r.date || '').slice(0, 10), rel: window._hotFillDay ? window._hotFillDay.day(r) : String(r.date || '').slice(0, 10), who: String(r.contractor_name || '').trim().split(/\s+/)[0] || '', side, back: ext === 'עורף' ? 1 : 0,
       place: side === 'פנימי' ? (fl ? 'קומה ' + fl.replace(/^קומה\s*/, '') : it) : ext === 'אחר' ? line(r, /^פירוט/) || ext : ext, addr: String(r.address || '').trim(), light: /^-\d+(\.\d+)?$/.test(L) ? +L : '', units: act ? hotUnitsOf(r) : 0, photos: !!pn,
       ont: act && (linesOf(r).some(l => /צב[״"]ד|עוצמות/.test(String(l[0])) && /תמונות/.test(String(l[1]))) || pics.some(x => /צב[״"]ד|עוצמות/.test(String(x.category || '')))) };
   }
@@ -151,7 +151,7 @@
     if (busy) return; busy = true; msg = 'קורא את הקבצים…'; draw();
     try {
       if (!(await needLibs())) throw Error('הספריות או הדיווחים לא נטענו. נסה שוב');
-      if (window._hotDay && !(await window._hotDay.load())) throw Error('סגירות היום לא נטענו, ולכן אי אפשר לדעת את תאריכי השחרור. בדוק חיבור ונסה שוב');
+      if (window._hotFillDay && !(await window._hotFillDay.load())) throw Error('סגירות היום לא נטענו, ולכן אי אפשר לדעת את תאריכי השחרור. בדוק חיבור ונסה שוב');
       for (const { file, h } of list) { const f = { name: file.name, h, at: file.lastModified }; F = F.filter(x => x.name !== f.name); F.push(f);
         try { f.buf = await file.arrayBuffer(); f.W = await open(f.buf, JSZip); } catch (e) { f.err = (e && e.message) || 'הקובץ לא נקרא'; } }
       recalc(); msg = '';
