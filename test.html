@@ -2508,7 +2508,7 @@ function paintStrip() {
   const tx = (b, q) => { const x = b.querySelector(q); return x ? x.innerHTML : ''; };
   el.innerHTML = [...document.querySelectorAll('#stats .stat')].map((b, i) => {
     const go = b.querySelector('button'), sm = i === 0 ? '' : b.id === 'rep-box' ? tx(b, 'small') : '';
-    return `<div class="si"><span>${tx(b, '.k-label')}</span><b class="${b.querySelector('.pend-ok') ? 'ok' : ''}">${tx(b, 'b')}</b>${sm ? `<span>${sm}</span>` : ''}${go ? `<button type="button" class="${go.className}" data-go="${go.id}">${go.innerHTML}</button>` : ''}</div>`;
+    return `<div class="si${b.matches('.k-blue') ? ' si-t' : ''}"><span>${tx(b, '.k-label')}</span><b class="${b.querySelector('.pend-ok') ? 'ok' : ''}">${tx(b, 'b')}</b>${sm ? `<span>${sm}</span>` : ''}${go ? `<button type="button" class="${go.className}" data-go="${go.id}">${go.innerHTML}</button>` : ''}</div>`;
   }).join('') + `<button type="button" class="btn si-q${query ? ' on' : ''}" title="${query ? 'חיפוש פעיל: ' + esc(query) : 'חזרה לחיפוש'}" aria-label="חזרה לחיפוש">${ic('search', 17)}</button>`;
   el.querySelectorAll('[data-go]').forEach(x => x.onclick = () => { const t = document.getElementById(x.dataset.go); if (t) t.click(); });
   el.querySelector('.si-q').onclick = () => { scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => { const q = $('#q'); if (q) q.focus({ preventScroll: true }); }, 450); };
@@ -7415,6 +7415,8 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
   window._paintDay = () => {
     const box = document.getElementById('day-box'); if (!box || deptOf() === 'hotmt' || !(can || (state === 'missing' && jbIsAvi()))) return;
     box.className = 'stat act';
+    // 2.1 יח״ד וסגירת יום ראשון, צמוד לאישור המהיר. סה״כ דיווחים עובר לסוף. מי שלא סוגר יום נשאר עם הסדר הקודם
+    { const sx = box.parentNode, tot = sx.querySelector('.k-blue'); sx.prepend(box); if (tot) sx.append(tot); }
     const put = (icn, lbl, big, small, btn, ttl) => { box.innerHTML = `<div class="k-ico">${ic(icn, 24)}</div><div class="k-body"><span class="k-label">${lbl}</span><b>${big}</b><small${ttl ? ` title="${esc(ttl)}"` : ''}>${small}</small></div>${btn}`; };
     if (state === 'missing') return put('lock', 'סגירת יום HOT', '–', 'להריץ את supabase_day_close.sql', '');
     const hp = n => n === 1 ? 'הפעלה אחת' : n + ' הפעלות', un = n => `${n} <i class="u">יח״ד</i>`;
@@ -7544,7 +7546,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
 .controls-card.slim .search-wrap, .controls-card.slim .view-chips, .controls-card.slim .chips { display: none; }
 .controls-card.slim .flt-row { margin-top: 0; }
 @media (min-width: 961px) and (max-width: 1250px) { .strip.on .strip-in { padding: 0 8px; } .si { font-size: 12px; gap: 4px; padding-inline-start: 7px; } .si:first-child { padding-inline-end: 7px; } .si b { font-size: 15px; } .strip .btn { padding: 4px 7px; font-size: 11.5px; }  }
-@media (min-width: 961px) and (max-width: 1150px) { .si b + span, .si:first-child { display: none; } .si:nth-child(2) { border: 0; padding-inline-start: 0; } }
+@media (min-width: 961px) and (max-width: 1150px) { .si b + span, .si-t { display: none; } .si-t + .si { border: 0; padding-inline-start: 0; } }
 .rep-dlg { max-height: 86vh; display: flex; flex-direction: column; }
 .rep-l { overflow: auto; margin-bottom: 12px; }
 .rep-l h4 { margin: 12px 0 4px; font-size: 14px; color: var(--mut); }
