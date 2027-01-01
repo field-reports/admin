@@ -7340,6 +7340,7 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
     for (let i = 0; i < 400 && (heldBy(k) || (days.has(k) && +r.id > +days.get(k).last_report_id)); i++) k = nextWork(k);
     return k;
   }
+  window._hotDay = { day: hotDay, load: async () => { await loadDays(); return fresh; } };   // 1.1.27 למילוי קובצי HOT (hot-fill.js)
   const shifted = r => { const k = hotDay(r); return k && k !== String(r.date || '').slice(0, 10) ? { ...r, date: k } : r; };
   const acts = rows => rows.reduce((s, r) => { try { return s + (+wtRow(r)[15] || 0); } catch (e) { return s; } }, 0);
   // יח״ד – אותו חישוב כמו באקסל "הפעלות HOT לפי יישוב": רק בדיווחים שיש בהם הפעלה
@@ -7631,5 +7632,6 @@ html.dark .hd-tag,.dark .hd-tag{color:#f3a9c9!important}
   if (CALC) { const b = document.createElement('div'); b.textContent = 'בדיקת חישוב: דיווחי בדיקה נספרים בסיכומים ובאקסל'; b.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#b45309;color:#fff;padding:6px 14px;border-radius:999px;font:700 13px Heebo,Arial,sans-serif;pointer-events:none'; document.body.appendChild(b); }
 })();
 </script>
+<script src="hot-fill.js?v=0101a"></script>
 </body>
 </html>
