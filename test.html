@@ -1917,10 +1917,19 @@ function locTag(r) {
   if (gpsUnver(r)) return tgHtml(2, 'warn', 'מיקום לא מאומת', 'המיקום נלקח ברגע השמירה ולא בצילום בשטח');
   return gpsOf(r) ? '' : tgHtml(2, 'warn', 'אין מיקום', 'לדיווח אין נקודת ציון');
 }
-function checkTags(r) {
+/* 1.1.27 עוצמת אור מצב״ד (details.raw.light) – תג רק כשהערך חריג. אותם טווחים כמו באפליקציה: HOT 17- עד 23-, בשאר החברות רק מה שנראה כמו טעות הקלדה.
+   בארונית + הפעלה (שתי שורות) התג רק בשורת ההפעלה */
+function lightOdd(r) {
+  const d = rawOf(r), v = d && d.light != null ? String(d.light).trim() : ''; if (!/^-?\d+(\.\d+)?$/.test(v)) return '';
+  const n = +v, [hi, lo] = coKeyOf(r) === 'HOT' ? [-17, -23] : [-8, -35];
+  return n > hi || n < lo ? v : '';
+}
+const ltrN = v => `<span style="direction:ltr;unicode-bidi:isolate">${esc(v)}</span>`;
+function checkTags(r, part) {
   const n = photosOf(r).length, d = dupsOf(r).length, o = oldPhotosOf(r).length;
   return (n ? `<span class="badge ph-cnt" data-p="1" title="${n} תמונות">${ic('camera')} ${n}</span>` : '') + locTag(r)
     + (d ? tgHtml(3, 'bad', '⚠️ כפול אפשרי', 'ייתכן שהעבודה דווחה פעמיים') : '')
+    + (part !== 'cab' && lightOdd(r) ? tgHtml(3.5, 'warn', '💡 עוצמה חריגה ' + ltrN(lightOdd(r)), 'עוצמת האור מהצב״ד מחוץ לטווח הרגיל. ייתכן מרחק מהאתר, SFP לא מתאים או טעות הקלדה') : '')
     + (o ? tgHtml(5, 'warn', `📷 ${o} תמונות ישנות`, 'תמונות שלא צולמו בתאריך הביצוע') : '')
     + (cityOff(r) ? tgHtml(6, 'warn', '🏙️ עיר לא מהרשימה', 'העיר לא נמצאת ברשימת הערים') : '');
 }
@@ -3501,7 +3510,7 @@ function renderList(rows) {
           <div><small>${isMtRep(r) ? 'מתחם' : 'פרויקט / אתר'}</small><div class="val">${esc(r.project || '—')}</div></div>
           <div class="unit-cells">${unitCells(r, part)}</div>
           <div class="meta-end">
-            <div class="tg tg-chk">${checkTags(r)}</div>
+            <div class="tg tg-chk">${checkTags(r, part)}</div>
             <div class="tg tg-job">${isTestRep(r) ? `<span class="badge" data-p="1" style="background:#7c3aed;color:#fff">🧪 בדיקה</span>` : ''}${part ? `<span class="badge" data-p="3" style="background:${part === 'act' ? '#0e9f6e' : '#2563eb'};color:#fff">${part === 'act' ? '⚡ הפעלה' : '🗄️ ארונית'}</span>` : ''}${r.company ? `<span class="badge co" data-p="4">${ic('building')} ${esc(r.company)}</span>` : ''}</div>
           </div>
         </div>
@@ -4604,11 +4613,12 @@ async function openDetail(id, part) {
   const mapUrl = gps ? `https://www.google.com/maps?q=${gps.latitude},${gps.longitude}` : '';
 
   const qDups = dupsOf(r), qOld = oldPhotosOf(r);
-  const qaBox = (qDups.length || qOld.length || gpsUnver(r) || cityOff(r) || addrOff(r)) ? `
+  const qaBox = (qDups.length || qOld.length || gpsUnver(r) || lightOdd(r) || cityOff(r) || addrOff(r)) ? `
     <div class="meta-box" style="grid-column:1/-1;border-color:var(--warn,#d97706)">
       <div class="lbl">🔎 בקרת איכות – לבדוק לפני אישור</div>
       ${qDups.length ? `<div style="margin-top:6px">⚠️ <b>כפול אפשרי:</b> אותו מספר ואותו סוג עבודה דווחו גם ב- ${qDups.map(o => `<button type="button" class="btn sm" style="direction:ltr" onclick="openDetail('${esc(o)}')">#${esc(o)}</button>`).join(' ')}</div>` : ''}
       ${gpsUnver(r) ? `<div style="margin-top:6px">📍 <b>מיקום לא מאומת:</b> הנ.צ נלקח ברגע השמירה ולא בזמן הצילום, ייתכן שהוא לא מיקום העבודה.</div>` : ''}
+      ${lightOdd(r) ? `<div style="margin-top:6px">💡 <b>עוצמת אור חריגה:</b> ${ltrN(lightOdd(r) + ' dBm')}. ייתכן מרחק מהאתר, SFP לא מתאים או טעות הקלדה. כדאי להשוות לתמונת הצב״ד.</div>` : ''}
       ${qOld.length ? `<div style="margin-top:6px">📷 <b>תמונות שלא צולמו בתאריך הביצוע:</b> ${qOld.map(esc).join(' · ')}</div>` : ''}
       ${cityOff(r) ? `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">🏙️ <b>עיר לא מהרשימה:</b> ${esc(r.city)} ${addCityBtn(r.city)}</div>` : ''}
       ${addrOff(r) ? `<div style="margin-top:6px">🏠 <b>כתובת לא מאומתת:</b> הוקלדה ידנית ולא נבחרה מההצעות – כדאי לבדוק שהיא נכונה.</div>` : ''}
@@ -5153,6 +5163,7 @@ start();
     else if (closeNoCmp(r)) flags.push('<span class="qa-pill">אין השוואת מיקום</span>');
     if (!gpsOf(r) && !gpsAway(r)) flags.push('<span class="qa-pill bad">📍 בלי GPS</span>');
     else if (gpsUnver(r)) flags.push('<span class="qa-pill warn">📍 מיקום לא מאומת</span>');
+    if (lightOdd(r)) flags.push(`<span class="qa-pill warn">💡 עוצמה חריגה ${ltrN(lightOdd(r))}</span>`);
     if (oldPhotosOf(r).length) flags.push('<span class="qa-pill warn">🕓 תמונות ישנות</span>');
     if (!phs.length) flags.push('<span class="qa-pill bad">📷 בלי תמונות</span>');
     body.innerHTML = `<div class="qa-card">
