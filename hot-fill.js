@@ -25,6 +25,9 @@
     ['hh', /^בתי אב ?- ?אופטיקה/], ['rel', /^finish date/], ['note', /^comm?m?ants?|^comments?/], ['side2', /^(חיצוני ?\/ ?פנימי|פנימי ?\/ ?חיצוני)/], ['ont', /^צבד/], ['pic', /^תמונה/]];
   const OPT_HE = { inst: 'תאריך התקנת ארונית', who: 'מתקין', side: 'פנימי/חיצוני', place: 'מיקום ארון', addr: 'כתובת ארונית', cab: 'מספר ארונית', v: 'Optic install', sig: 'Signal', hh: 'בתי אב - אופטיקה', rel: 'Finish Date', note: 'commants', side2: 'חיצוני/פנימי', ont: 'צב״ד', pic: 'תמונה' };
 
+  // בלי אלה אי אפשר למלא. שאר העמודות – אם אין בקובץ, פשוט לא ממלאים אותן
+  const MUST = ['inst', 'v', 'sig', 'hh', 'rel'];
+
   async function open(buf, JSZip) {
     let zip; try { zip = await JSZip.loadAsync(buf); } catch (e) { throw Error('זה לא קובץ אקסל תקין (xlsx)'); }
     const xml = async p => { const f = zip.file(p); return f ? new DOMParser().parseFromString(await f.async('string'), 'application/xml') : null; };
@@ -55,9 +58,12 @@
       const H = []; for (let c = 1; c <= 120; c++) H[c] = hn(val(W, r, c));
       const f = (re, from = 1) => { for (let c = from; c < H.length; c++) if (re.test(H[c])) return c; return 0; };
       const area = f(/^area$/), g = f(/^arriver$/), lu = f(/^יחידות דיור/); if (!area || !g || !lu) continue;
-      const col = { area, g, lu, addrP: f(/^כתובת ארונית/), street: f(/^שם רחוב/) }, miss = []; let at = Math.max(g, lu) + 1;
-      for (const [k, re] of OPT) { const c = f(re, at); if (!c) { miss.push(OPT_HE[k]); continue; } col[k] = c; at = c + 1; }
-      return miss.length ? { miss: miss.join(', ') } : { col, head: r };
+      const col = { area, g, lu, addrP: f(/^כתובת ארונית/), street: f(/^שם רחוב/) }, miss = [], RE = Object.fromEntries(OPT); let at = Math.max(g, lu) + 1;
+      for (const k of MUST) { const c = f(RE[k], at); if (!c) { miss.push(OPT_HE[k]); continue; } col[k] = c; at = c + 1; }
+      if (miss.length) return { miss: miss.join(', ') };
+      // עמודה לא חובה מחפשים רק בין שתי עמודות החובה שסביבה, כדי לא להתבלבל עם כותרת זהה במקום אחר
+      const none = []; let lo = 0; OPT.forEach(([k, re], i) => { if (MUST.includes(k)) { lo = col[k]; return; } const nx = OPT.slice(i).find(x => MUST.includes(x[0])), hi = nx ? col[nx[0]] : lo + 15, c = f(re, lo + 1); if (c && c < hi) { col[k] = c; lo = c; } else none.push(OPT_HE[k]); });
+      return { col, head: r, none };
     }
     return {};
   }
@@ -91,7 +97,7 @@
       const I = first(a.filter(x => x.install), 'date'), A = first(a.filter(x => x.act), 'rel'), S = I || A; if (!S) continue;
       const put = { who: I?.who, inst: I?.date, side: S.side, place: S.place, addr: S.addr, cab: o.g, v: 'V', note: o.g, side2: S.side, pic: a.some(x => x.photos) ? 'כן' : '' };
       if (A) Object.assign(put, { sig: A.light, hh: 'plan', rel: A.rel, ont: A.ont ? 'כן' : '' });
-      const cells = [], diff = []; for (const r of o.rows) for (const key in put) { let v = put[key]; if (key === 'hh') v = +val(W, r, C.lu); if (v === '' || v == null) continue; const ck = r + ':' + C[key]; if (W.merged.has(ck)) continue; const cur = val(W, r, C[key]);
+      const cells = [], diff = []; for (const r of o.rows) for (const key in put) { if (!C[key]) continue; let v = put[key]; if (key === 'hh') v = +val(W, r, C.lu); if (v === '' || v == null) continue; const ck = r + ':' + C[key]; if (W.merged.has(ck)) continue; const cur = val(W, r, C[key]);
         if (blank(cur)) cells.push({ r, c: C[key], key, v }); else if (['sig', 'rel', 'hh', 'inst'].includes(key)) { const same = key === 'rel' || key === 'inst' ? (typeof cur === 'number' ? unserial(cur) === v : false) : +cur === +v; if (!same && !diff.some(d => d.key === key)) diff.push({ key, cur: (key === 'rel' || key === 'inst') && typeof cur === 'number' ? unserial(cur) : String(cur), v }); } }
       const warn = []; if (A) { if (A.light === '') { if (o.rows.some(r => blank(val(W, r, C.sig)))) warn.push('אין עוצמת אור בדיווח. יש להשלים לפי תמונת הצב״ד'); } else if (A.light > -17 || A.light < -23) warn.push('עוצמה מחוץ לטווח של HOT (17- עד 23-)');
         if (A.units && A.units !== o.plan && !A.back) warn.push(`הטכנאי רשם ${A.units} יח״ד, ובתכנון ${o.plan}`); if (!I && o.rows.some(r => blank(val(W, r, C.inst)))) warn.push('אין דיווח התקנה, לכן תאריך ההתקנה והמתקין נשארים ריקים'); }
@@ -188,7 +194,7 @@
     if (f.err) return `<section class="hf-f"><h4>${esc(f.name)}</h4><p class="bad">${esc(f.err)}. הקובץ לא השתנה.</p></section>`; if (!f.P) return '';
     const P = f.P, W = f.W, sel = P.list.filter(x => x.on), add = sel.reduce((s, x) => s + x.newRel, 0), pc = n => W.plan ? Math.min(100, n / W.plan * 100) : 0, dup = F.some(o => o !== f && o.W && o.W.area === W.area);
     return `<section class="hf-f"><div class="hf-h"><h4>${L$(W.area)}<small>${esc(f.name)}</small></h4><div class="hf-p"><span>${W.done}${add ? ` + <b>${add}</b>` : ''} מתוך ${W.plan} יח״ד</span><i><u style="width:${pc(W.done)}%"></u><s style="width:${Math.min(100 - pc(W.done), pc(add))}%"></s></i></div></div>
-      ${dup ? '<p class="bad">יש עוד קובץ של אותו מתחם ברשימה. בדקי איזה מהם הנכון.</p>' : ''}${f.serr ? `<p class="bad">${esc(f.serr)}</p>` : ''}
+      ${dup ? '<p class="bad">יש עוד קובץ של אותו מתחם ברשימה. בדקי איזה מהם הנכון.</p>' : ''}${W.none.length && !f.done ? `<p class="hf-x">עמודות שאין בקובץ הזה, ולכן לא ימולאו: ${esc(W.none.join(', '))}</p>` : ''}${f.serr ? `<p class="bad">${esc(f.serr)}</p>` : ''}
       ${f.done ? `<p class="ok">✓ ${f.how}: ${f.done.cabs === 1 ? 'ארונית אחת' : f.done.cabs + ' ארוניות'}, ${f.done.units} יח״ד. ${f.h ? `<button type="button" class="btn sm" data-hfu="${fi}">בטל והחזר את הקובץ</button>` : ''}</p>`
         : P.list.length ? `<div class="hf-t"><table><thead><tr><th></th><th>ארונית</th><th>התקנה</th><th>שחרור</th><th>Signal</th><th>יח״ד</th><th>לבדיקה</th></tr></thead><tbody>${P.list.map((x, i) => rowH(f, fi, x, i)).join('')}</tbody></table></div>` : '<p>אין מה למלא בקובץ הזה.</p>'}
       ${f.done ? '' : `<div class="hf-x">${P.full.length ? `<div>${P.full.length} ארוניות מהדיווחים כבר מלאות בקובץ.</div>` : ''}${P.full.filter(x => x.diff.length).map(x => `<div class="bad">${ids([{ id: (x.A || x.I).id, cab: x.g }])} כבר מלאה, אבל שונה מהדיווח: ${x.diff.map(d => esc(`${KEY_HE[d.key]} בקובץ `) + L$(/^\d{4}-/.test(d.cur) ? dmy(d.cur) : d.cur) + esc(', בדיווח ') + L$(/^\d{4}-/.test(d.v) ? dmy(d.v) : d.v)).join('; ')}. הקובץ לא ישתנה.</div>`).join('')}${P.wait.length ? `<div>עוד לא נשמרו בשרת, ולכן לא נכנסו: ${ids(P.wait)}</div>` : ''}${P.lost.length ? `<div class="bad">ארוניות שדווחו במתחם הזה ואין להן שורה בקובץ: ${ids(P.lost)}</div>` : ''}</div>`}</section>`; };
