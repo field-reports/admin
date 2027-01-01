@@ -22,7 +22,7 @@
 
   // הכותרות של חלק האופטיקה, לפי הסדר. כל אחת נמצאת אחרי קודמתה (יש בקובץ כותרות כפולות)
   const OPT = [['inst', /^תאריך התקנת ארונית/], ['who', /^מתקין/], ['side', /^פנימי ?\/ ?חיצוני/], ['place', /^מיקום ארון/], ['addr', /^כתובת ארונית/], ['cab', /^מספר ארונית/], ['v', /^optic install/], ['sig', /^signal/],
-    ['hh', /^בתי אב ?- ?אופטיקה/], ['rel', /^finish date/], ['note', /^comm?m?ants?|^comments?/], ['side2', /^(חיצוני ?\/ ?פנימי|פנימי ?\/ ?חיצוני)/], ['ont', /^צבד/], ['pic', /^תמונה/]];
+    ['hh', /^בתי אב ?- ?אופטיקה/], ['rel', /^finish date/], ['note', /^comm?m?ants?|^comments?/], ['side2', /^(חיצוני ?\/ ?פנימי|פנימי ?\/ ?חיצוני)/], ['ont', /^צבד/], ['pic', /^(תמונה|נשלחו? תמונ)/]];
   const OPT_HE = { inst: 'תאריך התקנת ארונית', who: 'מתקין', side: 'פנימי/חיצוני', place: 'מיקום ארון', addr: 'כתובת ארונית', cab: 'מספר ארונית', v: 'Optic install', sig: 'Signal', hh: 'בתי אב - אופטיקה', rel: 'Finish Date', note: 'commants', side2: 'חיצוני/פנימי', ont: 'צב״ד', pic: 'תמונה' };
 
   // בלי אלה אי אפשר למלא. שאר העמודות – אם אין בקובץ, פשוט לא ממלאים אותן
@@ -62,7 +62,11 @@
       for (const k of MUST) { const c = f(RE[k], at); if (!c) { miss.push(OPT_HE[k]); continue; } col[k] = c; at = c + 1; }
       if (miss.length) return { miss: miss.join(', ') };
       // עמודה לא חובה מחפשים רק בין שתי עמודות החובה שסביבה, כדי לא להתבלבל עם כותרת זהה במקום אחר
-      const none = []; let lo = 0; OPT.forEach(([k, re], i) => { if (MUST.includes(k)) { lo = col[k]; return; } const nx = OPT.slice(i).find(x => MUST.includes(x[0])), hi = nx ? col[nx[0]] : lo + 15, c = f(re, lo + 1); if (c && c < hi) { col[k] = c; lo = c; } else none.push(OPT_HE[k]); });
+      const none = []; let lo = 0; OPT.forEach(([k, re], i) => { if (MUST.includes(k)) { lo = col[k]; return; } const nx = OPT.slice(i).find(x => MUST.includes(x[0]));
+        if (!nx) { const c = f(re, col.sig + 1); if (c && c < Math.max(col.rel, col.hh) + 15) col[k] = c; else none.push(OPT_HE[k]); return; }   // אלה שאחרי Signal – בכל סדר
+        const hi = col[nx[0]], c = f(re, lo + 1); if (c && c < hi) { col[k] = c; lo = c; } else none.push(OPT_HE[k]); });
+      // UNIQ ID: אם יש כמה עמודות, האחרונה היא המעודכנת
+      for (let c = 1; c < col.inst; c++) if (/^uniq id/.test(H[c])) col.uid = c;
       return { col, head: r, none };
     }
     return {};
@@ -71,18 +75,22 @@
     const C = W.col, cab = new Map(), areas = new Map(); W.plan = 0; W.done = 0;
     for (const r of W.rows.keys()) {
       if (r <= W.head) continue; const a = val(W, r, C.area), g = val(W, r, C.g), u = val(W, r, C.lu); if (!blank(a)) areas.set(String(a).trim(), (areas.get(String(a).trim()) || 0) + 1);
-      if (blank(g) || blank(u) || !(+u >= 0)) continue;   // שורות כבל בין קלוז׳רים – בלי יח״ד, לא נוגעים
-      const k = cabKey(g), o = cab.get(k) || { k, g: String(g).trim(), rows: [], plan: 0, streets: new Set(), addr: '' }; o.rows.push(r); o.plan += +u; W.plan += +u; const h = val(W, r, C.hh); if (!blank(val(W, r, C.rel)) && +h > 0) W.done += +h;
+      if (blank(g) || blank(u) || !(+u >= 0)) continue; if (String(g).includes('/')) { W.plan += +u; if (!blank(val(W, r, C.rel))) W.done += +val(W, r, C.hh) || 0; continue; }   // 103-4P/103-4: ארונית שבוטלה, גל משאירה ריק
+         // שורות כבל בין קלוז׳רים – בלי יח״ד, לא נוגעים
+      const k = cabKey(g), o = cab.get(k) || { k, g: String(g).trim(), rows: [], skip: [], rel: 0, plan: 0, streets: new Set(), addr: '' }; const h = val(W, r, C.hh), rel = !blank(val(W, r, C.rel)), id = C.uid ? String(val(W, r, C.uid)).trim() : ''; W.plan += +u; if (rel) { o.rel++; if (+h > 0) W.done += +h; }
+      // בית בלי UNIQ ID (כתוב חסר או N/A) – גל לא רושמת אותו כמשוחרר, ולכן לא ממלאים
+      if (!rel && (id === 'חסר' || /^#?N\/A$/i.test(id))) { o.skip.push(r); W.noId = (W.noId || 0) + +u; } else { o.rows.push(r); o.plan += +u; }
       [val(W, r, C.addrP), val(W, r, C.street)].forEach((x, i) => { if (i < 1 && !o.addr && !blank(x)) o.addr = String(x).trim(); const s = street(x); if (s) o.streets.add(s); }); cab.set(k, o);
     }
-    W.cab = cab; W.areas = [...areas].sort((a, b) => b[1] - a[1]).map(x => x[0]); W.area = W.areas[0] || '';
+    W.cab = cab; W.areas = [...areas].sort((a, b) => b[1] - a[1]).map(x => x[0]); W.area = W.areas.join(' + ');
   }
 
   /* התאמת דיווח לקובץ: 2 = בטוח (הקוד כתוב בשם הפרויקט), 1 = לאישור גל, 0 = לא שייך */
   const REAL = /[A-Z]{2,}[A-Z]*\d{4,}/;
   function match(W, R) {
-    const p = code(R.project), mine = W.areas.map(core).filter(x => x.length > 4);
-    if (mine.some(c => p.includes(c))) return 2;
+    const p = code(R.project), up = String(R.project || '').toUpperCase(), parts = W.areas.map(a => { const q = /^(.*\d{4,})\s*[-–_/]\s*(\d{1,2})$/.exec(a.toUpperCase()); return { b: core(q ? q[1] : a), s: q ? +q[2] : 0 }; }).filter(x => x.b.length > 4), mine = parts.map(x => x.b);
+    const hit = parts.filter(x => p.includes(x.b));   // מתחם שמחולק לחלקים (1201-1, 1201-2): הטכנאי לא תמיד כותב את החלק
+    if (hit.length) { const q = new RegExp(/\d+$/.exec(hit[0].b)?.[0] + '\\s*[-–_/]\\s*(\\d{1,2})(?!\\d)').exec(up); return q && hit.every(x => x.s) && !hit.some(x => x.s === +q[1]) ? 1 : 2; }
     const o = W.cab.get(R.cab), st = !!o && !!R.street && [...o.streets].some(s => s === R.street || s.length > 3 && (s.includes(R.street) || R.street.includes(s)) && R.street.length > 3);
     const pc = core(R.project), near = pc.length > 4 && mine.some(c => { const d = ed(pc, c); return d <= 1 || d === 2 && st; });
     if (near) return 1; if (REAL.test(p)) return 0;   // קוד ברור של מתחם אחר
@@ -90,8 +98,8 @@
   }
   /* L = דיווחים מנורמלים (norm). מחזיר מה ייכתב בכל ארונית */
   function plan(W, L) {
-    const C = W.col, by = new Map(), lost = [], wait = [];
-    for (const R of L) { const m = match(W, R); if (!m) continue; if (!W.cab.has(R.cab)) { if (m === 2 && R.saved) lost.push(R); continue; } if (!R.saved) { wait.push(R); continue; } const a = by.get(R.cab) || []; a.push({ ...R, m }); by.set(R.cab, a); }
+    const C = W.col, by = new Map(), lost = [], wait = [], odd = [];
+    for (const R of L) { const m = match(W, R); if (!m) { if (W.cab.has(R.cab) && (R.test || !REAL.test(code(R.project)))) odd.push(R); continue; } if (!W.cab.has(R.cab)) { if (m === 2) lost.push(R); continue; } if (!R.saved) { wait.push(R); continue; } const a = by.get(R.cab) || []; a.push({ ...R, m }); by.set(R.cab, a); }
     const out = []; for (const [k, a] of by) {
       const o = W.cab.get(k), first = (x, key) => x.sort((p, q) => (q.m - p.m) || (p.back - q.back) || (p[key] < q[key] ? -1 : 1))[0];
       const I = first(a.filter(x => x.install), 'date'), A = first(a.filter(x => x.act), 'rel'), S = I || A; if (!S) continue;
@@ -100,11 +108,13 @@
       const cells = [], diff = []; for (const r of o.rows) for (const key in put) { if (!C[key]) continue; let v = put[key]; if (key === 'hh') v = +val(W, r, C.lu); if (v === '' || v == null) continue; const ck = r + ':' + C[key]; if (W.merged.has(ck)) continue; const cur = val(W, r, C[key]);
         if (blank(cur)) cells.push({ r, c: C[key], key, v }); else if (['sig', 'rel', 'hh', 'inst'].includes(key)) { const same = key === 'rel' || key === 'inst' ? (typeof cur === 'number' ? unserial(cur) === v : false) : +cur === +v; if (!same && !diff.some(d => d.key === key)) diff.push({ key, cur: (key === 'rel' || key === 'inst') && typeof cur === 'number' ? unserial(cur) : String(cur), v }); } }
       const warn = []; if (A) { if (A.light === '') { if (o.rows.some(r => blank(val(W, r, C.sig)))) warn.push('אין עוצמת אור בדיווח. יש להשלים לפי תמונת הצב״ד'); } else if (A.light > -17 || A.light < -23) warn.push('עוצמה מחוץ לטווח של HOT (17- עד 23-)');
-        if (A.units && A.units !== o.plan && !A.back) warn.push(`הטכנאי רשם ${A.units} יח״ד, ובתכנון ${o.plan}`); if (!I && o.rows.some(r => blank(val(W, r, C.inst)))) warn.push('אין דיווח התקנה, לכן תאריך ההתקנה והמתקין נשארים ריקים'); }
+        if (A.units && o.rows.length && A.units !== o.plan && !A.back) warn.push(`הטכנאי רשם ${A.units} יח״ד, ובתכנון ${o.plan}`); if (!I && o.rows.some(r => blank(val(W, r, C.inst)))) warn.push('אין דיווח התקנה, לכן תאריך ההתקנה והמתקין נשארים ריקים'); }
       const nA = a.filter(x => x.act).length; if (nA > 1) warn.push(`${nA} דיווחי הפעלה לאותה ארונית. נלקח הראשון (${A.id})`);
-      const sure = S.m === 2 && (!A || A.m === 2); out.push({ k, g: o.g, addr: S.addr || o.addr, units: o.plan, I, A, cells, diff, warn, sure, on: sure, proj: (A || I).project, newRel: A ? cells.filter(c => c.key === 'hh').reduce((s, c) => s + c.v, 0) : 0 });
+      const empty = o.rows.filter(r => blank(val(W, r, C.rel))).length, part = o.rel > 0 && empty > 0 && !!A; if (part) warn.push(`הארונית כבר שוחררה בקובץ, ונשאר${empty === 1 ? ' בה בית אחד ריק' : 'ו בה ' + empty + ' בתים ריקים'}. סמני רק אם צריך להשלים`);
+      if (o.skip.length) warn.push(`${o.skip.length === 1 ? 'בית אחד בלי UNIQ ID, ולכן לא ימולא' : o.skip.length + ' בתים בלי UNIQ ID, ולכן לא ימולאו'}`);
+      const sure = S.m === 2 && (!A || A.m === 2); out.push({ k, g: o.g, addr: S.addr || o.addr, units: o.plan, I, A, cells, diff, warn, sure, on: sure && !part, proj: (A || I).project, newRel: A ? cells.filter(c => c.key === 'hh').reduce((s, c) => s + c.v, 0) : 0 });
     }
-    const q = (x, y) => x.k.localeCompare(y.k, 'en', { numeric: true }); return { list: out.filter(x => x.cells.length).sort(q), full: out.filter(x => !x.cells.length).sort(q), lost, wait };
+    const q = (x, y) => x.k.localeCompare(y.k, 'en', { numeric: true }); return { list: out.filter(x => x.cells.length).sort(q), full: out.filter(x => !x.cells.length).sort(q), lost, wait, odd };
   }
 
   /* ---- כתיבה ---- */
@@ -145,7 +155,7 @@
     const ext = line(r, /^מיקום חיצוני/), side = line(r, /^מיקום ארונית/), it = line(r, /^סוג מיקום/), fl = line(r, /^קומה/), two = isCabAct(r), sv = isSaved(r), L = String(d.light ?? '').trim();
     const pics = photosOf(r), pn = pics.length || linesOf(r).some(l => /^\d+ תמונות$/.test(String(l[1] || '')));
     return { id: String(r.report_id), cab: cabKey(cab), project: String(r.project || ''), street: street(r.address), act, install, saved: sv || two && partSaved(r, 'act') || (two && !act && partSaved(r, 'cab')), test: isTestRep(r),
-      date: String(r.date || '').slice(0, 10), rel: window._hotFillDay ? window._hotFillDay.day(r) : String(r.date || '').slice(0, 10), who: String(r.contractor_name || '').trim().split(/\s+/)[0] || '', side, back: ext === 'עורף' ? 1 : 0,
+      date: String(r.date || '').slice(0, 10), rel: window._hotFillDay ? window._hotFillDay.day(r) : String(r.date || '').slice(0, 10), who: [r.contractor_name, partnerOf(r)].map(n => String(n || '').trim().split(/\s+/)[0]).filter(Boolean).join('-'), side, back: ext === 'עורף' ? 1 : 0,
       place: side === 'פנימי' ? (fl ? 'קומה ' + fl.replace(/^קומה\s*/, '') : it) : ext === 'אחר' ? line(r, /^פירוט/) || ext : ext, addr: String(r.address || '').trim(), light: /^-\d+(\.\d+)?$/.test(L) ? +L : '', units: act ? hotUnitsOf(r) : 0, photos: !!pn,
       ont: act && (linesOf(r).some(l => /צב[״"]ד|עוצמות/.test(String(l[0])) && /תמונות/.test(String(l[1]))) || pics.some(x => /צב[״"]ד|עוצמות/.test(String(x.category || '')))) };
   }
@@ -196,8 +206,8 @@
     return `<section class="hf-f"><div class="hf-h"><h4>${L$(W.area)}<small>${esc(f.name)}</small></h4><div class="hf-p"><span>${W.done}${add ? ` + <b>${add}</b>` : ''} מתוך ${W.plan} יח״ד</span><i><u style="width:${pc(W.done)}%"></u><s style="width:${Math.min(100 - pc(W.done), pc(add))}%"></s></i></div></div>
       ${dup ? '<p class="bad">יש עוד קובץ של אותו מתחם ברשימה. בדקי איזה מהם הנכון.</p>' : ''}${W.none.length && !f.done ? `<p class="hf-x">עמודות שאין בקובץ הזה, ולכן לא ימולאו: ${esc(W.none.join(', '))}</p>` : ''}${f.serr ? `<p class="bad">${esc(f.serr)}</p>` : ''}
       ${f.done ? `<p class="ok">✓ ${f.how}: ${f.done.cabs === 1 ? 'ארונית אחת' : f.done.cabs + ' ארוניות'}, ${f.done.units} יח״ד. ${f.h ? `<button type="button" class="btn sm" data-hfu="${fi}">בטל והחזר את הקובץ</button>` : ''}</p>`
-        : P.list.length ? `<div class="hf-t"><table><thead><tr><th></th><th>ארונית</th><th>התקנה</th><th>שחרור</th><th>Signal</th><th>יח״ד</th><th>לבדיקה</th></tr></thead><tbody>${P.list.map((x, i) => rowH(f, fi, x, i)).join('')}</tbody></table></div>` : '<p>אין מה למלא בקובץ הזה.</p>'}
-      ${f.done ? '' : `<div class="hf-x">${P.full.length ? `<div>${P.full.length} ארוניות מהדיווחים כבר מלאות בקובץ.</div>` : ''}${P.full.filter(x => x.diff.length).map(x => `<div class="bad">${ids([{ id: (x.A || x.I).id, cab: x.g }])} כבר מלאה, אבל שונה מהדיווח: ${x.diff.map(d => esc(`${KEY_HE[d.key]} בקובץ `) + L$(/^\d{4}-/.test(d.cur) ? dmy(d.cur) : d.cur) + esc(', בדיווח ') + L$(/^\d{4}-/.test(d.v) ? dmy(d.v) : d.v)).join('; ')}. הקובץ לא ישתנה.</div>`).join('')}${P.wait.length ? `<div>עוד לא נשמרו בשרת, ולכן לא נכנסו: ${ids(P.wait)}</div>` : ''}${P.lost.length ? `<div class="bad">ארוניות שדווחו במתחם הזה ואין להן שורה בקובץ: ${ids(P.lost)}</div>` : ''}</div>`}</section>`; };
+        : P.list.length ? `<div class="hf-t"><table><thead><tr><th></th><th>ארונית</th><th>התקנה</th><th>שחרור</th><th>Signal</th><th>יח״ד</th><th>לבדיקה</th></tr></thead><tbody>${P.list.map((x, i) => rowH(f, fi, x, i)).join('')}</tbody></table></div>` : `<p><b>הקובץ נקרא בסדר, ואין מה למלא בו כרגע.</b> ${P.full.length ? 'מה שדווח ונשמר בשרת כבר כתוב בקובץ.' : P.wait.length || P.lost.length ? 'הסיבה כתובה למטה.' : 'לא נמצאו דיווחי HOT של התקנה או הפעלה עם הקוד ' + [...new Set(W.areas.map(a => core(a.replace(/(\d{4,})\s*[-–_/]\s*\d{1,2}$/, '$1'))))].map(L$).join(', ') + ' בשם הפרויקט.'}</p>`}
+      ${f.done ? '' : `<div class="hf-x">${P.full.length ? `<div>${P.full.length} ארוניות מהדיווחים כבר מלאות בקובץ.</div>` : ''}${P.full.filter(x => x.diff.length).map(x => `<div class="bad">${ids([{ id: (x.A || x.I).id, cab: x.g }])} כבר מלאה, אבל שונה מהדיווח: ${x.diff.map(d => esc(`${KEY_HE[d.key]} בקובץ `) + L$(/^\d{4}-/.test(d.cur) ? dmy(d.cur) : d.cur) + esc(', בדיווח ') + L$(/^\d{4}-/.test(d.v) ? dmy(d.v) : d.v)).join('; ')}. הקובץ לא ישתנה.</div>`).join('')}${P.wait.length ? `<div>עוד לא נשמרו בשרת, ולכן לא נכנסו: ${ids(P.wait)}</div>` : ''}${P.lost.length ? `<div class="bad">ארוניות שדווחו במתחם הזה ואין להן שורה בקובץ. בדקי את מספר הארונית בדיווח: ${ids(P.lost)}</div>` : ''}${P.odd.length ? `<div>מספר הארונית קיים בקובץ, אבל שם הפרויקט בדיווח אחר. אם זה המתחם הזה, תקני את השם בדיווח: ${P.odd.slice(0, 12).map(x => ids([x]) + ` (${esc(x.project || 'בלי שם')})`).join(', ')}${P.odd.length > 12 ? ` ועוד ${P.odd.length - 12}` : ''}</div>` : ''}${W.noId ? `<div>${W.noId} יח״ד בקובץ בלי UNIQ ID. הן לא ימולאו.</div>` : ''}</div>`}</section>`; };
   function draw() {
     if (!ov) return; const y = ov.querySelector('.hf-b')?.scrollTop || 0, n = F.reduce((s, f) => s + (f.P && !f.done ? f.P.list.filter(x => x.on).length : 0), 0), nf = F.filter(f => f.P && !f.done && f.P.list.some(x => x.on)).length;
     ov.innerHTML = `<div class="dlg hf" role="dialog" aria-modal="true" aria-label="מילוי קובצי HOT"><div class="hf-top"><h3>מילוי קובצי HOT</h3><button type="button" class="btn sm" data-hfx aria-label="סגירה">✕</button></div>
