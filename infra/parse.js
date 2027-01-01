@@ -6,7 +6,8 @@ const nSort=(a,b)=>(parseInt(String(a.n).replace(/^\D+/,''))||0)-(parseInt(Strin
 const med=a=>{a=[...a].sort((x,y)=>x-y);return a.length?a[a.length>>1]:NaN};
 const items=async p=>(await p.getTextContent()).items.map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5],w:i.width,a:i.transform}));
 
-function sketchPage(T){
+// Q = הקווים שבעמוד (Chain.lines), רק בגרסת הניסיון: סדר הגובים נקבע לפי הקווים
+function sketchPage(T,Q){
   const at=T.findIndex(t=>/^מספר כבל/.test(t.s));if(at<0)return null;
   const val=k=>{const i=T.findIndex(t=>t.s.startsWith(k));if(i<0)return'';const o=[T[i].s.slice(k.length)];
     for(let j=i+1;j<T.length&&T[j].s!==''&&Math.abs(T[j].y-T[i].y)<3;j++)o.push(T[j].s);
@@ -18,15 +19,20 @@ function sketchPage(T){
     return{x:l.x+l.w/2,y:l.y,g:nm.map(t=>t.s).join(' '),nm}}).filter(b=>b.g);
   if(box.length<2)return null;
   const rows=[];box.sort((a,b)=>b.y-a.y).forEach(b=>{const r=rows.find(r=>Math.abs(r[0].y-b.y)<8);r?r.push(b):rows.push([b])});
-  const seq=rows.flatMap((r,i)=>r.sort((a,b)=>i%2?a.x-b.x:b.x-a.x));
+  let seq=rows.flatMap((r,i)=>r.sort((a,b)=>i%2?a.x-b.x:b.x-a.x));const seq0=seq;
   const used=new Set(box.flatMap(b=>b.nm)),num=B.filter(t=>/^\d{1,4}$/.test(t.s)&&!used.has(t)).map(t=>({v:+t.s,x:t.x+t.w/2,y:t.y}));
-  const sp=seq.map(b=>num.find(t=>Math.abs(t.x-b.x)<14&&t.y>b.y+30&&t.y<b.y+52));const free=num.filter(t=>!sp.includes(t));
+  let sp=seq.map(b=>num.find(t=>Math.abs(t.x-b.x)<14&&t.y>b.y+30&&t.y<b.y+52));const free=num.filter(t=>!sp.includes(t));
   const mid=med(sp.map((t,i)=>t&&t.y-seq[i].y).filter(Boolean))||41;
-  const d=seq.slice(1).map((b,i)=>{const a=seq[i],same=Math.abs(a.y-b.y)<8;
+  let ch=null,unsure=null;if(Q){ch=root.Chain.pdf(seq.map(b=>({x:b.x,y:b.y+mid,ly:b.y})),Q);if(ch){seq=ch.ord.map(i=>seq0[i]);sp=ch.ord.map(i=>sp[i]);unsure=[...ch.gap].sort((a,b)=>a-b)}else unsure='all'}
+  const taken=new Set,d=seq.slice(1).map((b,i)=>{const a=seq[i],same=Math.abs(a.y-b.y)<8;
     const c=free.filter(t=>same?Math.abs(t.y-a.y-mid)<8&&t.x>Math.min(a.x,b.x)+12&&t.x<Math.max(a.x,b.x)-12:Math.abs(t.x-a.x)<55&&t.y<a.y+mid-15&&t.y>b.y+mid+15);
-    c.sort((p,q)=>Math.abs(p.x-(a.x+b.x)/2)-Math.abs(q.x-(a.x+b.x)/2));return c[0]?c[0].v:null});
+    c.sort((p,q)=>Math.abs(p.x-(a.x+b.x)/2)-Math.abs(q.x-(a.x+b.x)/2));
+    // המרחק נלקח מהמספר שצמוד לקו של הקטע הזה
+    if(ch){const I=seq0.indexOf(a),J=seq0.indexOf(b),e=ch.E.find(e=>!e[2]&&(e[0]===I&&e[1]===J||e[0]===J&&e[1]===I));if(e){const k=free.filter(t=>!taken.has(t)).map(t=>({t,d:Math.min(...e[3].map(s=>root.Chain.segD([t.x,t.y+3],s)))})).filter(k=>k.d<16).sort((p,q)=>p.d-q.d),z=k.find(k=>c.includes(k.t))||k[0];if(z){taken.add(z.t);return z.t.v}return null}
+      if(same&&seq0.some(s=>s!==a&&s!==b&&Math.abs(s.y-a.y)<8&&s.x>Math.min(a.x,b.x)&&s.x<Math.max(a.x,b.x)))return null}
+    return c[0]?c[0].v:null});
   const i=k=>+(val(k).match(/\d+/)||[0])[0];
-  return{n:/^\d+$/.test(n)?+n:n,g:seq.map(b=>b.g),d,sp:sp.map(t=>t?t.v:0),route:i('אורך תוואי'),total:i('אורך כללי'),size:val('גודל כבל'),kind:val('סוג כבל'),city:val('עיר'),a:val('כתובת צד א'),b:val('כתובת צד ב'),line:val('קוד קו בבזק'),team:val('קבלן מבצע'),date:val('תאריך ביצוע'),sup:val('שם מפקח')};
+  return{...(Q?{unsure}:{}),n:/^\d+$/.test(n)?+n:n,g:seq.map(b=>b.g),d,sp:sp.map(t=>t?t.v:0),route:i('אורך תוואי'),total:i('אורך כללי'),size:val('גודל כבל'),kind:val('סוג כבל'),city:val('עיר'),a:val('כתובת צד א'),b:val('כתובת צד ב'),line:val('קוד קו בבזק'),team:val('קבלן מבצע'),date:val('תאריך ביצוע'),sup:val('שם מפקח')};
 }
 
 // 27.12 קנה מידה מהמרחקים שכתובים על קווי התשתית (למשל 59.9): אורך כתוב חלקי האורך של הקו בשרטוט. מחזיר מטרים ליחידה, רק כשרוב המדידות מסכימות
